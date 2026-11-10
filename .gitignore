@@ -18,6 +18,7 @@
 !/port/build.sh
 !/port/build.bat
 !/port/src/
+!/port/assets/
 /port/src/rec/
 /tools/bof4tools
 /tools/bof4tools.exe

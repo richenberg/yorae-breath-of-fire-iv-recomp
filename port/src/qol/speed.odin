@@ -14,6 +14,9 @@
 // which one is loaded.
 package qol
 
+import sdl "vendor:sdl2"
+
+import "ps:core"
 import cpu "ps:psx/cpu"
 import host "ps:psx/host"
 
@@ -53,7 +56,46 @@ speed_follow_mode :: proc() {
 	} else if minigame_resident() {
 		speed = config.minigame_speed
 	}
+	if turbo_active() {
+		speed = clamp(speed * config.turbo_speed, 1, MAX_SPEED)
+	}
 	host.set_speed(speed)
+}
+
+@(private = "file")
+turbo: struct {
+	on:   bool, // toggled on (turbo_toggle)
+	prev: bool, // the turbo control was held last vblank
+}
+
+// Turbo: the whole game sped up while F or a controller's right stick button
+// (R3, which the PS1 digital pad never sees) is held, or toggled on and off
+// by it with turbo_toggle. F counts only when the config has not bound it to
+// a pad button.
+@(private = "file")
+turbo_active :: proc() -> bool {
+	held := false
+	if core.input.keys[sdl.Scancode.F] == {} {
+		held = sdl.GetKeyboardState(nil)[sdl.Scancode.F] != 0
+	}
+	for pad in core.input.pads {
+		if pad != nil && sdl.GameControllerGetButton(pad, .RIGHTSTICK) != 0 {
+			held = true
+		}
+	}
+	pressed := held && !turbo.prev
+	turbo.prev = held
+	if host.menu_open {
+		return false
+	}
+	if !config.turbo_toggle {
+		turbo.on = false
+		return held
+	}
+	if pressed {
+		turbo.on = !turbo.on
+	}
+	return turbo.on
 }
 
 @(private = "file")

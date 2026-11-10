@@ -72,6 +72,13 @@ text_tick :: proc() {
 @(private = "file")
 text_wants_press :: proc(state: Text_State) -> bool {
 	held := cpu.lhu(PAD_HELD) & cpu.lhu(CONFIRM_MASK) != 0
+	if scene_skipping {
+		#partial switch state {
+		case .Printing, .Char_Delay, .Page_End:
+			return true
+		}
+		return false
+	}
 	#partial switch state {
 	case .Printing, .Char_Delay:
 		return config.text_instant || (config.text_hold_to_advance && held)

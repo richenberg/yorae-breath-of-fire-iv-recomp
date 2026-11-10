@@ -1,0 +1,106 @@
+# Catálogo de Melhorias
+
+Todas as Melhorias são opcionais. O Preset **Original** desliga tudo, e os outros Presets são **Recomendado** e **Personalizado**.
+Termos: ver [GLOSSARY.md](GLOSSARY.md). Base: [ADR 0001](adr/0001-fork-do-bof4-recomp.md).
+
+Status: **Upstream** = o bof4-recomp já faz · **Novo** = vamos fazer · **Futuro** = depende de pesquisa ou fica para depois.
+Prioridade da primeira versão: qualidade de vida (QoL) primeiro.
+Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam Deck é alvo secundário (com perfil de controle e preset de desempenho).
+
+## Roteiro
+
+1. Painel
+2. Melhorias de QoL
+3. Trilha MP3 da versão GOG
+4. Texturas (dump e troca, [ADR 0003](adr/0003-texturas-por-dump-e-troca-em-tempo-de-execucao.md))
+5. Instalador gráfico e publicação ([ADR 0004](adr/0004-distribuicao-por-instalador-que-compila-localmente.md))
+
+## 1. Painel
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Painel em overlay que pausa o jogo | Feito | Abre segurando Select+Start por cerca de 0,5 s, ou com F1 na hora. Os dois atalhos podem ser remapeados. |
+| Mesmas opções no Painel e na tela Extras | Feito | Um único registro de opções ([ADR 0002](adr/0002-painel-e-extras-compartilham-opcoes.md)). |
+| Abas: Gráficos, Jogo, Batalha, Controles, Guia | Feito | Teclado, controle e mouse. Fonte Inter, em português ou inglês (opção Idioma). Cada opção avisa quando exige reiniciar, e há Restaurar opção/aba. |
+| Presets Original / Recomendado / Personalizado | Feito | Primeira linha da aba Jogo. |
+
+## 2. QoL
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Velocidade da batalha de 1 a 8x | Upstream | |
+| Turbo (fast-forward global, 1,5x a 8x) | Feito | Segurar F ou R3, ou alternar ("Turbo alternado"). Na batalha, multiplica a velocidade de batalha. |
+| Save States | Futuro | Num recomp, a posição dentro do código nativo não pode ser gravada como num emulador. O "salvar em qualquer lugar" e o autosave do upstream cobrem boa parte. |
+| Salvar em qualquer lugar pelo menu do acampamento | Upstream | |
+| Portas instantâneas, carregamento instantâneo, minimapa, quest tracker | Upstream | |
+| Multiplicador de EXP e dinheiro | Upstream/Novo | O upstream já ajusta EXP. Falta expor no Painel. |
+| Correr por padrão | Pausado | Decisão adiada. |
+| Pular cena | Feito (a testar) | Segurar Start por 0,5 s durante uma cena: acelera tudo sem som até a cena acabar, e os textos avançam sozinhos. Escolhas esperam o jogador. Apertar outro botão para. |
+| Não pausar quando a janela perde o foco | Upstream | A opção já existe; falta expor no Painel. |
+| Contador de FPS | Feito | GRÁFICOS › Visual. |
+| Trilha MP3 da versão GOG (PC 2003) | Novo | `BGMnnn.DAT` da instalação GOG do próprio usuário substitui `BGMnnn.EMI` (mapeamento 1:1, a confirmar). Falta entender os loops (1 a 4 trechos por arquivo) e colocar um decodificador de MP3. As vozes e os efeitos da GOG não ganham qualidade e ficam de fora. Nada é copiado para o repositório. |
+| Slider de taxa de encontros (0%–200%) | Novo | 0% desliga os encontros aleatórios. |
+| Repetir última ação na batalha | Novo | Repete os comandos do turno anterior. |
+| Informação na batalha: HP e fraquezas do inimigo, log de dano | Novo | Desligado por padrão. Só aparece para inimigos já vistos ou analisados com Observe (ligado ao Bestiário). |
+| Modo foto | Novo | Pausa, esconde a interface, câmera livre e zoom, captura em alta resolução. |
+| Timer na tela (IGT) e autosplitter do LiveSplit | Novo | |
+
+## 3. Guia (aba do Painel)
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Painel de Mestres | Upstream | Reaproveitar no Guia. |
+| Combo dog (combos) | Upstream | Reaproveitar no Guia. |
+| Bestiário (inclui o que dá para aprender via Observe) | Feito | Registra cada inimigo na primeira batalha (`bestiary.txt`). Inimigos ainda não encontrados não aparecem. |
+| Galeria de recordes da pesca | Novo | |
+| Conquistas locais (todos os Mestres, todos os peixes, todas as transformações de dragão…) | Novo | Só locais, sem Steam. |
+
+## 4. Visual
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Render a 1x/2x/4x, sem dithering | Upstream | |
+| Integer scaling, filtro nearest/linear | Upstream | |
+| Câmera livre (L1/R1 e analógico direito) | Upstream | Padrão: analógico direito gira quando a câmera livre está ligada. |
+| Bloom, profundidade de campo, vinheta, névoa | Upstream | |
+| Widescreen 16:9 / ultrawide (expande só o 3D, sem esticar os sprites) | Novo | |
+| Remover bordas pretas | Novo | Verificar onde elas aparecem. |
+| Filtro CRT global: Aperture Grille e Shadow Mask, curvatura, slider de intensidade, compensação de brilho, sem cintilação | Novo | |
+| CRT seletivo (só nos sprites 2D e na interface) | Futuro | Depende do renderer conseguir separar sprites do 3D. |
+| Acessibilidade: tamanho de texto ajustável, filtros para daltonismo, reduzir flashes | Novo | Na aba Vídeo. |
+
+## 5. Controles
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Remapeamento completo (teclado, mouse, controle) | Upstream | |
+| DualSense, Xbox e Switch Pro via SDL, com ícones certos no Painel | Novo | |
+| Ícones dos botões dentro do Menu do Jogo | Novo | Via Pacote de Substituição. |
+
+## 6. Pacotes de Substituição
+
+O port carrega os pacotes; o projeto não produz nem distribui o conteúdo deles.
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Sistema de carregamento de pacotes (texturas, ícones, fonte, áudio) | Novo | |
+| Fonte nova | Novo | Via pacote. Precisa ter caracteres acentuados. |
+| Pacotes de texto (traduções da comunidade, como PT-BR) | Novo | O port carrega o texto; a tradução em si fica fora do escopo. |
+| Ícones de itens e habilidades em alta resolução | Novo | Via pacote. |
+| Trilha sonora HD / arranjada | Novo | Via pacote. |
+
+## 7. Trapaças/Debug (aba escondida por padrão)
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| HP/AP infinito, teleporte de sala, mostrar o FPS | Novo | Desligadas por padrão. O upstream tem ferramentas de debug por variáveis de ambiente. |
+
+## 8. Futuro / pesquisa
+
+- Áudio japonês (precisa dos dados da versão JP).
+- Restaurar diferenças da localização: primeiro confirmar quais existem de verdade.
+- Trocar equipamento durante a batalha.
+- Automatizar tarefas repetitivas na Vila das Fadas (definir quais).
+- New Game+ (mexe no fluxo de progressão do jogo).
+- Discord Rich Presence.
+- Pesca: opção de melhorar o tempo de resposta da linha (desligada por padrão, porque altera a dificuldade).

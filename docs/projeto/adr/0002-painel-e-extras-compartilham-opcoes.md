@@ -1,0 +1,3 @@
+# Painel e Extras compartilham um único registro de opções
+
+O upstream já expõe as opções do port na tela Extras, dentro do Menu do Jogo. Em vez de substituir essa tela ou criar um segundo conjunto de opções, o Painel (overlay aberto com Select+Start ou F1) mostra o mesmo registro de opções do Extras e do `bof4.ini`. Assim uma opção é definida uma vez e aparece nos dois lugares, e o Painel funciona a qualquer momento (em batalha e em cenas), não só no acampamento. Informações novas (bestiário, recordes de pesca) ficam na aba Guia do Painel, e não dentro do Menu do Jogo, para não mexer nos menus originais.

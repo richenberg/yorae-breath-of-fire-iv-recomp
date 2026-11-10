@@ -273,6 +273,11 @@ Config :: struct {
 	autosave_slot:         int,
 	masters_tracker:       bool,
 	masters_alerts:        bool,
+	turbo_speed:           f64,
+	turbo_toggle:          bool,
+	fps_counter:           bool,
+	scene_skip:            bool,
+	ui_language:           Language,
 }
 
 config := Config {
@@ -322,6 +327,8 @@ config := Config {
 	autosave_slot          = MAX_SAVE_SLOT,
 	masters_tracker        = true,
 	masters_alerts         = true,
+	turbo_speed            = 3,
+	scene_skip             = true,
 }
 
 @(private)
@@ -356,6 +363,7 @@ MAX_MOUSE_SPEED :: 4
 // Load the config file: before host.platform_init, which reads the renderer
 // choice.
 boot :: proc() -> bool {
+	config_defaults = config
 	if !load_config() {
 		return false
 	}
@@ -378,13 +386,17 @@ init :: proc() -> bool {
 	core.audio_apply(config.audio_latency_ms)
 	bios.pad_set_rumble(1)
 	host.mouse_drag = config.camera_mouse
-	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init()
+	host.fps_shown = config.fps_counter
+	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && painel_init()
 }
 
 // Follow the game's state once per emulated vblank.
 @(private = "file")
 vblank :: proc() {
 	speed_follow_mode()
+	painel_vblank()
+	scene_skip_vblank()
+	bestiary_vblank()
 	controls_vblank()
 	button_icons_vblank()
 	tracker_vblank()
@@ -517,6 +529,14 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.battle_timed_attacks)
 	case section == "battle" && key == "timed_parry":
 		return parse_bool(value, &config.battle_timed_parry)
+	case section == "ui" && key == "language":
+		for name, lang in LANGUAGE_KEYS {
+			if value == name {
+				config.ui_language = lang
+				return true
+			}
+		}
+		return false
 	case section == "battle" && key == "ko_hp_loss":
 		for name, mode in KO_HP_LOSS_KEYS {
 			if value == name {
@@ -590,6 +610,14 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.masters_tracker)
 	case section == "masters" && key == "alerts":
 		return parse_bool(value, &config.masters_alerts)
+	case section == "turbo" && key == "speed":
+		return parse_range(value, 1.5, MAX_SPEED, &config.turbo_speed)
+	case section == "turbo" && key == "toggle":
+		return parse_bool(value, &config.turbo_toggle)
+	case section == "window" && key == "fps_counter":
+		return parse_bool(value, &config.fps_counter)
+	case section == "text" && key == "scene_skip":
+		return parse_bool(value, &config.scene_skip)
 	}
 	return false
 }

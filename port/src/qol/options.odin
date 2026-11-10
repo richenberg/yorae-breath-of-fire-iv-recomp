@@ -71,6 +71,7 @@ Option_Value :: union {
 	^host.Detail,
 	^Enemy_AI,
 	^Ko_Hp_Loss,
+	^Language,
 }
 
 @(private)
@@ -96,7 +97,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 69
+OPTION_COUNT :: 74
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -138,7 +139,11 @@ options_init :: proc() {
 		{page = .Pace, section = "disc", key = "instant_loading", label = "Fast loads", help = "Skip loads behind a still screen", value = &config.disc_instant_loading, apply = apply_disc},
 		{page = .Pace, section = "disc", key = "skip_black", label = "Skip black", help = "Full speed while the screen is black", value = &config.disc_skip_black, apply = apply_disc},
 		{page = .Pace, section = "minigame", key = "speed", label = "Minigames", help = "Fishing, Sandflier hunt and Kecak", value = &config.minigame_speed, lo = core.AUDIO_MIN_SPEED, hi = 1, step = 0.25, format = "x%.2f"},
+		{page = .Pace, section = "turbo", key = "speed", label = "Turbo", help = "Speed while F or R3 is held (or toggled)", value = &config.turbo_speed, lo = 1.5, hi = MAX_SPEED, step = 0.5, format = "x%.1f"},
+		{page = .Pace, section = "turbo", key = "toggle", label = "Turbo toggle", help = "F or R3 turns turbo on and off instead of holding", value = &config.turbo_toggle},
+		{page = .Pace, section = "text", key = "scene_skip", label = "Skip scenes", help = "Hold Start in a scene to rush through it", value = &config.scene_skip},
 		{page = .Pace, section = "battle", key = "skip_seen", label = "Skip seen", help = "Hurry through skill cinematics seen once", value = &config.battle_skip_seen},
+		{page = .System, section = "ui", key = "language", label = "Language", help = "Language of the Painel and the port's notices", value = &config.ui_language},
 		{page = .System, section = "save", key = "anywhere", label = "Save anywhere", help = "The camp menu's Save works everywhere", value = &config.save_anywhere},
 		{page = .System, section = "save", key = "autosave", label = "Autosave", help = "Save on each new map, to card 2", value = &config.autosave},
 		{page = .System, section = "save", key = "autosave_slot", label = "Auto slot", help = "Save number autosave uses on card 2", value = &config.autosave_slot, lo = 1, hi = MAX_SAVE_SLOT, step = 1, format = "%.0f"},
@@ -147,6 +152,7 @@ options_init :: proc() {
 		{page = .Look, section = "window", key = "depth_of_field", label = "Focus", help = "Soften what stands far from the leader", value = &config.window_depth_of_field, apply = apply_effects},
 		{page = .Look, section = "window", key = "color_grade", label = "Grade", help = "Colour each town as its light", value = &config.window_color_grade, apply = apply_effects},
 		{page = .Look, section = "window", key = "vignette", label = "Vignette", help = "Darken the corners of the field", value = &config.window_vignette, apply = apply_effects},
+		{page = .Look, section = "window", key = "fps_counter", label = "FPS", help = "Frames drawn per second, in the top-right corner", value = &config.fps_counter, apply = apply_fps},
 		{page = .Look, section = "text", key = "subtitles", label = "Subtitles", help = "English lines in the opening movie", value = &config.text_subtitles},
 		{page = .Look, section = "text", key = "descriptions", label = "Gear text", help = "Gear descriptions show hidden effects", value = &config.text_descriptions},
 		{page = .Display, section = "window", key = "fullscreen", label = "Fullscreen", help = "Fill the screen (F11 also toggles)", value = &config.window.fullscreen, apply = apply_window},
@@ -226,6 +232,8 @@ option_text :: proc(o: Option) -> string {
 		return ENEMY_AI_TEXT[v^]
 	case ^Ko_Hp_Loss:
 		return KO_HP_LOSS_TEXT[v^]
+	case ^Language:
+		return LANGUAGE_TEXT[v^]
 	case ^f64:
 		if o.percent && v^ == 0 {
 			return "Off"
@@ -253,6 +261,8 @@ option_ini_text :: proc(o: Option) -> string {
 		return ENEMY_AI_KEYS[v^]
 	case ^Ko_Hp_Loss:
 		return KO_HP_LOSS_KEYS[v^]
+	case ^Language:
+		return LANGUAGE_KEYS[v^]
 	case ^f64:
 		text := fmt.tprintf("%.4f", v^)
 		text = strings.trim_right(text, "0")
@@ -293,6 +303,8 @@ option_step :: proc(o: Option, dir: int) -> bool {
 			return false
 		}
 		v^ = Ko_Hp_Loss(next)
+	case ^Language:
+		v^ = v^ == .Portuguese ? .English : .Portuguese
 	case ^f64:
 		next := clamp(math.round(v^ / o.step + f64(dir)) * o.step, o.lo, o.hi)
 		if abs(next - v^) < o.step / 1000 {
@@ -347,6 +359,11 @@ apply_effects :: proc() {
 	render.bloom_effects = config.window_bloom_effects
 	render.depth_of_field = config.window_depth_of_field
 	render.vignette = config.window_vignette
+}
+
+@(private = "file")
+apply_fps :: proc() {
+	host.fps_shown = config.fps_counter
 }
 
 @(private = "file")
