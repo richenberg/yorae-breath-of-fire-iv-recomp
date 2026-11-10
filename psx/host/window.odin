@@ -116,6 +116,32 @@ set_fullscreen :: proc(on: bool) -> bool {
 // reports whether the key was used.
 key_hook: proc(k: sdl.KeyboardEvent) -> bool
 
+// A feature's menu over the held picture (the port's settings panel): while
+// it is open emulation holds as when paused, and menu_tick runs on every
+// redraw so the menu can read the pad and repaint the overlay.
+menu_open := false
+menu_tick: proc()
+// Mouse events while the menu is open go here instead of the game's mouse
+// (positions are in the 640x480 canvas).
+menu_mouse: proc(ev: sdl.Event)
+
+// Real time between redraws while the menu is open, so it answers quickly.
+@(private)
+MENU_REDRAW :: 16 * time.Millisecond
+
+// Open or close the menu. Closing keeps the buttons held now from the game
+// until they are released, so the press that closed it does not reach it.
+menu_set :: proc(on: bool) {
+	if on == menu_open {
+		return
+	}
+	menu_open = on
+	if !on {
+		input.blocked |= pad_buttons()
+	}
+	set_paused(on, false)
+}
+
 // Window keys: fullscreen, pause and the debug snapshot. Reports whether the
 // key was used.
 @(private)
@@ -134,7 +160,7 @@ window_key :: proc(k: sdl.KeyboardEvent) -> bool {
 		snapshot_request()
 		return true
 	}
-	if (sc == .PAUSE || sc == .P) && core.input.keys[sc] == {} {
+	if (sc == .PAUSE || sc == .P) && core.input.keys[sc] == {} && !menu_open {
 		set_paused(!window.paused, false)
 		return true
 	}
@@ -143,7 +169,7 @@ window_key :: proc(k: sdl.KeyboardEvent) -> bool {
 
 @(private)
 window_button :: proc(b: sdl.GameControllerButton) {
-	if b == .GUIDE && core.input.buttons[b] == {} {
+	if b == .GUIDE && core.input.buttons[b] == {} && !menu_open {
 		set_paused(!window.paused, false)
 	}
 }
@@ -158,7 +184,7 @@ window_event :: proc(w: sdl.WindowEvent) {
 		}
 	case .FOCUS_GAINED:
 		mouse_focus(true, w.timestamp)
-		if window.focus_paused {
+		if window.focus_paused && !menu_open {
 			set_paused(false, false)
 		}
 	}
@@ -194,8 +220,11 @@ pause_wait :: proc() {
 	for window.paused && !host.quit {
 		runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 		draw()
-		time.sleep(PAUSE_REDRAW)
+		time.sleep(menu_open ? MENU_REDRAW : PAUSE_REDRAW)
 		poll_events()
+		if menu_open && menu_tick != nil {
+			menu_tick()
+		}
 	}
 	pacing_rebase()
 }

@@ -98,6 +98,80 @@ overlay: struct {
 	dirty:  bool,
 }
 
+// The menu picture: like the overlay but MENU_SCALE times the canvas's size,
+// so a menu's text stays sharp in a large window; drawn over everything,
+// smoothed down to the window. Shown while menu_shown.
+MENU_SCALE :: 2
+MENU_W :: WINDOW_W * MENU_SCALE
+MENU_H :: WINDOW_H * MENU_SCALE
+menu_pixels: [MENU_W * MENU_H]u32
+menu_shown := false
+
+@(private)
+menu_layer: struct {
+	tex:    ^sdl.Texture,
+	failed: bool,
+	dirty:  bool,
+}
+
+// Upload the menu picture on the next draw.
+menu_changed :: proc() {
+	menu_layer.dirty = true
+}
+
+@(private)
+menu_layer_draw :: proc() {
+	if !menu_shown || menu_layer.failed {
+		return
+	}
+	if menu_layer.tex == nil {
+		menu_layer.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, MENU_W, MENU_H)
+		if menu_layer.tex == nil || sdl.SetTextureBlendMode(menu_layer.tex, .BLEND) != 0 || sdl.SetTextureScaleMode(menu_layer.tex, .Linear) != 0 {
+			fmt.eprintln("osd: cannot create menu texture, menu disabled:", sdl.GetError())
+			menu_layer.failed = true
+			return
+		}
+		menu_layer.dirty = true
+	}
+	if menu_layer.dirty {
+		sdl.UpdateTexture(menu_layer.tex, nil, &menu_pixels[0], MENU_W * 4)
+		menu_layer.dirty = false
+	}
+	sdl.RenderCopy(host.renderer, menu_layer.tex, nil, nil)
+}
+
+// Show the pictures presented per second (real time) in the top-right corner.
+fps_shown := false
+
+@(private)
+fps: struct {
+	since:  u32, // SDL ticks the count started
+	frames: int,
+	line:   Osd_Line,
+}
+
+// Count a presented picture; once a second the shown number changes.
+@(private)
+fps_count :: proc() {
+	if !fps_shown {
+		if fps.line.len > 0 {
+			fps.line = {}
+			osd.dirty = true
+		}
+		return
+	}
+	now := sdl.GetTicks()
+	if !window.paused {
+		fps.frames += 1
+	}
+	if now - fps.since >= 1000 {
+		rate := f64(fps.frames) * 1000 / f64(now - fps.since)
+		osd.dirty |= osd_line_set(&fps.line, fmt.tprintf("%.0f FPS", rate))
+		fps.frames = 0
+		fps.since = now
+	}
+}
+
 // Pages of the panel; a feature that draws one sets this. 0 = no panel.
 osd_panel_pages := 0
 osd_panel_shown := false
@@ -213,8 +287,10 @@ osd_expire :: proc() {
 osd_draw :: proc() {
 	inset_draw()
 	overlay_draw()
+	defer menu_layer_draw()
 	osd_expire()
-	shown := osd.toast_count > 0 || osd.label.len > 0
+	fps_count()
+	shown := osd.toast_count > 0 || osd.label.len > 0 || fps.line.len > 0
 	if !shown || osd.failed {
 		return
 	}
@@ -288,6 +364,9 @@ osd_create :: proc() -> bool {
 @(private)
 osd_render :: proc() {
 	osd.pixels = {}
+	if fps.line.len > 0 {
+		osd_block({fps.line}, WINDOW_W - OSD_MARGIN - fps.line.len * GLYPH, OSD_MARGIN)
+	}
 	if osd.label.len > 0 {
 		osd_block({osd.label}, osd.label_at.x, osd.label_at.y)
 	}

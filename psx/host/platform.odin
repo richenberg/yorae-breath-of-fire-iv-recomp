@@ -327,6 +327,13 @@ poll_events :: proc() {
 	ev: sdl.Event
 	for sdl.PollEvent(&ev) {
 		core.input_event(ev)
+		if menu_open && menu_mouse != nil {
+			#partial switch ev.type {
+			case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP, .MOUSEMOTION, .MOUSEWHEEL:
+				menu_mouse(ev)
+				continue
+			}
+		}
 		#partial switch ev.type {
 		case .QUIT:
 			host.quit = true
