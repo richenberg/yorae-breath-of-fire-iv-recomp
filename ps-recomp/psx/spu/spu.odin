@@ -436,8 +436,17 @@ spu_batch :: proc() {
 	for &frame in spu.batch {
 		frame = spu_mix()
 	}
+	if music_hook != nil {
+		music_hook(spu.batch[:])
+	}
 	platform_audio(spu.batch[:])
 }
+
+// A stream the game adds over the mixed batch (a port's replacement music),
+// called on the mixing thread once per batch with the batch to add into.
+// It runs on emulated time like the SPU: whatever changes its state from the
+// machine's side calls spu_sync first, so the change lands on the right batch.
+music_hook: proc(out: [][2]i16)
 
 // The mixing thread. spu_event only counts batches due; the thread mixes
 // them while the machine runs on. Whatever reads or changes the SPU or the

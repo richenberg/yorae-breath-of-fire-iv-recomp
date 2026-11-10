@@ -72,6 +72,12 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		switch key {
 		case "language": return "Idioma", "Idioma do Painel e dos avisos do port", true
 		}
+	case "audio":
+		switch key {
+		case "pc_music": return "Música do PC", "Trilha da versão de PC (pc_dir no bof4.ini indica a pasta)", true
+		case "music_volume": return "Volume da música", "Volume da trilha do PC", true
+		case "latency_ms": return "Latência", "Menor responde antes; aumente se chiar", true
+		}
 	case "turbo":
 		switch key {
 		case "speed": return "Turbo", "Velocidade enquanto F ou R3 está pressionado (ou ligado)", true
@@ -101,10 +107,6 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "descriptions": return "Texto dos itens", "Descrições mostram efeitos ocultos do equipamento", true
 		case "instant": return "Instantâneo", "Mostra cada página da mensagem de uma vez", true
 		case "hold_to_advance": return "Segurar p/ avançar", "Segurar confirmar passa as páginas", true
-		}
-	case "audio":
-		switch key {
-		case "latency_ms": return "Latência", "Menor responde antes; aumente se chiar", true
 		}
 	case "camera":
 		switch key {

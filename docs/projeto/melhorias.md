@@ -38,7 +38,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Pular cena | Feito (a testar) | Segurar Start por 0,5 s durante uma cena: acelera tudo sem som até a cena acabar, e os textos avançam sozinhos. Escolhas esperam o jogador. Apertar outro botão para. |
 | Não pausar quando a janela perde o foco | Upstream | A opção já existe; falta expor no Painel. |
 | Contador de FPS | Feito | GRÁFICOS › Visual. |
-| Trilha MP3 da versão GOG (PC 2003) | Novo | `BGMnnn.DAT` da instalação GOG do próprio usuário substitui `BGMnnn.EMI` (mapeamento 1:1, a confirmar). Falta entender os loops (1 a 4 trechos por arquivo) e colocar um decodificador de MP3. As vozes e os efeitos da GOG não ganham qualidade e ficam de fora. Nada é copiado para o repositório. |
+| Trilha MP3 da versão GOG (PC 2003) | Feito | Cada `BGMnnn.DAT` guarda, em MP3, as mesmas sequências do pacote SEP do PS1, uma por trecho. `SsSepPlay(pacote, n)` toca o trecho n, em loop ou uma vez, conforme o bit 0 do registro. O sequenciador do PS1 continua rodando com volume zero, e o volume e os fades pedidos pelo jogo vão para o MP3. Lido da instalação do usuário (`[audio] pc_dir`). Verificado por correlação com o MP3 (0,92). |
 | Slider de taxa de encontros (0%–200%) | Novo | 0% desliga os encontros aleatórios. |
 | Repetir última ação na batalha | Novo | Repete os comandos do turno anterior. |
 | Informação na batalha: HP e fraquezas do inimigo, log de dano | Novo | Desligado por padrão. Só aparece para inimigos já vistos ou analisados com Observe (ligado ao Bestiário). |
