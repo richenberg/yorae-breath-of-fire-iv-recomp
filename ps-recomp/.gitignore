@@ -1,0 +1,12 @@
+*.o
+*.log
+*.bin
+*.iso
+*.cue
+*.ppm
+*.png
+/rec/
+/tests/vu_macro/cases/
+/tests/vu_micro/cases/
+/tests/ee_emit/cases/
+/recomp-bin
