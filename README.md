@@ -28,11 +28,10 @@ Requirements:
   read and 64-bit shader integers and floats (without one the port draws in
   software)
 - ps-recomp (its recompiler, the emulated PS1 in its `psx` package, and
-  the `core` package: tracing, capture, PNG, environment): a submodule at
-  `ps-recomp/`, fetched by `git clone --recursive` or
-  `git submodule update --init`; `PS_RECOMP` names another checkout.
-  Older commits of this repository pin ps-recomp commits from before its
-  history was squashed for release; their submodule does not check out
+  the `core` package: tracing, capture, PNG, environment): kept in
+  `ps-recomp/` as a git subtree of plaught-armor/ps-recomp (updated with
+  `git subtree pull --prefix=ps-recomp <ps-recomp repo> <branch>`);
+  `PS_RECOMP` names another checkout
 
 Steps:
 
