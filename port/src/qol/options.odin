@@ -104,7 +104,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 100
+OPTION_COUNT :: 101
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -144,6 +144,7 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "colorblind", label = "Colour-blind", help = "Shift colours lost to protanopia, deuteranopia or tritanopia", value = &config.window_colorblind, apply = apply_adjust},
 		{page = .Picture, section = "window", key = "reduce_flashes", label = "Reduce flashes", help = "Dim the screen-wide flashes of spells and events", value = &config.window_reduce_flashes, apply = apply_picture},
 		{page = .Picture, section = "text", key = "font_scale", label = "Text size", help = "Size of the TrueType text (Fonte TrueType on)", value = &config.text_font_scale, lo = 0.7, hi = 1.6, step = 0.05, format = "%.0f%%", percent = true},
+		{page = .Picture, section = "window", key = "light_sprites", label = "Sprite light", help = "Characters take the colour and light of the ground around them", value = &config.window_light_sprites, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "pixel_art", label = "Pixel art", help = "Round the pixel art's diagonals as it is enlarged (GPU)", value = &config.window_pixel_art, apply = apply_picture},
 		{page = .Picture, section = "window", key = "hd2d", label = "HD-2D style", help = "Miniature blur, glow, warm grade and dust motes at once", value = &config.window_hd2d, apply = apply_hd2d},
 		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
@@ -473,6 +474,7 @@ apply_hd2d :: proc() {
 	config.window_tilt_shift = on ? 0.6 : 0
 	config.window_scene_glow = on ? 0.5 : 0
 	config.window_dust_motes = on ? 0.5 : 0
+	config.window_light_sprites = on ? 0.6 : 0
 	config.window_contrast = on ? 1.1 : 1
 	config.window_saturation = on ? 1.2 : 1
 	config.window_temperature = on ? 0.3 : 0
@@ -657,6 +659,7 @@ picture_effects_apply :: proc() {
 	render.anti_alias = config.window_anti_alias
 	render.reduce_flashes = config.window_reduce_flashes
 	render.pixel_art = i32(config.window_pixel_art)
+	render.light_sprites = i32(config.window_light_sprites * 256)
 }
 
 // Colour-blind correction (render.adjust_set's colorblind).

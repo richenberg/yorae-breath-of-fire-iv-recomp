@@ -766,6 +766,7 @@ present :: proc() {
 			fw, fh := frame_size()
 			src := sdl.Rect{0, 0, fw, fh}
 			sdl.UpdateTexture(host.texture, &src, &frame_pixels()[0], fw * 4)
+			render.ambient_feed(frame_pixels()[:fw * fh], fw, fh)
 			host.shown_w, host.shown_h = fw, fh
 		}
 	}

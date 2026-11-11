@@ -2196,6 +2196,10 @@ exec_polygon :: proc(words: []u32) {
 			sum += v.z
 		}
 	}
+	// A character sprite: lit by the ground round it (ambient.odin).
+	if light_sprites > 0 && m.textured && !m.semi && verts == 4 && (known == 0 && shape.kind == .Packet || shape.kind == .Sprite) {
+		ambient_tint(vs[:verts], &m)
+	}
 	// Effects are drawn in 3D: menus, text and frames have no depth and
 	// stay sharp.
 	m.smooth = smooth_effects && m.textured && m.semi && known > 0

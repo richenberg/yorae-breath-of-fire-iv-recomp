@@ -91,6 +91,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "window":
 		switch key {
+		case "light_sprites": return "Luz nos sprites", "Os personagens pegam a cor e a luz do chão ao redor", true
 		case "pixel_art": return "Pixel art", "Arredonda as diagonais da pixel art ao ampliar (GPU)", true
 		case "colorblind": return "Daltonismo", "Corrige as cores para protanopia, deuteranopia ou tritanopia", true
 		case "reduce_flashes": return "Reduzir flashes", "Atenua os clarões de tela cheia de magias e eventos", true

@@ -294,6 +294,7 @@ Config :: struct {
 	battle_repeat:         bool,
 	window_colorblind:     Colorblind,
 	window_pixel_art:      Pixel_Art,
+	window_light_sprites:  f64,
 	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
 	window_scene_glow:     f64,
@@ -721,6 +722,8 @@ apply_window_setting :: proc(key, value: string) -> bool {
 			}
 		}
 		return false
+	case "light_sprites":
+		return parse_range(value, 0, 1, &config.window_light_sprites)
 	case "pixel_art":
 		for name, v in PIXEL_ART_KEYS {
 			if value == name {

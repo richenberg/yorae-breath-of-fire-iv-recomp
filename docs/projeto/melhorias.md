@@ -132,7 +132,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 |---|---|---|
 | Arquitetura aberta para mods (scripts Lua / dados em JSON) | Novo | Ganchos do port (eventos, menus, batalha) expostos a scripts. Os dados (itens, inimigos, textos) em JSON editável. |
 | Luzes dinâmicas nos cenários 3D | Novo | Fontes de luz em tempo real (tochas, magias, sol entre árvores) com sombras. O renderer já tem profundidade por pixel, o que permite luz em espaço de tela. Sombras projetadas exigem a geometria da cena. |
-| Sprites que reagem à luz do ambiente (tinting) | Novo | O Ryu fica alaranjado perto de uma fogueira e azulado em cavernas. Pode usar a cor da cena (color grade por mapa) e as luzes dinâmicas. |
+| Sprites que reagem à luz do ambiente (tinting) | Feito | GRÁFICOS › Imagem › "Luz nos sprites" (o Estilo HD-2D liga a 60%). Os personagens pegam um pouco da cor e da luz do chão ao redor dos pés, medida no quadro anterior: escurecem em lugares escuros e puxam o tom de fogueiras e cavernas. Funciona na GPU e na CPU, com qualquer câmera. Pode também tingir um pouco algum elemento do HUD desenhado como sprite. |
 | Normal maps nos sprites (sombreamento de pixel art) | Novo | Mapas de normais gerados para os sprites, para a luz do cenário dar relevo e brilho à arte 2D. Usa o mesmo mecanismo dos pacotes de textura (uma imagem a mais por sprite). |
 
 ## Bugs anotados

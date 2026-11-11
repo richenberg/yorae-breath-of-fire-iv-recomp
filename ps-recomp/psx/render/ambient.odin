@@ -1,0 +1,98 @@
+// Sprites lit by their surroundings (not a PS1 feature): each frame shown is
+// averaged into a coarse grid of colours (ambient_feed), and a character
+// sprite (a textured quad without depth, or a host-camera sprite) drawn in
+// the field or a battle takes, at light_sprites strength, the hue and
+// brightness of the grid under its feet in the frame before: warm beside a
+// fire, dim and blue in a cave. Its vertex colours carry it, so both
+// backends draw it as the game's own shading.
+package psx_render
+
+light_sprites: i32 = 0 // 256ths, 0 off
+
+// How much of the ground's hue a sprite takes, and the ground's level a
+// sprite is drawn as is at (darker ground dims it, brighter barely lifts it).
+@(private = "file")
+AMB_HUE :: 0.35
+@(private = "file")
+AMB_MID :: 140
+
+@(private = "file")
+AMB_W :: 32
+@(private = "file")
+AMB_H :: 24
+
+@(private = "file")
+ambient: struct {
+	grid: [AMB_H][AMB_W][3]i32,
+	ok:   bool,
+}
+
+// The frame just shown (XRGB, w x h), averaged into the grid.
+ambient_feed :: proc(pix: []u32, w, h: i32) #no_bounds_check {
+	if light_sprites == 0 || w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
+		ambient.ok = false
+		return
+	}
+	for gy in 0 ..< i32(AMB_H) {
+		for gx in 0 ..< i32(AMB_W) {
+			sum: [3]i32
+			n: i32
+			for sy in 0 ..< i32(4) {
+				y := (gy * 4 + sy) * h / (AMB_H * 4)
+				for sx in 0 ..< i32(4) {
+					x := (gx * 4 + sx) * w / (AMB_W * 4)
+					c := pix[y * w + x]
+					sum += {i32(c >> 16 & 255), i32(c >> 8 & 255), i32(c & 255)}
+					n += 1
+				}
+			}
+			ambient.grid[gy][gx] = sum / n
+		}
+	}
+	ambient.ok = true
+}
+
+// A sprite's corners tinted by the ground under it.
+@(private)
+ambient_tint :: proc(vs: []Vertex, m: ^Prim_Mode) {
+	if !ambient.ok || !scene_3d {
+		return
+	}
+	x0, x1, y1 := vs[0].x, vs[0].x, vs[0].y
+	for v in vs[1:] {
+		x0, x1, y1 = min(x0, v.x), max(x1, v.x), max(y1, v.y)
+	}
+	aw, ah := gpu.x2 - gpu.x1 + 1, gpu.y2 - gpu.y1 + 1
+	if aw <= 0 || ah <= 0 {
+		return
+	}
+	// The ground round its feet: three cells along the bottom edge.
+	amb: [3]i32
+	for k in i32(0) ..< 3 {
+		x := x0 + (x1 - x0) * (k + 1) / 4 - gpu.x1
+		y := y1 + 2 - gpu.y1
+		gx := clamp(x * AMB_W / aw, 0, AMB_W - 1)
+		gy := clamp(y * AMB_H / ah, 0, AMB_H - 1)
+		amb += ambient.grid[gy][gx]
+	}
+	amb /= 3
+	mean := max((amb[0] + amb[1] + amb[2]) / 3, 1)
+	// Hue: each channel against the mean; brightness: the ground's against
+	// a mid level, kept within a sensible range.
+	lit := clamp(f32(mean) / AMB_MID, 0.55, 1.05)
+	if m.raw {
+		m.raw = false
+		for &v in vs {
+			v.r, v.g, v.b = 0x80, 0x80, 0x80
+		}
+	}
+	s := f32(light_sprites) / 256
+	for c in 0 ..< 3 {
+		t := clamp((1 + (f32(amb[c]) / f32(mean) - 1) * AMB_HUE) * lit, 0.4, 1.3)
+		f := 1 + (t - 1) * s
+		for &v in vs {
+			p := c == 0 ? &v.r : c == 1 ? &v.g : &v.b
+			p^ = clamp(i32(f32(p^) * f + 0.5), 0, 255)
+		}
+	}
+}
