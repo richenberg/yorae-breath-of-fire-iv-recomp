@@ -452,7 +452,9 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	if ink < 0 || count[ink] == 0 {
 		return entries
 	}
-	outlined := out >= 0 && count[out] > 0
+	// On a plate the letters need no outline (its soft edge would blend over
+	// what is under the tab: a light halo).
+	outlined := !has_plate && out >= 0 && count[out] > 0
 	cover := word_cover(l, f, text, outlined ? S : 0, 1.0)
 	// Letters blend over the plate or the outline (the region's back texel,
 	// render/replace.odin), so their edges are smooth with no halo.
