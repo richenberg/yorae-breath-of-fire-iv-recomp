@@ -2192,7 +2192,21 @@ exec_polygon :: proc(words: []u32) {
 		depth_fill(vs[:verts])
 	case .Screen, .Sprite:
 	}
-	sprite_dump(vs[:verts], &m)
+	{
+		// Scenery has the GTE's depth; a sprite or a screen picture none.
+		kind := Dump_Kind.Ui
+		depth := false
+		for v in vs[:verts] {
+			depth ||= v.z > 0
+		}
+		switch {
+		case shape.kind == .World || depth && shape.kind != .Sprite:
+			kind = .Scenery
+		case shape.kind == .Sprite || shape.kind == .Packet:
+			kind = .Sprite
+		}
+		sprite_dump(vs[:verts], &m, kind)
+	}
 	if rect_log_left > 0 && m.textured && shape.kind != .World {
 		rect_log_left -= 1
 		u0, v0, u1, v1 := vs[0].u, vs[0].v, vs[0].u, vs[0].v

@@ -39,6 +39,8 @@ Sheet :: struct {
 	dir:            string, // the subfolder at its first draw
 	written:        string, // the file last written for it
 	key:            u64,
+	// Draws of it by kind (its folder: the most drawn).
+	draws:          [Dump_Kind]int,
 }
 
 @(private = "file")
@@ -118,7 +120,7 @@ sprite_dump_tick :: proc() {
 }
 
 @(private)
-sprite_dump :: proc(vs: []Vertex, m: ^Prim_Mode) {
+sprite_dump :: proc(vs: []Vertex, m: ^Prim_Mode, kind: Dump_Kind) {
 	if sprites.dir == "" || !m.textured || gpu.tp > 1 {
 		return
 	}
@@ -127,7 +129,16 @@ sprite_dump :: proc(vs: []Vertex, m: ^Prim_Mode) {
 		u0, v0 = min(u0, v.u), min(v0, v.v)
 		u1, v1 = max(u1, v.u), max(v1, v.v)
 	}
-	sprite_rect(u0, v0, u1 - u0 + 1, v1 - v0 + 1, m)
+	sprite_rect(u0, v0, u1 - u0 + 1, v1 - v0 + 1, m, kind)
+}
+
+// What a sheet is drawn as, for its folder: a map's 3D scenery (what an
+// upscaler is for), the scene's sprites (characters, enemies, effects: pixel
+// art) or the interface (menus, HUD, portraits).
+Dump_Kind :: enum {
+	Ui,
+	Sprite,
+	Scenery,
 }
 
 // Halfwords a sheet's page is wide at colour depth tp.
@@ -137,7 +148,7 @@ page_w :: #force_inline proc(tp: u32) -> i32 {
 }
 
 @(private)
-sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode) {
+sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode, kind := Dump_Kind.Ui) {
 	if sprites.dir == "" || !m.textured || gpu.tp > 1 || w <= 0 || h <= 0 {
 		return
 	}
@@ -185,6 +196,7 @@ sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode) {
 		s.dir = fmt.aprintf("%s", sprite_dump_subdir)
 		sprites.sheets[key] = s
 	}
+	s.draws[kind] += 1
 	// The CLUT at its brightest (fades darken it for a while).
 	n := tp == 0 ? 16 : 256
 	lit: i32 = 0
@@ -275,9 +287,18 @@ sheet_write :: proc(s: ^Sheet) {
 	hx0, hx1 := tex_hx(s.tp, s.u0), tex_hx(s.tp, s.u1)
 	pw := page_w(s.tp)
 	hsh := tex_hash_rows(s.page[:], pw, hx0, hx1, s.v0, s.v1)
-	dir := sprites.dir
+	// Scenery (cenario/) apart from the pixel art (sprites/, ui/).
+	most := Dump_Kind.Ui
+	for k in Dump_Kind {
+		if s.draws[k] > s.draws[most] {
+			most = k
+		}
+	}
+	names := [Dump_Kind]string{.Ui = "ui", .Sprite = "sprites", .Scenery = "cenario"}
+	kind := names[most]
+	dir := fmt.tprintf("%s/%s", sprites.dir, kind)
 	if s.dir != "" {
-		dir = fmt.tprintf("%s/%s", sprites.dir, s.dir)
+		dir = fmt.tprintf("%s/%s/%s", sprites.dir, kind, s.dir)
 	}
 	if !os.exists(dir) {
 		os.make_directory_all(dir)
@@ -285,8 +306,11 @@ sheet_write :: proc(s: ^Sheet) {
 	path := fmt.tprintf("%s/%d_%d_%d_%d_%d_%d_%dx%d_t%d_%016x.png", dir, s.tex_x, s.tex_y, s.clut_x, s.clut_y, s.u0, s.v0, w, h, s.tp, hsh)
 	if s.written != "" && s.written != path {
 		os.remove(s.written)
-		old := s.written[len(dir) + 1:]
-		os.remove(fmt.tprintf("%s/_palavras/%s.txt", dir, old[:len(old) - 4]))
+		i := len(s.written) - 1
+		for i >= 0 && s.written[i] != '/' {
+			i -= 1
+		}
+		os.remove(fmt.tprintf("%s/_palavras/%s.txt", s.written[:max(i, 0)], s.written[i + 1:len(s.written) - 4]))
 	}
 	if !core.png_write(path, rgba, int(w), int(h), 4) {
 		fmt.eprintln(core.ENV_PREFIX + "SPRITES: png write failed:", path)
