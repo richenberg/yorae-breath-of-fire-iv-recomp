@@ -386,34 +386,27 @@ edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
 		return
 	}
 	g := game_rect()
-	edge := max(src.w / 160, 1) // two PS1 pixels' worth
-	left_src := sdl.Rect{src.x, src.y, edge, src.h}
-	right_src := sdl.Rect{src.x + src.w - edge, src.y, edge, src.h}
-	left := sdl.Rect{0, 0, g.x, WINDOW_H}
-	right := sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
-	sdl.RenderCopy(host.renderer, tex, &left_src, &left)
-	sdl.RenderCopy(host.renderer, tex, &right_src, &right)
-	// Darken towards the window's edges, so the stretched columns' streaks
-	// fade instead of drawing the eye.
-	STEPS :: 24
-	for i in 0 ..< i32(STEPS) {
-		alpha := u8(i * 150 / STEPS)
-		sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, alpha)
-		lw := left.w / STEPS
-		l := sdl.Rect{left.w - (i + 1) * lw, 0, lw + 1, WINDOW_H}
-		r := sdl.Rect{right.x + i * lw, 0, lw + 1, WINDOW_H}
-		sdl.RenderFillRect(host.renderer, &l)
-		sdl.RenderFillRect(host.renderer, &r)
-	}
-	rest := left.w - STEPS * (left.w / STEPS)
-	if rest > 0 {
-		sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, 150)
-		l := sdl.Rect{0, 0, rest, WINDOW_H}
-		r := sdl.Rect{canvas_w - rest, 0, rest, WINDOW_H}
-		sdl.RenderFillRect(host.renderer, &l)
-		sdl.RenderFillRect(host.renderer, &r)
+	// The picture's outer band, mirrored back and forth out to the window's
+	// edge: menus keep their windows clear of it, so it is their backdrop,
+	// and alternate copies meet without seams.
+	band := max(src.w * EDGE_BAND / 320, 1)
+	band_w := g.w * EDGE_BAND / 320 // the band's width on the canvas
+	left_src := sdl.Rect{src.x, src.y, band, src.h}
+	right_src := sdl.Rect{src.x + src.w - band, src.y, band, src.h}
+	for n: i32 = 0; n * band_w < g.x; n += 1 {
+		// Copy n outward from the picture: odd copies are mirrored.
+		flip: sdl.RendererFlip = n % 2 == 0 ? .HORIZONTAL : .NONE
+		l := sdl.Rect{g.x - (n + 1) * band_w, 0, band_w, WINDOW_H}
+		r := sdl.Rect{g.x + g.w + n * band_w, 0, band_w, WINDOW_H}
+		sdl.RenderCopyEx(host.renderer, tex, &left_src, &l, 0, nil, flip)
+		sdl.RenderCopyEx(host.renderer, tex, &right_src, &r, 0, nil, flip)
 	}
 }
+
+// Width of the picture's outer band mirrored into the sides, in PS1 pixels
+// of a 320-wide frame.
+@(private)
+EDGE_BAND :: 16
 
 // The window's picture under the on-screen display.
 @(private)
