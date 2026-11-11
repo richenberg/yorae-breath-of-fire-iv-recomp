@@ -16,7 +16,7 @@ if not "%~1"=="debug" goto build
 set DEBUG=-debug
 set ARGS=%ARGS:*debug=%
 :build
-odin build src -out:bof4.exe -use-separate-modules %DEBUG% -o:%BOF4_OPT% -microarch:%BOF4_ARCH% -collection:ps=%PS_RECOMP% -define:ENV_PREFIX=BOF4_ -extra-linker-flags:/STACK:8388608 %ARGS%
+odin build src -out:bof4.exe -use-separate-modules %DEBUG% -o:%BOF4_OPT% -microarch:%BOF4_ARCH% -collection:ps=%PS_RECOMP% -define:ENV_PREFIX=BOF4_ -extra-linker-flags:/STACK:8388608 -resource:assets\icon\bof4.rc %ARGS%
 if errorlevel 1 exit /b 1
 for /f "delims=" %%r in ('odin root') do set ODIN_ROOT=%%r
 copy /y "%ODIN_ROOT%\vendor\sdl2\SDL2.dll" . >nul
