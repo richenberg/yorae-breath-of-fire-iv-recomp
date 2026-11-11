@@ -85,6 +85,9 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "window":
 		switch key {
+		case "aspect": return "Proporção", "Formato da tela: a imagem do jogo fica centralizada", true
+		case "widescreen": return "Widescreen", "Amplia a visão 3D para a proporção (experimental: o 2D estica)", true
+		case "size": return "Tamanho da janela", "Tamanho da janela fora da tela cheia", true
 		case "fps_counter": return "Contador de FPS", "Quadros desenhados por segundo, no canto superior direito", true
 		case "depth_of_field": return "Foco", "Suaviza o que fica longe do líder", true
 		case "color_grade": return "Cor da cena", "Colore cada cidade conforme sua luz", true

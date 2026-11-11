@@ -359,7 +359,7 @@ world_vertex :: proc(w: ^World_Quad, c: World_Corner, gte_like: bool) -> render.
 	LIMIT :: f32(1 << 26)
 	z := gte_like ? max(c.p.z, w.h * render.DIVIDE_MAX) : c.p.z
 	at := w.h / z
-	sx := clamp((w.of.x + c.p.x * at + f32(render.gpu.off_x)) * gte.SUB_PIXEL, -LIMIT, LIMIT)
+	sx := clamp((w.of.x + c.p.x * at * f32(gte.wide_k) + f32(render.gpu.off_x)) * gte.SUB_PIXEL, -LIMIT, LIMIT)
 	sy := clamp((w.of.y + c.p.y * at + f32(render.gpu.off_y)) * gte.SUB_PIXEL, -LIMIT, LIMIT)
 	v := render.Vertex {
 		sx = i32(math.floor(sx + 0.5)),

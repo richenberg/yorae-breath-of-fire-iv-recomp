@@ -840,8 +840,9 @@ world_may_show :: proc(at: [4][3]f32) -> bool {
 	near, left, right, above, below := 0, 0, 0, 0, 0
 	for c in at {
 		near += int(c.z < scene.WORLD_NEAR)
-		left += int(h * c.x + (of.x + 16) * c.z < 0)
-		right += int(h * c.x + (of.x - 336) * c.z >= 0)
+		hx := h * c.x * f32(gte.wide_k)
+		left += int(hx + (of.x + 16) * c.z < 0)
+		right += int(hx + (of.x - 336) * c.z >= 0)
 		above += int(h * c.y + (of.y + 16) * c.z < 0)
 		below += int(h * c.y + (of.y - 256) * c.z >= 0)
 	}

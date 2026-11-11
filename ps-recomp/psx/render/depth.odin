@@ -9,6 +9,8 @@
 // 1 / depth across the polygon (see_through.odin, depth_buffer.odin).
 package psx_render
 
+import gte "../gte"
+
 @(private)
 DEPTH_SLOT_BITS :: 17
 @(private)
@@ -236,7 +238,7 @@ depth_fill :: proc(vs: []Vertex) #no_bounds_check {
 // and its cover flipped between frames.
 unproject :: #force_inline proc(x, y, z, h: f32, of: [2]f32) -> [3]f32 {
 	k := max(z, h * DIVIDE_MAX) / h
-	return {(x - of.x) * k, (y - of.y) * k, z}
+	return {(x - of.x) * k / f32(gte.wide_k), (y - of.y) * k, z}
 }
 
 // The inverse of the GTE divide's largest quotient, 0x1ffff / 0x10000.

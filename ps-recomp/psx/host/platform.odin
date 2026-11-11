@@ -330,7 +330,15 @@ poll_events :: proc() {
 		if menu_open && menu_mouse != nil {
 			#partial switch ev.type {
 			case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP, .MOUSEMOTION, .MOUSEWHEEL:
-				menu_mouse(ev)
+				// The menu takes positions in the game picture's 640x480.
+				local := ev
+				#partial switch ev.type {
+				case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:
+					local.button.x -= game_rect().x
+				case .MOUSEMOTION:
+					local.motion.x -= game_rect().x
+				}
+				menu_mouse(local)
 				continue
 			}
 		}

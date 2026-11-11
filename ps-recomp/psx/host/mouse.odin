@@ -208,7 +208,7 @@ mouse_motion :: proc(ev: sdl.MouseMotionEvent) {
 		return
 	}
 	// Events come in the 640x480 logical canvas, which holds the display area.
-	mouse.pointer = {f32(ev.x) * f32(gpu.display.w) / WINDOW_W, f32(ev.y) * f32(gpu.display.h) / WINDOW_H}
+	mouse.pointer = {f32(ev.x - game_rect().x) * f32(gpu.display.w) / WINDOW_W, f32(ev.y) * f32(gpu.display.h) / WINDOW_H}
 	mouse.pointed = true
 }
 

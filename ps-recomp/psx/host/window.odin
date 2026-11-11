@@ -22,6 +22,7 @@ import "ps:core"
 import io "../io"
 import gpu "../gpu"
 import cpu "../cpu"
+import gte "../gte"
 
 Scale_Mode :: enum u8 {
 	Fit,     // largest 4:3 picture the window holds
@@ -40,7 +41,85 @@ Detail :: enum u8 {
 	X4,
 }
 
+// The window's shape: the logical canvas is 480 tall and as wide as this
+// asks; the 640x480 game picture sits centred in it.
+Aspect :: enum u8 {
+	Original, // 4:3
+	Wide_16_10,
+	Wide_16_9,
+	Ultra_21_9,
+	Super_32_9,
+	Monitor, // the desktop display's shape
+}
+
+// Windowed size (fullscreen takes the desktop's).
+Window_Size :: enum u8 {
+	S960x720,
+	S1280x960,
+	S1600x1200,
+	S1920x1080,
+	S2560x1080,
+	S2560x1440,
+	S3440x1440,
+	S3840x2160,
+}
+
+WINDOW_SIZES := [Window_Size][2]i32 {
+	.S960x720   = {960, 720},
+	.S1280x960  = {1280, 960},
+	.S1600x1200 = {1600, 1200},
+	.S1920x1080 = {1920, 1080},
+	.S2560x1080 = {2560, 1080},
+	.S2560x1440 = {2560, 1440},
+	.S3440x1440 = {3440, 1440},
+	.S3840x2160 = {3840, 2160},
+}
+
+// The logical canvas's width (WINDOW_H tall); WINDOW_W with Original.
+canvas_w: i32 = WINDOW_W
+
+// Where the 640x480 game picture sits in the canvas: centred, and where the
+// on-screen display and menus are drawn.
+game_rect :: proc() -> sdl.Rect {
+	return {(canvas_w - WINDOW_W) / 2, 0, WINDOW_W, WINDOW_H}
+}
+
+// Widescreen: the frame's projection is squeezed (gte.wide_k) and the
+// picture stretched over the whole canvas.
+widescreen := false
+
+// Where the game's picture is drawn.
+picture_rect :: proc() -> sdl.Rect {
+	return widescreen ? sdl.Rect{0, 0, canvas_w, WINDOW_H} : game_rect()
+}
+
+@(private)
+aspect_ratio :: proc(a: Aspect) -> f64 {
+	switch a {
+	case .Original:
+		return 4.0 / 3
+	case .Wide_16_10:
+		return 16.0 / 10
+	case .Wide_16_9:
+		return 16.0 / 9
+	case .Ultra_21_9:
+		return 64.0 / 27 // what is sold as 21:9 (2560x1080, 3440x1440 is 43:18)
+	case .Super_32_9:
+		return 32.0 / 9
+	case .Monitor:
+		mode: sdl.DisplayMode
+		if sdl.GetDesktopDisplayMode(sdl.GetWindowDisplayIndex(host.window), &mode) == 0 && mode.h > 0 {
+			return max(f64(mode.w) / f64(mode.h), 4.0 / 3)
+		}
+	}
+	return 4.0 / 3
+}
+
 Window_Options :: struct {
+	aspect:          Aspect,
+	size:            Window_Size,
+	// Widen the 3D view to the canvas (experimental: 2D stretches).
+	widescreen:      bool,
 	fullscreen:      bool,
 	scale:           Scale_Mode,
 	filter:          Filter,
@@ -55,6 +134,8 @@ window: struct {
 	paused:        bool,
 	// The pause came from losing focus, so regaining it resumes.
 	focus_paused:  bool,
+	// The windowed size was set once (window_apply).
+	sized:         bool,
 }
 
 // Dimming over the picture while paused (alpha, 0..255).
@@ -66,8 +147,22 @@ PAUSE_DIM :: 96
 PAUSE_REDRAW :: 50 * time.Millisecond
 
 window_apply :: proc(o: Window_Options) -> bool {
+	resized := o.size != window.opts.size || !window.sized
 	window.opts = o
+	if !o.fullscreen && resized {
+		s := WINDOW_SIZES[o.size]
+		sdl.SetWindowSize(host.window, s.x, s.y)
+		sdl.SetWindowPosition(host.window, sdl.WINDOWPOS_CENTERED, sdl.WINDOWPOS_CENTERED)
+		window.sized = true
+	}
 	if !set_fullscreen(o.fullscreen) {
+		return false
+	}
+	canvas_w = max(WINDOW_W, i32(f64(WINDOW_H) * aspect_ratio(o.aspect) + 0.5))
+	widescreen = o.widescreen && canvas_w > WINDOW_W
+	gte.wide_k = widescreen ? f64(WINDOW_W) / f64(canvas_w) : 1
+	if sdl.RenderSetLogicalSize(host.renderer, canvas_w, WINDOW_H) != 0 {
+		fmt.eprintln("SDL_RenderSetLogicalSize:", sdl.GetError())
 		return false
 	}
 	if sdl.RenderSetIntegerScale(host.renderer, o.scale == .Integer) != 0 {
@@ -260,19 +355,20 @@ draw :: proc() {
 compose :: proc() {
 	sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, 255)
 	sdl.RenderClear(host.renderer)
+	dst := picture_rect()
 	if host.holding {
 		sdl.SetTextureAlphaMod(host.held, 255)
-		sdl.RenderCopy(host.renderer, host.held, &host.held_area, nil)
+		sdl.RenderCopy(host.renderer, host.held, &host.held_area, &dst)
 	} else if gpu.display.enabled && gpu.display.w > 0 && gpu.display.h > 0 {
 		fw, fh := frame_size()
 		src := sdl.Rect{0, 0, fw, fh}
 		sdl.SetTextureAlphaMod(host.texture, 255)
-		sdl.RenderCopy(host.renderer, host.texture, &src, nil)
+		sdl.RenderCopy(host.renderer, host.texture, &src, &dst)
 		if host.fade > 0 {
 			// Eased both ends (smoothstep), so neither picture pops.
 			t := f32(host.fade) / (HOLD_FADE + 1)
 			sdl.SetTextureAlphaMod(host.held, u8(255 * t * t * (3 - 2 * t)))
-			sdl.RenderCopy(host.renderer, host.held, &host.held_area, nil)
+			sdl.RenderCopy(host.renderer, host.held, &host.held_area, &dst)
 		}
 	}
 	if window.paused {

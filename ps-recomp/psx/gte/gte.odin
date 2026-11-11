@@ -15,6 +15,13 @@ import cpu "../cpu"
 // Called with each projected vertex when set (render/see_through.odin).
 depth_tag: proc(x, y: i32, z: i64, sub: [2]i8)
 
+// Widescreen: projected X is squeezed about the screen centre by this factor
+// ((4/3) / aspect), so the 4:3 frame holds a wider view, stretched back out
+// on the host. 1 = the PS1's projection. Not a PS1 feature.
+wide_k: f64 = 1
+@(private)
+wide_q16 :: #force_inline proc() -> i64 {return i64(wide_k * 0x10000 + 0.5)}
+
 // Sub-pixel steps per pixel in the GPU's Vertex.sx, sy.
 SUB_PIXEL :: 16
 
@@ -504,7 +511,7 @@ rtp :: #force_inline proc(c: Cmd) #no_bounds_check {
 	over: u32
 	q := i64(gte_divide(g.h, g.sz[3], &over))
 	g.flag |= over
-	sx := i64(g.ofx) + i64(g.ir[1]) * q
+	sx := i64(g.ofx) + (i64(g.ir[1]) * q * wide_q16() >> 16)
 	sy := i64(g.ofy) + i64(g.ir[2]) * q
 	set_mac0(sx)
 	set_mac0(sy)
@@ -515,9 +522,9 @@ rtp :: #force_inline proc(c: Cmd) #no_bounds_check {
 	sub: [2]i8
 	if zfull > 0 {
 		at := f64(g.h) / f64(zfull)
-		x, y := f64(g.ofx) / 0x10000 + f64(xfull) * at, f64(g.ofy) / 0x10000 + f64(yfull) * at
+		x, y := f64(g.ofx) / 0x10000 + f64(xfull) * at * wide_k, f64(g.ofy) / 0x10000 + f64(yfull) * at
 		sub = {sub_pixel(x, g.sxy[2][0]), sub_pixel(y, g.sxy[2][1])}
-		if exact_on() && sub_fits(x, g.sxy[2][0]) && sub_fits(y, g.sxy[2][1]) {
+		if exact_on() && wide_k == 1 && sub_fits(x, g.sxy[2][0]) && sub_fits(y, g.sxy[2][1]) {
 			sub = exact_sub({f64(xfull), f64(yfull), f64(zfull)}, g.sxy[2])
 		}
 	}
@@ -593,7 +600,7 @@ rtpt :: #force_inline proc(c: Cmd) #no_bounds_check {
 		q = simd.replace(q, k, i64(gte_divide(g.h, g.sz[k + 1], &flag)))
 	}
 	q = simd.replace(q, 3, simd.extract(q, 2))
-	sx := I(i64(g.ofx)) + ir1 * q
+	sx := I(i64(g.ofx)) + simd.shr(ir1 * q * I(wide_q16()), U(16))
 	sy := I(i64(g.ofy)) + ir2 * q
 	flag |= bit(any(simd.lanes_gt(sx, I(0x7fffffff)) | simd.lanes_gt(sy, I(0x7fffffff))), 16)
 	flag |= bit(any(simd.lanes_lt(sx, I(-0x80000000)) | simd.lanes_lt(sy, I(-0x80000000))), 15)
@@ -614,9 +621,9 @@ rtpt :: #force_inline proc(c: Cmd) #no_bounds_check {
 		s := simd.clamp(cast(I)(d * SUB_PIXEL + 0.5), I(0), I(SUB_PIXEL - 1))
 		return simd.select(ok, s, I(0)), ok
 	}
-	subx, okx := sub_lanes(F(f64(g.ofx) / 0x10000) + cast(F)full[0] * at, sx, near)
+	subx, okx := sub_lanes(F(f64(g.ofx) / 0x10000) + cast(F)full[0] * at * F(wide_k), sx, near)
 	suby, oky := sub_lanes(F(f64(g.ofy) / 0x10000) + cast(F)full[1] * at, sy, near)
-	if exact_on() {
+	if exact_on() && wide_k == 1 {
 		// Lanes the plain projection gave up on (saturation) stay at 0.
 		e := &exact_view
 		fx, fy, fz := cast(F)full[0], cast(F)full[1], cast(F)full[2]

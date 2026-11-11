@@ -284,7 +284,7 @@ Config :: struct {
 }
 
 config := Config {
-	window                 = {pause_unfocused = true, detail = .X2},
+	window                 = {pause_unfocused = true, detail = .X2, size = .S1280x960},
 	window_hardware        = true,
 	audio_latency_ms       = 50,
 	disc_instant_loading   = true,
@@ -652,6 +652,24 @@ apply_window_setting :: proc(key, value: string) -> bool {
 			return false
 		}
 		return true
+	case "widescreen":
+		return parse_bool(value, &w.widescreen)
+	case "aspect":
+		for name, a in ASPECT_KEYS {
+			if value == name {
+				w.aspect = a
+				return true
+			}
+		}
+		return false
+	case "size":
+		for s, size in host.WINDOW_SIZES {
+			if value == fmt.tprintf("%dx%d", s.x, s.y) {
+				w.size = size
+				return true
+			}
+		}
+		return false
 	case "detail":
 		switch value {
 		case "1":

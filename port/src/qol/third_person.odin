@@ -879,15 +879,22 @@ sprite_draw :: proc() {
 		scaled := cpu.lbu(sprite + SPRITE_SCALED)
 		sx, sy := cpu.lw(sprite + SPRITE_SCALE_X), cpu.lw(sprite + SPRITE_SCALE_Y)
 		shadow := tp.t > 0 && tp.copy_scale.x != 0 && sprite >= SHADOWS && sprite < SHADOWS_END
+		wide := gte.wide_k != 1
 		if shadow {
 			cpu.sb(sprite + SPRITE_SCALED, 1)
-			cpu.sw(sprite + SPRITE_SCALE_X, tp.copy_scale.x)
+			cpu.sw(sprite + SPRITE_SCALE_X, wide_x(tp.copy_scale.x))
 			cpu.sw(sprite + SPRITE_SCALE_Y, tp.copy_scale.y)
+		} else if wide {
+			// Widescreen squeezes the frame across; sprites are drawn in it at
+			// screen size, so they narrow by the same factor.
+			cpu.sb(sprite + SPRITE_SCALED, 1)
+			cpu.sw(sprite + SPRITE_SCALE_X, wide_x(scaled != 0 ? sx : SCALE_ONE))
+			cpu.sw(sprite + SPRITE_SCALE_Y, scaled != 0 ? sy : SCALE_ONE)
 		}
 		tp.sprite()
 		cpu.sb(sprite + SPRITE_FLAGS, flags)
 		cpu.sw(sprite + SPRITE_COLOR, color)
-		if shadow {
+		if shadow || wide {
 			cpu.sb(sprite + SPRITE_SCALED, scaled)
 			cpu.sw(sprite + SPRITE_SCALE_X, sx)
 			cpu.sw(sprite + SPRITE_SCALE_Y, sy)
@@ -911,7 +918,7 @@ sprite_draw :: proc() {
 	for b, i in base {
 		v := clamp(b + (target - b) * tp.t, 0, SCALE_MAX)
 		tp.copy_scale[i] = u32(i32(math.round(v)))
-		cpu.sw(sprite + SPRITE_SCALE_X + 4 * u32(i), tp.copy_scale[i])
+		cpu.sw(sprite + SPRITE_SCALE_X + 4 * u32(i), i == 0 ? wide_x(tp.copy_scale[i]) : tp.copy_scale[i])
 	}
 	obj := sprite - SPRITE_OBJ
 	party := obj >= PARTY_OBJ && obj < PARTY_OBJ + PARTY_OBJ_SIZE * PARTY_COUNT
@@ -1127,3 +1134,9 @@ kept_write :: proc(k: ^Kept, addr, v: u32) {
 	cpu.sw(addr, v)
 }
 
+
+// A sprite's X scale (0x10000 = 1) narrowed for widescreen (gte.wide_k).
+@(private = "file")
+wide_x :: proc(scale: u32) -> u32 {
+	return u32(i32(math.round(f64(i32(scale)) * gte.wide_k)))
+}

@@ -555,6 +555,10 @@ option_reset :: proc(o: Option) -> bool {
 		changed = reset_value(v)
 	case ^host.Detail:
 		changed = reset_value(v)
+	case ^host.Aspect:
+		changed = reset_value(v)
+	case ^host.Window_Size:
+		changed = reset_value(v)
 	case ^Enemy_AI:
 		changed = reset_value(v)
 	case ^Ko_Hp_Loss:

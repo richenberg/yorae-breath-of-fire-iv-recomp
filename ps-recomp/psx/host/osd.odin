@@ -137,7 +137,8 @@ menu_layer_draw :: proc() {
 		sdl.UpdateTexture(menu_layer.tex, nil, &menu_pixels[0], MENU_W * 4)
 		menu_layer.dirty = false
 	}
-	sdl.RenderCopy(host.renderer, menu_layer.tex, nil, nil)
+	dst := game_rect()
+	sdl.RenderCopy(host.renderer, menu_layer.tex, nil, &dst)
 }
 
 // Show the pictures presented per second (real time) in the top-right corner.
@@ -302,7 +303,8 @@ osd_draw :: proc() {
 		sdl.UpdateTexture(osd.tex, nil, &osd.pixels[0], WINDOW_W * 4)
 		osd.dirty = false
 	}
-	sdl.RenderCopy(host.renderer, osd.tex, nil, nil)
+	dst := game_rect()
+	sdl.RenderCopy(host.renderer, osd.tex, nil, &dst)
 }
 
 @(private)
@@ -323,7 +325,12 @@ inset_draw :: proc() {
 		sdl.UpdateTexture(inset.tex, nil, &osd_inset_pixels[0], OSD_INSET * 4)
 		inset.dirty = false
 	}
-	dst := sdl.Rect{i32(osd_inset_at.x), i32(osd_inset_at.y), OSD_INSET, OSD_INSET}
+	// In widescreen the inset keeps to its side of the whole canvas.
+	x := game_rect().x + i32(osd_inset_at.x)
+	if widescreen {
+		x = osd_inset_at.x < WINDOW_W / 2 ? i32(osd_inset_at.x) : canvas_w - WINDOW_W + i32(osd_inset_at.x)
+	}
+	dst := sdl.Rect{x, i32(osd_inset_at.y), OSD_INSET, OSD_INSET}
 	sdl.SetTextureAlphaMod(inset.tex, u8(255 * clamp(osd_inset_opacity, 0, 1)))
 	sdl.RenderCopy(host.renderer, inset.tex, nil, &dst)
 }
@@ -346,7 +353,8 @@ overlay_draw :: proc() {
 		sdl.UpdateTexture(overlay.tex, nil, &osd_overlay_pixels[0], WINDOW_W * 4)
 		overlay.dirty = false
 	}
-	sdl.RenderCopy(host.renderer, overlay.tex, nil, nil)
+	dst := game_rect()
+	sdl.RenderCopy(host.renderer, overlay.tex, nil, &dst)
 }
 
 @(private)

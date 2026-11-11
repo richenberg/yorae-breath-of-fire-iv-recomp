@@ -69,6 +69,8 @@ Option_Value :: union {
 	^host.Scale_Mode,
 	^host.Filter,
 	^host.Detail,
+	^host.Aspect,
+	^host.Window_Size,
 	^Enemy_AI,
 	^Ko_Hp_Loss,
 	^Language,
@@ -97,7 +99,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 76
+OPTION_COUNT :: 79
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -154,6 +156,9 @@ options_init :: proc() {
 		{page = .Look, section = "window", key = "depth_of_field", label = "Focus", help = "Soften what stands far from the leader", value = &config.window_depth_of_field, apply = apply_effects},
 		{page = .Look, section = "window", key = "color_grade", label = "Grade", help = "Colour each town as its light", value = &config.window_color_grade, apply = apply_effects},
 		{page = .Look, section = "window", key = "vignette", label = "Vignette", help = "Darken the corners of the field", value = &config.window_vignette, apply = apply_effects},
+		{page = .Look, section = "window", key = "aspect", label = "Aspect", help = "Screen shape: the game picture stays centred", value = &config.window.aspect, apply = apply_window},
+		{page = .Look, section = "window", key = "widescreen", label = "Widescreen", help = "Widen the 3D view to the aspect (experimental: 2D stretches)", value = &config.window.widescreen, apply = apply_window},
+		{page = .Look, section = "window", key = "size", label = "Window size", help = "Size of the window when not fullscreen", value = &config.window.size, apply = apply_window},
 		{page = .Look, section = "window", key = "fps_counter", label = "FPS", help = "Frames drawn per second, in the top-right corner", value = &config.fps_counter, apply = apply_fps},
 		{page = .Look, section = "text", key = "subtitles", label = "Subtitles", help = "English lines in the opening movie", value = &config.text_subtitles},
 		{page = .Look, section = "text", key = "descriptions", label = "Gear text", help = "Gear descriptions show hidden effects", value = &config.text_descriptions},
@@ -211,6 +216,26 @@ options_on :: proc(page: Options_Page) -> (first, count: int) {
 	return first, count
 }
 
+@(private)
+ASPECT_TEXT := [host.Aspect]string {
+	.Original   = "4:3",
+	.Wide_16_10 = "16:10",
+	.Wide_16_9  = "16:9",
+	.Ultra_21_9 = "21:9",
+	.Super_32_9 = "32:9",
+	.Monitor    = "Monitor",
+}
+
+@(private)
+ASPECT_KEYS := [host.Aspect]string {
+	.Original   = "4:3",
+	.Wide_16_10 = "16:10",
+	.Wide_16_9  = "16:9",
+	.Ultra_21_9 = "21:9",
+	.Super_32_9 = "32:9",
+	.Monitor    = "monitor",
+}
+
 @(private = "file")
 DETAIL_TEXT := [host.Detail]string {
 	.X1 = "x1",
@@ -230,6 +255,11 @@ option_text :: proc(o: Option) -> string {
 		return v^ == .Nearest ? "Sharp" : "Smooth"
 	case ^host.Detail:
 		return DETAIL_TEXT[v^]
+	case ^host.Aspect:
+		return ASPECT_TEXT[v^]
+	case ^host.Window_Size:
+		s := host.WINDOW_SIZES[v^]
+		return fmt.tprintf("%dx%d", s.x, s.y)
 	case ^Enemy_AI:
 		return ENEMY_AI_TEXT[v^]
 	case ^Ko_Hp_Loss:
@@ -259,6 +289,11 @@ option_ini_text :: proc(o: Option) -> string {
 		return v^ == .Nearest ? "nearest" : "linear"
 	case ^host.Detail:
 		return DETAIL_TEXT[v^][1:]
+	case ^host.Aspect:
+		return ASPECT_KEYS[v^]
+	case ^host.Window_Size:
+		s := host.WINDOW_SIZES[v^]
+		return fmt.tprintf("%dx%d", s.x, s.y)
 	case ^Enemy_AI:
 		return ENEMY_AI_KEYS[v^]
 	case ^Ko_Hp_Loss:
@@ -293,6 +328,18 @@ option_step :: proc(o: Option, dir: int) -> bool {
 			return false
 		}
 		v^ = host.Detail(next)
+	case ^host.Aspect:
+		next := int(v^) + dir
+		if next < 0 || next > int(max(host.Aspect)) {
+			return false
+		}
+		v^ = host.Aspect(next)
+	case ^host.Window_Size:
+		next := int(v^) + dir
+		if next < 0 || next > int(max(host.Window_Size)) {
+			return false
+		}
+		v^ = host.Window_Size(next)
 	case ^Enemy_AI:
 		next := int(v^) + dir
 		if next < 0 || next > int(max(Enemy_AI)) {
@@ -330,7 +377,7 @@ option_step :: proc(o: Option, dir: int) -> bool {
 @(private)
 option_toggles :: proc(o: Option) -> bool {
 	#partial switch _ in o.value {
-	case ^f64, ^int, ^host.Detail, ^Enemy_AI, ^Ko_Hp_Loss:
+	case ^f64, ^int, ^host.Detail, ^host.Aspect, ^host.Window_Size, ^Enemy_AI, ^Ko_Hp_Loss:
 		return false
 	}
 	return true
