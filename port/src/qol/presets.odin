@@ -22,7 +22,8 @@ Preset :: enum u8 {
 // Whether a preset sets this option.
 @(private = "file")
 in_presets :: proc(o: Option) -> bool {
-	if o.page == .Display {
+	// The picture's look is the player's set-up too.
+	if o.page == .Display || o.page == .Picture {
 		return false
 	}
 	switch o.section {
