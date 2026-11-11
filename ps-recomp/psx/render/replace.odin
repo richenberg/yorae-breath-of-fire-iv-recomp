@@ -6,7 +6,9 @@
 //   bits  0..7   u of the texel whose colour the pixel takes (in its page)
 //   bits  8..15  v of that texel
 //   bits 16..23  coverage, 0..255 (the pixel blends over what is under it)
-//   bits 24..31  nonzero where the map has a pixel; 0 leaves it out
+//   bits 24..31  0 leaves the pixel out; 1 blends it over what is under the
+//                rectangle; 2 over the region's back texel (a label's plate),
+//                kept in the word before the map (u | v << 8, 0 none)
 //
 // So the shape is the map's, sharp at the target's resolution, while the
 // colour still comes from the game's texture through its CLUT: palettes,
@@ -37,7 +39,7 @@ replace: struct {
 
 // Add or replace the map of a region; entries are w << scale by h << scale,
 // row by row.
-replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32) -> bool {
+replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32, back: u32 = 0) -> bool {
 	n := int(w << scale) * int(h << scale)
 	if len(entries) != n {
 		return false
@@ -45,13 +47,15 @@ replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, e
 	for &r in replace.regions {
 		if r.tex_x == tex_x && r.tex_y == tex_y && r.tp == tp && r.u0 == u0 && r.v0 == v0 && r.w == w && r.h == h && r.scale == scale {
 			copy(replace.map_[r.at:][:n], entries)
+			replace.map_[r.at - 1] = back
 			replace.dirty = true
 			return true
 		}
 	}
-	if len(replace.map_) + n > REPLACE_WORDS {
+	if len(replace.map_) + n + 1 > REPLACE_WORDS {
 		return false
 	}
+	append(&replace.map_, back)
 	at := i32(len(replace.map_))
 	append(&replace.map_, ..entries)
 	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at})

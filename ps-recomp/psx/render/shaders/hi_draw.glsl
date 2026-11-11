@@ -223,6 +223,9 @@ void main() {
 	ivec2 sp = ivec2(0);
 	// A replaced region's coverage of this pixel (replace.odin); 1 if none.
 	float rep_cov = 1.0;
+	// Blend over the region's back texel (rep_back) rather than the picture.
+	bool rep_on_back = false;
+	ivec2 rep_back = ivec2(0);
 	if ((fl & F_RECT) == 0) {
 		int st = 16 >> k;
 		ivec2 p0 = P.a.xy, p1 = P.a.zw, p2 = P.b.xy;
@@ -323,6 +326,11 @@ void main() {
 				u = int(e & 255u);
 				v = int((e >> 8) & 255u);
 				rep_cov = float((e >> 16) & 255u) / 255.0;
+				if ((e >> 24) == 2u) {
+					uint b = pc.vram.v[P.c.x - 1];
+					rep_on_back = true;
+					rep_back = ivec2(int(b & 255u), int((b >> 8) & 255u));
+				}
 			}
 		}
 	}
@@ -509,7 +517,17 @@ void main() {
 		}
 	}
 	if (rep_cov < 1.0) {
-		c = fade_mix(main_at(xy), c, rep_cov) & 0xffffffu | c & ~0xffffffu;
+		uint under = main_at(xy);
+		if (rep_on_back) {
+			// The back texel coloured as the pixel's own texel is.
+			uint bt = hi(texel(P, rep_back.x, rep_back.y));
+			if ((fl & F_RAW) != 0) {
+				under = bt;
+			} else {
+				under = to8((int((bt >> 16) & 255u) * r) >> 7) << 16 | to8((int((bt >> 8) & 255u) * g) >> 7) << 8 | to8((int(bt & 255u) * b) >> 7);
+			}
+		}
+		c = fade_mix(under, c, rep_cov) & 0xffffffu | c & ~0xffffffu;
 	}
 	out_c = c & ~HI_DEPTH | (semi ? dst & HI_DEPTH : depth_bits(z));
 	out_tag = (uint(P.m.x) >> 16) << 8 | ((uint(P.m.x) >> 8) & 255u);

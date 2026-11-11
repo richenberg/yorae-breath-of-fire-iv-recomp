@@ -39,6 +39,7 @@ Label :: struct {
 	// outline (-1 chosen, -2 no outline), size and shift in texels.
 	ink, outline:   i32,
 	size, dx, dy:   f32,
+	back:           u32, // the map's back texel (render/replace.odin)
 	sum:            u32, // the box's texels the map was built from, 0 none
 	lang:           i32,
 }
@@ -142,7 +143,7 @@ labels_vblank :: proc() {
 		}
 		entries := l.title ? label_map(&l, f, l.text[lang]) : label_map_ui(&l, f, l.text[lang])
 		tp := u32(l.bpp == 8 ? 1 : 0)
-		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries)
+		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries, l.back)
 		l.sum, l.lang = sum, lang
 	}
 }
@@ -453,33 +454,48 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	}
 	outlined := out >= 0 && count[out] > 0
 	cover := word_cover(l, f, text, outlined ? S : 0, 1.0)
-	entry :: proc(t: [2]i32) -> u32 {
-		return u32(t.x) | u32(t.y) << 8 | 255 << 16 | 1 << 24
+	// Letters blend over the plate or the outline (the region's back texel,
+	// render/replace.odin), so their edges are smooth with no halo.
+	pack :: proc(t: [2]i32) -> u32 {
+		return u32(t.x) | u32(t.y) << 8
 	}
-	solid :: proc(cover: []u8, mw, mh, x, y: i32) -> bool {
-		return x >= 0 && y >= 0 && x < mw && y < mh && cover[y * mw + x] >= 110
+	entry :: proc(t: [2]i32, c: u8, mode: u32) -> u32 {
+		return u32(t.x) | u32(t.y) << 8 | u32(c) << 16 | mode << 24
+	}
+	back: u32 = 0
+	if has_plate {
+		back = pack(at[plate])
+	} else if outlined {
+		back = pack(at[out])
+	}
+	at_cover :: proc(cover: []u8, mw, mh, x, y: i32) -> u8 {
+		return x >= 0 && y >= 0 && x < mw && y < mh ? cover[y * mw + x] : 0
 	}
 	for y in i32(0) ..< mh {
 		for x in i32(0) ..< mw {
-			e: u32 = 0
-			if solid(cover, mw, mh, x, y) {
-				e = entry(at[ink])
-			} else if outlined {
-				ring := false
+			c := cover[y * mw + x]
+			ring: u8 = 0
+			if outlined {
 				for dy in i32(-S) ..= S {
 					for dx in i32(-S) ..= S {
-						ring ||= solid(cover, mw, mh, x + dx, y + dy)
+						ring = max(ring, at_cover(cover, mw, mh, x + dx, y + dy))
 					}
 				}
-				if ring {
-					e = entry(at[out])
-				}
 			}
-			if e == 0 && has_plate {
-				e = entry(at[plate])
+			e: u32 = 0
+			switch {
+			case c > 0 && (has_plate || (outlined && ring == 255)):
+				e = entry(at[ink], c, 2)
+			case c > 0:
+				e = entry(at[ink], c, 1)
+			case ring > 0:
+				e = entry(at[out], ring, 1)
+			case has_plate:
+				e = entry(at[plate], 255, 1)
 			}
 			entries[y * mw + x] = e
 		}
 	}
+	l.back = back
 	return entries
 }
