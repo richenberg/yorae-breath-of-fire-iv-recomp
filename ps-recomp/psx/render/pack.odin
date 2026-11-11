@@ -14,7 +14,7 @@
 //   lists          count, then each image's record offset
 //   records        8 words each: page x | y << 16, depth, CLUT x | y << 16,
 //                  u0 | v0 << 8 | (w-1) << 16 | (h-1) << 24, pixels' offset,
-//                  scale, 0, 0
+//                  scale, on (the art it replaces is in VRAM), 0
 //   pixels         ARGB, (w << scale) a row
 package psx_render
 
@@ -25,12 +25,28 @@ Pack_Image :: struct {
 	u0, v0, w, h:   i32,
 	scale:          u32,
 	argb:           []u32, // (w << scale) x (h << scale)
+	// tex_hash_vram of the art it replaces (0: drawn whatever VRAM holds).
+	hash:           u64,
 }
 
 @(private)
 tex_pack: struct {
 	words: [dynamic]u32,
 	dirty: bool,
+	// Each hashed image: where its record is and what to check it against.
+	checks: [dynamic]Pack_Check,
+	gen:    u32, // vram_gen_any when last checked
+}
+
+@(private)
+Pack_Check :: struct {
+	rec:                     int,
+	tex_x, tex_y:            i32,
+	tp:                      u32,
+	u0, v0, u1, v1:          i32,
+	hash:                    u64,
+	sig:                     u32,
+	active:                  bool,
 }
 
 @(private = "file")
@@ -39,7 +55,9 @@ PACK_CELLS :: 64 * 32
 // Lay the images out in the pack buffer (none clears it).
 pack_build :: proc(imgs: []Pack_Image) {
 	clear(&tex_pack.words)
+	clear(&tex_pack.checks)
 	tex_pack.dirty = true
+	tex_pack.gen = vram_gen_any - 1
 	if len(imgs) == 0 {
 		return
 	}
@@ -88,6 +106,12 @@ pack_build :: proc(imgs: []Pack_Image) {
 		r[3] = u32(im.u0) | u32(im.v0) << 8 | u32(im.w - 1) << 16 | u32(im.h - 1) << 24
 		r[4] = u32(len(tex_pack.words))
 		r[5] = im.scale
+		// Record word 6: on. A hashed image starts off, until VRAM is seen
+		// to hold its art (pack_check).
+		r[6] = im.hash == 0 ? 1 : 0
+		if im.hash != 0 {
+			append(&tex_pack.checks, Pack_Check{recs + 8 * i, im.tex_x, im.tex_y, im.tp, im.u0, im.v0, im.u0 + im.w - 1, im.v0 + im.h - 1, im.hash, ~u32(0), false})
+		}
 		append(&tex_pack.words, ..im.argb)
 	}
 }
@@ -95,4 +119,28 @@ pack_build :: proc(imgs: []Pack_Image) {
 // Words the pack takes now.
 pack_words :: proc() -> int {
 	return len(tex_pack.words)
+}
+
+// Turn each hashed image on while VRAM holds the art it was made from,
+// checking those whose cells changed since the last call. Calls set(word,
+// value) for each record word changed.
+pack_check :: proc(set: proc(at: int, v: u32)) {
+	if len(tex_pack.checks) == 0 || vram_gen_any == tex_pack.gen {
+		return
+	}
+	tex_pack.gen = vram_gen_any
+	for &c in tex_pack.checks {
+		hx0, hx1 := tex_hx(c.tp, c.u0), tex_hx(c.tp, c.u1)
+		sig := vram_gen_sig(c.tex_x + hx0, c.tex_y + c.v0, hx1 - hx0 + 1, c.v1 - c.v0 + 1)
+		if sig == c.sig {
+			continue
+		}
+		c.sig = sig
+		on := tex_hash_vram(c.tex_x, c.tex_y, c.tp, c.u0, c.v0, c.u1, c.v1) == c.hash
+		if on != c.active {
+			c.active = on
+			tex_pack.words[c.rec + 6] = u32(on)
+			set(c.rec + 6, u32(on))
+		}
+	}
 }

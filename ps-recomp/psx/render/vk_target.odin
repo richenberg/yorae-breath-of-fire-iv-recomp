@@ -452,6 +452,9 @@ vk_vram_sync :: proc() #no_bounds_check {
 		}
 		tex_pack.dirty = false
 	}
+	pack_check(proc(at: int, v: u32) {
+		([^]u32)(gpu_vk.pack.ptr)[at] = v
+	})
 	if replace.dirty {
 		maps := ([^]u32)(g.vram.ptr)[VRAM_W * VRAM_H / 2:]
 		copy(maps[:len(replace.map_)], replace.map_[:])

@@ -28,6 +28,7 @@ running_pass: ^Pass
 // not used yet. Call before the read, or before the change is made or
 // queued.
 hi_touch :: #force_inline proc(x, y, w, h: i32) {
+	vram_gen_bump(x, y, w, h)
 	if io.events_frozen && w > 0 && h > 0 {
 		hi_load(vram_tiles(x, y, w, h), 0)
 	}

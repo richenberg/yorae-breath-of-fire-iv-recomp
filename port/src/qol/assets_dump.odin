@@ -33,6 +33,7 @@ assets_dump_vblank :: proc() {
 		dumping = config.assets_dump
 		render.sprite_dump_dir_set(dumping ? DUMP_DIR : "")
 	}
+	render.sprite_dump_tick()
 	if !dumping {
 		return
 	}

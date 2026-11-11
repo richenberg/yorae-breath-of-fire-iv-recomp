@@ -1,7 +1,7 @@
 // Loading upscaled textures (render/pack.odin): PNGs under upscale/carregar/
 // (any subfolders) named as the in-game dump names them,
 //
-//   <page x>_<page y>_<clut x>_<clut y>_<u>_<v>_<w>x<h>[_t<depth>].png
+//   <page x>_<page y>_<clut x>_<clut y>_<u>_<v>_<w>x<h>[_t<depth>[_<hash>]].png
 //
 // at any whole multiple of the original size (2x, 4x ... up to 16x), drawn
 // in their place in full colour on the GPU backend. Names without the depth
@@ -88,6 +88,15 @@ pack_image_add :: proc(imgs: ^[dynamic]render.Pack_Image, path, name: string) ->
 		}
 		depths = []u32{u32(d)}
 	}
+	// The art's hash (render/sprite_dump.odin): drawn only over that art.
+	art: u64 = 0
+	if len(parts) >= 9 {
+		v, ok := strconv.parse_u64(parts[8], 16)
+		if !ok {
+			return false
+		}
+		art = v
+	}
 	img, err := png.load_from_file(path, {.alpha_add_if_missing})
 	if err != nil || img == nil {
 		return false
@@ -119,7 +128,7 @@ pack_image_add :: proc(imgs: ^[dynamic]render.Pack_Image, path, name: string) ->
 		}
 		append(imgs, render.Pack_Image {
 			tex_x = n[0], tex_y = n[1], tp = d, clut_x = n[2], clut_y = n[3],
-			u0 = n[4], v0 = n[5], w = i32(tw), h = i32(th), scale = scale, argb = argb,
+			u0 = n[4], v0 = n[5], w = i32(tw), h = i32(th), scale = scale, argb = argb, hash = art,
 		})
 	}
 	return true

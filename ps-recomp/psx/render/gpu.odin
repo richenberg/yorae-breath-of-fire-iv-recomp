@@ -2519,6 +2519,7 @@ move_pixels :: proc(t: ^Target, pix: []$P, sx, sy, dx, dy, w, h: i32) #no_bounds
 // w, h; none when empty) keeps what it holds, in both.
 vram_replace :: proc(src: ^[VRAM_W * VRAM_H]u16, keep := [4]i32{}) #no_bounds_check {
 	raster_sync()
+	vram_gen_bump(0, 0, VRAM_W, VRAM_H)
 	x0, y0 := clamp(keep.x, 0, VRAM_W), clamp(keep.y, 0, VRAM_H)
 	x1, y1 := clamp(keep.x + keep.z, x0, VRAM_W), clamp(keep.y + keep.w, y0, VRAM_H)
 	for y in i32(0) ..< VRAM_H {

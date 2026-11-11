@@ -187,7 +187,7 @@ bool pack_find(Prim P, int u, int v, int fu, int fv, out uint e) {
 	uint n = min(pc.pack.v[list], 32u);
 	for (uint i = 0u; i < n; i++) {
 		uint r = pc.pack.v[list + 1u + i];
-		if (pc.pack.v[r] != uint(P.t.x | P.t.y << 16) || pc.pack.v[r + 1u] != uint(tp) ||
+		if (pc.pack.v[r + 6u] == 0u || pc.pack.v[r] != uint(P.t.x | P.t.y << 16) || pc.pack.v[r + 1u] != uint(tp) ||
 			(tp < 2 && pc.pack.v[r + 2u] != uint(P.t.z | P.t.w << 16))) {
 			continue;
 		}
@@ -491,11 +491,13 @@ void main() {
 		// A texture pack's colour in place of the texel's (pack.odin).
 		uint pe;
 		bool packed = rep_cov >= 1.0 && pack_find(P, u, v, fu, fv, pe);
+		// A clear pixel of the picture: the part it has no art for, the
+		// game's own texel shows.
+		if (packed && (pe >> 24) == 0u) {
+			packed = false;
+		}
 		if (packed) {
 			uint pa = pe >> 24;
-			if (pa == 0u) {
-				discard;
-			}
 			if (pa < 255u) {
 				rep_cov = float(pa) / 255.0;
 			}
