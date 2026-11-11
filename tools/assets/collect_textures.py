@@ -1,6 +1,6 @@
 r"""Collect the game's textures for upscaling without playing through it.
 
-    python tools/assets/collect_textures.py [--jobs N] [--maps] [--battles] [--only 0400,1000]
+    python tools/assets/collect_textures.py [--jobs N] [--maps] [--battles] [--only 0400,1000] [--dedupe]
 
 Runs the built port (port/bof4.exe) once per field map with BOF4_WARP, the
 texture dump on ([assets] dump), loading the first save on memory card 1
@@ -173,26 +173,55 @@ DEDUPE_LOCK = threading.Lock()
 
 
 def dedupe():
-    """A sheet another map's folder already has (the same name: page, CLUT,
-    box, art) goes: one copy of each picture to upscale."""
+    """One copy of each picture to upscale. A sheet another map's folder
+    already has (the same name) goes. A sheet with the same pixels under
+    another name (the same art loaded elsewhere in VRAM or with another
+    CLUT's copy, as the characters' shadow on every map) goes too, listed in
+    _copias.txt beside the one kept: tools/assets/copy_upscaled.py gives
+    each name its upscaled copy."""
+    from PIL import Image
+    import hashlib
     with DEDUPE_LOCK:
-        seen = {}
+        copies_path = os.path.join(OUT, "_copias.txt")
+        copies = {}
+        if os.path.exists(copies_path):
+            for line in open(copies_path, encoding="utf-8"):
+                f = line.rstrip("\n").split("\t")
+                if len(f) == 2:
+                    copies[f[0]] = f[1]
+        seen, art = {}, {}
+
+        def drop(p):
+            os.remove(p)
+            side = os.path.join(os.path.dirname(p), "_palavras", os.path.basename(p)[:-4] + ".txt")
+            if os.path.exists(side):
+                os.remove(side)
+
+        files = []
         for root, _, names in os.walk(OUT):
             for n in names:
-                if not n.endswith(".png"):
-                    continue
-                p = os.path.join(root, n)
-                if n in seen:
-                    old = seen[n]
-                    drop = p if os.path.getmtime(p) >= os.path.getmtime(old) else old
-                    keep = old if drop == p else p
-                    os.remove(drop)
-                    side = os.path.join(os.path.dirname(drop), "_palavras", n[:-4] + ".txt")
-                    if os.path.exists(side):
-                        os.remove(side)
-                    seen[n] = keep
-                else:
-                    seen[n] = p
+                if n.endswith(".png"):
+                    p = os.path.join(root, n)
+                    files.append((os.path.getmtime(p), p))
+        for _, p in sorted(files):
+            n = os.path.basename(p)
+            if n in seen:
+                drop(p)
+                continue
+            seen[n] = p
+            try:
+                im = Image.open(p).convert("RGBA")
+            except OSError:
+                continue
+            key = hashlib.md5(b"%dx%d" % im.size + im.tobytes()).hexdigest()
+            if key in art:
+                copies[n] = os.path.basename(art[key])
+                drop(p)
+            else:
+                art[key] = p
+        with open(copies_path, "w", encoding="utf-8") as f:
+            for k in sorted(copies):
+                f.write("%s\t%s\n" % (k, copies[k]))
 
 
 def count_files():
@@ -210,7 +239,12 @@ def main():
     ap.add_argument("--spells", action="store_true", help="spells, skills and dragon forms only")
     ap.add_argument("--menus", action="store_true", help="camp menu screens only")
     ap.add_argument("--only", default="", help="comma-separated map ids (hex), for a test")
+    ap.add_argument("--dedupe", action="store_true", help="only remove repeated pictures (see dedupe) and stop")
     a = ap.parse_args()
+    if a.dedupe:
+        dedupe()
+        print("pictures now: %d" % count_files())
+        return
     if not os.path.exists(EXE):
         sys.exit("port/bof4.exe missing: install or build the port first")
     if not os.path.exists(os.path.join(PORT, "bof4_slot1.mcd")):
