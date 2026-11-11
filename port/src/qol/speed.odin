@@ -14,6 +14,8 @@
 // which one is loaded.
 package qol
 
+import "core:os"
+import "core:strconv"
 import sdl "vendor:sdl2"
 
 import "ps:core"
@@ -143,6 +145,18 @@ wide_follow_mode :: proc() {
 	// A battle is the same 3D scene: widened too, its HUD (drawn whole each
 	// frame) narrowed back to shape.
 	battle := mode == MODE_BATTLE
+	// Debug (BOF4_RECT_LOG=N): log N textured rectangles once a battle has
+	// drawn for a while, to find the HUD's picture-words.
+	@(static) rect_wait := 0
+	if battle && rect_wait >= 0 {
+		rect_wait += 1
+		at, at_ok := strconv.parse_int(os.get_env("BOF4_RECT_LOG_AT", context.temp_allocator))
+		if rect_wait == (at_ok ? at : 600) {
+			n, _ := strconv.parse_int(os.get_env("BOF4_RECT_LOG", context.temp_allocator))
+			render.rect_log_left = n
+			rect_wait = -1
+		}
+	}
 	render.narrow_flat = battle
 	host.wide_set(field || battle, field || battle, narrow || battle)
 	render.scene_3d = field || mode == MODE_BATTLE

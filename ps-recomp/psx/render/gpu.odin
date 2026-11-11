@@ -2072,6 +2072,10 @@ fan_convex :: proc(fan: []Vertex) -> bool {
 @(private = "file")
 NARROW_FULL :: 316
 
+// Debug: textured rectangles still to log (RECT_LOG=N), page, CLUT, texels
+// and place, to find a picture-word for labels.tsv.
+rect_log_left := 0
+
 // Narrow polygons without depth as well, untextured (the battle HUD's bars)
 // or drawn with an interface CLUT (VRAM rows NARROW_UI_CLUT_Y up to
 // NARROW_SPRITE_CLUT_Y: the font's, the frames'), set by the port in
@@ -2359,12 +2363,33 @@ exec_rect :: proc(words: []u32) {
 		flash_dim(&r, &g, &b)
 	}
 	sprite_rect(u, v, w, h, &m)
+	if rect_log_left > 0 && m.textured {
+		rect_log_left -= 1
+		fmt.eprintln("RECT page", gpu.tex_x, gpu.tex_y, "tp", gpu.tp, "clut", m.clut_x, m.clut_y, "uv", u, v, "wh", w, h, "at", x - gpu.off_x, y - gpu.off_y)
+	}
 	e := plot_env()
 	narrow := narrow_wanted(&m, x, x + w)
+	// Over several words the port redraws (replace.odin, loose ones inside a
+	// larger box), the rectangle goes in pieces, each word's map in its own:
+	// a rectangle maps texels one per pixel, so the pieces draw the same.
+	cu, cv := replace_cuts(&gpu, &m, u, v, w, h)
+	rect_pieces = len(cu) > 2 || len(cv) > 2
+	defer rect_pieces = false
+	for iy in 0 ..< len(cv) - 1 {
+		for ix in 0 ..< len(cu) - 1 {
+			du, dv := cu[ix], cv[iy]
+			rect_draw(&e, &m, x + du, y + dv, cu[ix + 1] - du, cv[iy + 1] - dv, r, g, b, u + du, v + dv, narrow)
+		}
+	}
+}
+
+// A rectangle into the drawn targets: as is, or narrowed for widescreen.
+@(private = "file")
+rect_draw :: proc(e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b, u, v: i32, narrow: bool) {
 	for &t in drawn_targets() {
 		if narrow && t.shift > 0 && t.vk {
 			rect_narrowed = true
-			rect_issue(&t, &e, &m, x, y, w, h, r, g, b, u, v)
+			rect_issue(&t, e, m, x, y, w, h, r, g, b, u, v)
 			rect_narrowed = false
 			continue
 		}
@@ -2378,11 +2403,11 @@ exec_rect :: proc(words: []u32) {
 			bb := narrow_vertex(corner(x + w, y, u + w, v, r, g, b))
 			c := narrow_vertex(corner(x, y + h, u, v + h, r, g, b))
 			d := narrow_vertex(corner(x + w, y + h, u + w, v + h, r, g, b))
-			draw_triangle(&t, &e, &m, a, bb, c)
-			draw_triangle(&t, &e, &m, bb, c, d)
+			draw_triangle(&t, e, m, a, bb, c)
+			draw_triangle(&t, e, m, bb, c, d)
 			continue
 		}
-		rect_issue(&t, &e, &m, x, y, w, h, r, g, b, u, v)
+		rect_issue(&t, e, m, x, y, w, h, r, g, b, u, v)
 	}
 }
 

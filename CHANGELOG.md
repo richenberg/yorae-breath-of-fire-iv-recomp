@@ -17,7 +17,7 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 ## Text and translation
 
 - Brazilian Portuguese translation from the PT-BR fan translation's texts (not its patch), item, skill and enemy names included; game language chosen in the panel.
-- Game text in a TrueType font (Mulish), title words in Crimson Pro, picture-words (menus, battle labels, HP/AP digits) redrawn in TrueType with the game's colours; labels only apply over their own art (hash-checked).
+- Game text in a TrueType font (Mulish), title words in Crimson Pro, picture-words (menus, battle labels, HP/AP digits) redrawn in TrueType with the game's colours; labels only apply over their own art (hash-checked). Words drawn inside a larger box (the battle gauge's Hp and Ap) are marked `loose` in `labels.tsv`, and a rectangle over several of them is drawn in pieces, each with its own word.
 
 ## Widescreen
 

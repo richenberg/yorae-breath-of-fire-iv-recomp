@@ -47,6 +47,7 @@ Label :: struct {
 	// holds other art at the same place on other screens (the save screen's
 	// Memory Card is a battle's Attack), so the map is built only over this.
 	art:            u32,
+	loose:          bool, // labels.tsv loose: drawn inside a larger box
 	lang:           i32,
 }
 
@@ -102,6 +103,7 @@ labels_init :: proc() -> bool {
 			text = {strings.clone(f[9]), strings.clone(f[10])}, title = font == 2, font = font,
 			ink = i32(r(f, 12, -1)), outline = i32(r(f, 13, -1)), size = r(f, 14, 1), dx = r(f, 15, 0), dy = r(f, 16, 0),
 			art = len(f) > 17 ? u32(n(f[17])) : 0,
+			loose = len(f) > 18 && f[18] == "1",
 		})
 	}
 	return true
@@ -162,7 +164,7 @@ labels_vblank :: proc() {
 		}
 		entries := l.title ? label_map(&l, f, l.text[lang]) : label_map_ui(&l, f, l.text[lang])
 		tp := u32(l.bpp == 8 ? 1 : 0)
-		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries, l.back)
+		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries, l.back, l.loose)
 		l.sum, l.lang, l.clut_sum = sum, lang, clut_sum
 	}
 }

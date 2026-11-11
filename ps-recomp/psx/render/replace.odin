@@ -17,6 +17,8 @@
 // (REPLACE_WORDS words); the software target draws covered pixels whole.
 package psx_render
 
+import "core:slice"
+
 // Room for every map, in u32 entries.
 REPLACE_WORDS :: 1 << 21
 
@@ -34,6 +36,9 @@ Replace_Region :: struct {
 	hash:         u64,
 	sig:          u32,
 	art_ok:       bool,
+	// Applies inside any rectangle drawn over it (a word drawn as part of a
+	// larger box, as the battle's HP gauge draws its Hp and Ap).
+	loose:        bool,
 }
 
 @(private)
@@ -46,7 +51,7 @@ replace: struct {
 
 // Add or replace the map of a region; entries are w << scale by h << scale,
 // row by row.
-replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32, back: u32 = 0) -> bool {
+replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32, back: u32 = 0, loose := false) -> bool {
 	n := int(w << scale) * int(h << scale)
 	if len(entries) != n {
 		return false
@@ -56,7 +61,7 @@ replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, e
 		if r.tex_x == tex_x && r.tex_y == tex_y && r.tp == tp && r.u0 == u0 && r.v0 == v0 && r.w == w && r.h == h && r.scale == scale {
 			copy(replace.map_[r.at:][:n], entries)
 			replace.map_[r.at - 1] = back
-			r.hash, r.sig, r.art_ok = art, ~u32(0), false
+			r.hash, r.sig, r.art_ok, r.loose = art, ~u32(0), false, loose
 			replace.dirty = true
 			return true
 		}
@@ -67,7 +72,7 @@ replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, e
 	append(&replace.map_, back)
 	at := i32(len(replace.map_))
 	append(&replace.map_, ..entries)
-	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at, art, ~u32(0), false})
+	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at, art, ~u32(0), false, loose})
 	replace.dirty = true
 	return true
 }
@@ -92,7 +97,8 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 		   // not a larger piece of the page that happens to cross it (an
 		   // atlas's window frames): starting at most a cell before it and
 		   // reaching at most a few cells past it.
-		   u >= r.u0 - 8 && v >= r.v0 - 4 && u + w <= r.u0 + r.w + 32 && v + h <= r.v0 + r.h + 4 {
+		   (!rect_pieces || r.loose && u >= r.u0 && v >= r.v0 && u + w <= r.u0 + r.w && v + h <= r.v0 + r.h) &&
+		   (r.loose || u >= r.u0 - 8 && v >= r.v0 - 4 && u + w <= r.u0 + r.w + 32 && v + h <= r.v0 + r.h + 4) {
 			hx0, hx1 := tex_hx(r.tp, r.u0), tex_hx(r.tp, r.u0 + r.w - 1)
 			sig := vram_gen_sig(r.tex_x + hx0, r.tex_y + r.v0, hx1 - hx0 + 1, r.h)
 			if sig != r.sig {
@@ -153,4 +159,61 @@ replace_rect_cpu :: proc(ra: ^Raster, m: ^Prim_Mode, r: ^Replace_Region, x0, y0,
 			plot(u32, {.Generic}, ra, m, x, y, cr, cg, cb, i32(e & 255), i32((e >> 8) & 255), 0)
 		}
 	}
+}
+
+// Where a rectangle (texels u.., v.., w x h of the current page) is cut so
+// that each loose region it covers (a word inside a larger box) gets a
+// piece of its own: offsets from its corner, 0 and w (h) at the ends.
+// Without two or more such regions, the one piece.
+// Set while a rectangle is drawn in those pieces: a piece takes only the
+// loose region it lies in, not another word that its small size would fit.
+rect_pieces := false
+
+replace_cuts :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (cu, cv: []i32) {
+	@(static) bu, bv: [10]i32
+	nu, nv := 1, 1
+	bu[0], bv[0] = 0, 0
+	if replace.on && m.textured && !st.flip_x && !st.flip_y {
+		hits := 0
+		for &r in replace.regions {
+			if !r.loose || r.tex_x != st.tex_x || r.tex_y != st.tex_y || r.tp != st.tp ||
+			   u >= r.u0 + r.w || v >= r.v0 + r.h || u + w <= r.u0 || v + h <= r.v0 {
+				continue
+			}
+			hits += 1
+			for c in ([2]i32{r.u0 - u, r.u0 + r.w - u}) {
+				if c > 0 && c < w && nu < len(bu) - 1 {
+					bu[nu] = c
+					nu += 1
+				}
+			}
+			for c in ([2]i32{r.v0 - v, r.v0 + r.h - v}) {
+				if c > 0 && c < h && nv < len(bv) - 1 {
+					bv[nv] = c
+					nv += 1
+				}
+			}
+		}
+		if hits < 2 {
+			nu, nv = 1, 1
+		}
+	}
+	bu[nu], bv[nv] = w, h
+	nu += 1
+	nv += 1
+	slice.sort(bu[:nu])
+	slice.sort(bv[:nv])
+	return dedup(bu[:nu]), dedup(bv[:nv])
+}
+
+@(private = "file")
+dedup :: proc(a: []i32) -> []i32 {
+	n := 0
+	for x, i in a {
+		if i == 0 || x != a[n - 1] {
+			a[n] = x
+			n += 1
+		}
+	}
+	return a[:n]
 }

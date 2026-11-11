@@ -1,6 +1,7 @@
 # Words the game draws as pictures (menus, title), redrawn in TrueType by qol/labels.odin.
 # page_x page_y bpp clut_x clut_y u v w h en pt font ink outline size dx dy [art]
-#   outline: -1 chosen, -2 none, -3 chosen and no plate; art: box_sum of the label's own art (BOF4_LABEL_SUMS)
+#   outline: -1 chosen, -2 none, -3 chosen and no plate; art: box_sum of the label's own art (BOF4_LABEL_SUMS), 0 any;
+#   loose: 1 when the game draws the word as part of a larger box (the battle gauge's Hp and Ap)
 #   | breaks a line. font: ui (Mulish ExtraBold), text (the text font) or title (Crimson Pro italic).
 #   ink / outline: palette index of the letter / its outline, -1 = chosen automatically, -2 = no outline.
 #   size: 1 = fit the box; dx dy: shift in texels (0.25 steps).
@@ -130,3 +131,5 @@
 960	0	4	0	240	136	208	8	12	7	7	ui	1	8	1.15	0	0
 960	0	4	0	240	144	208	8	12	8	8	ui	1	8	1.15	0	0
 960	0	4	0	240	152	208	8	12	9	9	ui	1	8	1.15	0	0
+832	0	4	0	241	96	42	13	10	Hp	Hp	ui	-1	-1	1	0	0	0	1
+832	0	4	0	241	129	77	14	11	Ap	Ap	ui	-1	-1	1	0	0	0	1
