@@ -72,12 +72,21 @@ tr: struct {
 	font_on:      bool,
 	ring:         u32,
 	message_text: cpu.Func_Proc,
+	text_draw:    cpu.Func_Proc,
+	// The item, weapon, armour, accessory and skill names block (INIT.EMI at
+	// 0x80021800): the translation's, and the US one put back when off.
+	names:        []u8,
+	names_us:     []u8,
+	// Enemy names, US to translated, drawn translated (TEXT_DRAW).
+	enemies:      map[string][]u8,
+	tick:         int,
 }
 
 @(private)
 translate_init :: proc() -> bool {
 	tr.ring = RING_AT
 	tr.message_text = cpu.hook(MESSAGE_TEXT, translate_message) or_return
+	tr.text_draw = cpu.hook(TEXT_DRAW, translate_text_draw) or_return
 	return true
 }
 
@@ -119,6 +128,19 @@ translate_load :: proc() {
 			if index, iok := strconv.parse_uint(place[2]); iok {
 				tr.by_place[u64(key) << 16 | u64(index)] = t
 			}
+		}
+	}
+	if names, nerr := os.read_entire_file(fmt.tprintf("translations/%s.names", lang), context.allocator); nerr == nil && len(names) > 4 {
+		tr.names = names[4:]
+	}
+	if en, eerr := os.read_entire_file(fmt.tprintf("translations/%s.enemies.tsv", lang), context.temp_allocator); eerr == nil {
+		for line, n in strings.split_lines(string(en), context.temp_allocator) {
+			f := strings.split(line, "	", context.temp_allocator)
+			if n == 0 || len(f) < 2 || f[0] == "" {
+				continue
+			}
+			t := encode(f[1])
+			tr.enemies[strings.clone(f[0])] = t[:len(t) - 1] // without the terminator
 		}
 	}
 	font_path := fmt.tprintf("translations/%s.font", lang)
@@ -269,12 +291,17 @@ string_end :: proc(id, text: u32) -> (u32, bool) {
 	return base + next, true
 }
 
-// Every vblank: the translation's font page in VRAM while its language is on.
+// Every vblank: the translation's font page in VRAM while its language is on,
+// and its names block (checked every half second).
 @(private)
 translate_vblank :: proc() {
 	want := config.game_language != .English
 	if want {
 		translate_load()
+	}
+	tr.tick += 1
+	if tr.tick % 30 == 0 && len(tr.names) > 0 {
+		names_swap(want)
 	}
 	want &&= tr.has_font
 	if want == tr.font_on && !want {
@@ -321,4 +348,68 @@ accent_rune :: proc(code: u8) -> rune {
 		}
 	}
 	return 0
+}
+
+@(private = "file")
+NAMES_AT :: 0x80021800
+
+// The names block in RAM as the language wants it: the US one is kept when
+// first replaced and put back when the language is off.
+@(private = "file")
+names_swap :: proc(want: bool) {
+	n := u32(len(tr.names))
+	ram := cpu.mem_slice(NAMES_AT, n)
+	is_tr := string(ram) == string(tr.names)
+	if want && !is_tr {
+		delete(tr.names_us)
+		tr.names_us = make([]u8, n)
+		copy(tr.names_us, ram)
+		for b, k in tr.names {
+			cpu.sb(NAMES_AT + u32(k), u32(b))
+		}
+	} else if !want && is_tr && len(tr.names_us) == int(n) {
+		for b, k in tr.names_us {
+			cpu.sb(NAMES_AT + u32(k), u32(b))
+		}
+	}
+}
+
+// TEXT_DRAW (string at [sp+16], a3 the elements to draw): an enemy's name
+// drawn translated. The battle keeps the US name (the port keys moods by it).
+@(private = "file")
+translate_text_draw :: proc() {
+	c := &cpu.state
+	if config.game_language == .English || len(tr.enemies) == 0 || cpu.lhu(GAME_MODE) != 5 {
+		tr.text_draw()
+		return
+	}
+	src := cpu.lw(c.r[29] + 16)
+	n := u32(0)
+	for n < 9 && cpu.lbu(src + n) != 0 {
+		n += 1
+	}
+	t: []u8
+	has := false
+	if n > 0 && n <= 8 {
+		t, has = tr.enemies[string(cpu.mem_slice(src, n))]
+	}
+	if !has {
+		tr.text_draw()
+		return
+	}
+	if tr.ring + u32(len(t)) + 1 > RING_END {
+		tr.ring = RING_AT
+	}
+	at := tr.ring
+	for b, k in t {
+		cpu.sb(at + u32(k), u32(b))
+	}
+	cpu.sb(at + u32(len(t)), 0)
+	tr.ring = (at + u32(len(t)) + 4) &~ 3
+	cpu.sw(c.r[29] + 16, at)
+	if c.r[7] & 0xff == n {
+		c.r[7] = c.r[7] &~ 0xff | u32(len(t))
+	}
+	tr.text_draw()
+	cpu.sw(c.r[29] + 16, src)
 }

@@ -147,6 +147,39 @@ def main():
                 seen.add((key, k))
                 rows.append("%08x\t%s:%d:%d\t%s\t%s" % (key, name.split("/")[-1], e, k, text(sa, {}), text(sb, accents)))
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    base = os.path.splitext(out_path)[0]
+    # Item, weapon, armour, accessory and skill names: INIT.EMI's entry at
+    # 0x80021800, a block with its own offset tables, the same size in both
+    # discs, swapped whole (<lang>.names: u32 load address, then the bytes).
+    init = next(i for i, (_, n) in enumerate(us.files) if n.endswith("SYSTEM/INIT.EMI"))
+    us_names = [d for la, d in entries(us.read(init)) if la == 0x80021800]
+    tr_names = [d for la, d in entries(tr.read(init)) if la == 0x80021800]
+    if us_names and tr_names and len(us_names[0]) == len(tr_names[0]):
+        with open(base + ".names", "wb") as f:
+            f.write(struct.pack("<I", 0x80021800) + tr_names[0])
+        print("names block -> %s.names" % base)
+    # Enemy names: the BWORLD records (0x108 bytes from entry offset 0xa0, the
+    # 8-byte name at +0); drawn translated, never changed in the battle (the
+    # port keys enemy moods by the US names).
+    enemies = {}
+    for i, (lba, name) in enumerate(us.files):
+        if "/BWORLD/" not in name:
+            continue
+        a, b = us.read(i), tr.read(i)
+        for (la, da), (lb, db) in zip(entries(a), entries(b)):
+            if la != 0x801F5800 or da == db:
+                continue
+            at = 0xA0
+            while at + 0x108 <= min(len(da), len(db)):
+                na, nb = da[at:at + 8].split(b"\x00")[0], db[at:at + 8].split(b"\x00")[0]
+                if na and nb and na != nb and all(0x20 <= c < 0x7F for c in na):
+                    enemies.setdefault(na, nb)
+                at += 0x108
+    with open(base + ".enemies.tsv", "w", encoding="utf-8", newline="\n") as f:
+        f.write("en\t%s\n" % lang)
+        for na, nb in sorted(enemies.items()):
+            f.write("%s\t%s\n" % (text(na, {}), text(nb, accents)))
+    print("%d enemy names -> %s.enemies.tsv" % (len(enemies), base))
     # The translated disc's font page (INIT.EMI, the VRAM block at x 960),
     # with its accented cells, beside the table: the port draws with it until
     # its own font has every letter.
