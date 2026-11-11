@@ -99,7 +99,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 80
+OPTION_COUNT :: 81
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -160,6 +160,7 @@ options_init :: proc() {
 		{page = .Look, section = "window", key = "aspect", label = "Aspect", help = "Screen shape: the game picture stays centred", value = &config.window.aspect, apply = apply_window},
 		{page = .Look, section = "window", key = "widescreen", label = "Widescreen", help = "Widen the 3D view to the aspect (experimental: 2D stretches)", value = &config.window.widescreen, apply = apply_window},
 		{page = .Look, section = "window", key = "size", label = "Window size", help = "Size of the window when not fullscreen", value = &config.window.size, apply = apply_window},
+		{page = .Look, section = "text", key = "ttf", label = "TrueType text", help = "The game's text in a TrueType font ([text] font)", value = &config.text_ttf},
 		{page = .Look, section = "window", key = "fps_counter", label = "FPS", help = "Frames drawn per second, in the top-right corner", value = &config.fps_counter, apply = apply_fps},
 		{page = .Look, section = "text", key = "subtitles", label = "Subtitles", help = "English lines in the opening movie", value = &config.text_subtitles},
 		{page = .Look, section = "text", key = "descriptions", label = "Gear text", help = "Gear descriptions show hidden effects", value = &config.text_descriptions},

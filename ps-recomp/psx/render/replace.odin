@@ -1,0 +1,123 @@
+// Hi-res replacements of texture regions (not a PS1 feature): a port gives a
+// region of a texture page (its page, colour depth, u/v rectangle) a map at
+// 2^scale entries per texel. In the hi-res target a rectangle drawn from the
+// region reads, for each pixel, the map entry under it:
+//
+//   bits  0..7   u of the texel whose colour the pixel takes (in its page)
+//   bits  8..15  v of that texel
+//   bits 16..23  coverage, 0..255 (the pixel blends over what is under it)
+//   bits 24..31  nonzero where the map has a pixel; 0 leaves it out
+//
+// So the shape is the map's, sharp at the target's resolution, while the
+// colour still comes from the game's texture through its CLUT: palettes,
+// selection colours, gradients and fades stay the game's. VRAM is never
+// changed. The GPU backend reads the maps from the VRAM buffer, past VRAM
+// (REPLACE_WORDS words); the software target draws covered pixels whole.
+package psx_render
+
+// Room for every map, in u32 entries.
+REPLACE_WORDS :: 1 << 21
+
+@(private)
+Replace_Region :: struct {
+	tex_x, tex_y: i32, // the texture page's VRAM origin
+	tp:           u32, // its colour depth (0 4-bit, 1 8-bit, 2 15-bit)
+	u0, v0, w, h: i32, // the region, in texels
+	scale:        u32, // log2 entries per texel
+	at:           i32, // its first entry in replace_map
+}
+
+@(private)
+replace: struct {
+	regions: [dynamic]Replace_Region,
+	map_:    [dynamic]u32,
+	dirty:   bool, // the GPU's copy is behind
+	on:      bool,
+}
+
+// Add or replace the map of a region; entries are w << scale by h << scale,
+// row by row.
+replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32) -> bool {
+	n := int(w << scale) * int(h << scale)
+	if len(entries) != n {
+		return false
+	}
+	for &r in replace.regions {
+		if r.tex_x == tex_x && r.tex_y == tex_y && r.tp == tp && r.u0 == u0 && r.v0 == v0 && r.w == w && r.h == h && r.scale == scale {
+			copy(replace.map_[r.at:][:n], entries)
+			replace.dirty = true
+			return true
+		}
+	}
+	if len(replace.map_) + n > REPLACE_WORDS {
+		return false
+	}
+	at := i32(len(replace.map_))
+	append(&replace.map_, ..entries)
+	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at})
+	replace.dirty = true
+	return true
+}
+
+// Turn every replacement on or off (the regions stay).
+replace_enable :: proc(on: bool) {
+	replace.on = on
+}
+
+// The region a rectangle drawn with texels u..u+w-1, v..v+h-1 of the
+// current texture page reads from wholly, if any.
+@(private)
+replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Replace_Region, bool) {
+	if !replace.on || !m.textured || st.flip_x || st.flip_y {
+		return nil, false
+	}
+	for &r in replace.regions {
+		if r.tex_x == st.tex_x && r.tex_y == st.tex_y && r.tp == st.tp &&
+		   u >= r.u0 && v >= r.v0 && u + w <= r.u0 + r.w && v + h <= r.v0 + r.h {
+			return &r, true
+		}
+	}
+	return nil, false
+}
+
+// The map entry for target pixel (x, y) of a rectangle at VRAM (x0, y0)
+// starting at texel (u0, v0), the target k bits finer than VRAM.
+@(private)
+replace_entry :: #force_inline proc(r: ^Replace_Region, k: u32, x, y, x0, y0, u0, v0: i32) -> u32 {
+	s := r.scale
+	// The pixel's centre, in map entries from the rectangle's origin.
+	fx := ((x << s) + ((i32(1) << s) >> 1) >> k) - (x0 << s)
+	fy := ((y << s) + ((i32(1) << s) >> 1) >> k) - (y0 << s)
+	mu := ((u0 - r.u0) << s) + fx
+	mv := ((v0 - r.v0) << s) + fy
+	mw, mh := r.w << s, r.h << s
+	if mu < 0 || mv < 0 || mu >= mw || mv >= mh {
+		return 0
+	}
+	return replace.map_[r.at + mv * mw + mu]
+}
+
+// A replaced rectangle on the software hi-res target: each pixel the map
+// covers (at least half) takes its texel's colour; the rest are left.
+@(private)
+replace_rect_cpu :: proc(ra: ^Raster, m: ^Prim_Mode, r: ^Replace_Region, x0, y0, w, h, cr, cg, cb, u0, v0: i32) #no_bounds_check {
+	st := &ra.e.st
+	ra.tm = texel_map(st, m)
+	k := ra.t.shift
+	xs := max(x0, st.x1) << k
+	xe := ((min(x0 + w - 1, st.x2) + 1) << k) - 1
+	ys := max(y0, st.y1) << k
+	ye := ((min(y0 + h - 1, st.y2) + 1) << k) - 1
+	for y := ys; y <= ye; y += 1 {
+		if !raster_mine(ra, y) {
+			continue
+		}
+		for x := xs; x <= xe; x += 1 {
+			e := replace_entry(r, k, x, y, x0, y0, u0, v0)
+			if e >> 24 == 0 || (e >> 16) & 255 < 128 {
+				continue
+			}
+			plot(u32, {.Generic}, ra, m, x, y, cr, cg, cb, i32(e & 255), i32((e >> 8) & 255), 0)
+		}
+	}
+}

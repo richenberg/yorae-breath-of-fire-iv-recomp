@@ -282,6 +282,8 @@ Config :: struct {
 	audio_pc_dir:          string,
 	audio_music_volume:    f64,
 	game_language:         Language,
+	text_ttf:              bool,
+	text_font:             string,
 }
 
 config := Config {
@@ -336,6 +338,7 @@ config := Config {
 	audio_pc_music         = true,
 	audio_music_volume     = 1,
 	game_language          = .English,
+	text_ttf               = true,
 }
 
 @(private)
@@ -394,7 +397,7 @@ init :: proc() -> bool {
 	bios.pad_set_rumble(1)
 	host.mouse_drag = config.camera_mouse
 	host.fps_shown = config.fps_counter
-	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && painel_init()
+	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && font_replace_init() && painel_init()
 }
 
 // Follow the game's state once per emulated vblank.
@@ -406,6 +409,7 @@ vblank :: proc() {
 	scene_skip_vblank()
 	bestiary_vblank()
 	translate_vblank()
+	font_replace_vblank()
 	controls_vblank()
 	button_icons_vblank()
 	tracker_vblank()
@@ -625,6 +629,11 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.turbo_toggle)
 	case section == "window" && key == "fps_counter":
 		return parse_bool(value, &config.fps_counter)
+	case section == "text" && key == "ttf":
+		return parse_bool(value, &config.text_ttf)
+	case section == "text" && key == "font":
+		config.text_font = strings.clone(value)
+		return true
 	case section == "text" && key == "game_language":
 		for name, lang in LANGUAGE_KEYS {
 			if value == name {

@@ -221,6 +221,8 @@ void main() {
 	ivec4 su;
 	ivec2 sf;
 	ivec2 sp = ivec2(0);
+	// A replaced region's coverage of this pixel (replace.odin); 1 if none.
+	float rep_cov = 1.0;
 	if ((fl & F_RECT) == 0) {
 		int st = 16 >> k;
 		ivec2 p0 = P.a.xy, p1 = P.a.zw, p2 = P.b.xy;
@@ -304,6 +306,25 @@ void main() {
 		int dv = (fl & F_FLIP_Y) != 0 ? -1 : 1;
 		u = P.a.z + ((x >> k) - P.a.x) * du;
 		v = P.a.w + ((y >> k) - P.a.y) * dv;
+		// A replaced region: the map entry under the pixel's centre names the
+		// texel whose colour it takes and how much it covers.
+		if (P.c.w != 0) {
+			int S = (P.c.z >> 16) & 15;
+			int fx = (((x << S) + ((1 << S) >> 1)) >> k) - (P.a.x << S);
+			int fy = (((y << S) + ((1 << S) >> 1)) >> k) - (P.a.y << S);
+			int mu = ((P.a.z - (P.c.z & 255)) << S) + fx;
+			int mv = ((P.a.w - ((P.c.z >> 8) & 255)) << S) + fy;
+			if (mu < 0 || mv < 0 || mu >= P.c.y) {
+				discard;
+			}
+			uint e = pc.vram.v[P.c.x + mv * P.c.y + mu];
+			if ((e >> 24) == 0u) {
+				discard;
+			}
+			u = int(e & 255u);
+			v = int((e >> 8) & 255u);
+			rep_cov = float((e >> 16) & 255u) / 255.0;
+		}
 	}
 	// plot
 	uint dst = 0u;
@@ -486,6 +507,9 @@ void main() {
 		if ((gv.x >> 24) != 0u && uintBitsToFloat(gv.y) > z) {
 			ghost_put(xy, uvec2(gv.x & 0xffffffu, gv.y));
 		}
+	}
+	if (rep_cov < 1.0) {
+		c = fade_mix(main_at(xy), c, rep_cov) & 0xffffffu | c & ~0xffffffu;
 	}
 	out_c = c & ~HI_DEPTH | (semi ? dst & HI_DEPTH : depth_bits(z));
 	out_tag = (uint(P.m.x) >> 16) << 8 | ((uint(P.m.x) >> 8) & 255u);

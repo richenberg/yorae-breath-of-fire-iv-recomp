@@ -84,7 +84,7 @@ O port carrega os pacotes; o projeto não produz nem distribui o conteúdo deles
 | Melhoria | Status | Notas |
 |---|---|---|
 | Sistema de carregamento de pacotes (texturas, ícones, fonte, áudio) | Novo | |
-| Fonte nova | Novo | Via pacote. Precisa ter caracteres acentuados. |
+| Fonte nova (TrueType) | Feito | Mulish por padrão (`[text] font`), desenhada no lugar da fonte do jogo no alvo em alta resolução, mantendo as cores da paleta (ADR 0006). Cada letra cabe na largura que o jogo dá a ela. |
 | Pacotes de texto (traduções da comunidade, como PT-BR) | Novo | O port carrega o texto; a tradução em si fica fora do escopo. |
 | Ícones de itens e habilidades em alta resolução | Novo | Via pacote. |
 | Trilha sonora HD / arranjada | Novo | Via pacote. |
@@ -103,4 +103,5 @@ O port carrega os pacotes; o projeto não produz nem distribui o conteúdo deles
 - Automatizar tarefas repetitivas na Vila das Fadas (definir quais).
 - New Game+ (mexe no fluxo de progressão do jogo).
 - Discord Rich Presence.
+- Logo da Capcom em alta resolução no lugar do original (pedido do usuário, referência: logos-world.net/wp-content/uploads/2022/06/Capcom-Logo.png). Via substituição de texturas (ADR 0006). A imagem é marca registrada: fica como arquivo local do jogador, fora do git.
 - Pesca: opção de melhorar o tempo de resposta da linha (desligada por padrão, porque altera a dificuldade).

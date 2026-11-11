@@ -232,7 +232,8 @@ vk_init :: proc() -> bool {
 	g.prims = core.vk_buf_create(size_of(prim_queue.prims), {.STORAGE_BUFFER}, HOST)
 	g.ports = core.vk_buf_create(size_of(prim_queue.portals), {.STORAGE_BUFFER}, HOST)
 	g.order = core.vk_buf_create(size_of(prim_queue.order), {.STORAGE_BUFFER}, HOST)
-	g.vram = core.vk_buf_create(size_of(vram), {.STORAGE_BUFFER}, HOST)
+	// VRAM, then the replacement maps (replace.odin).
+	g.vram = core.vk_buf_create(size_of(vram) + REPLACE_WORDS * 4, {.STORAGE_BUFFER}, HOST)
 	g.uni = core.vk_buf_create(size_of(Vk_Draw_Uni), {.STORAGE_BUFFER}, HOST)
 	g.shadow = new([VRAM_W * VRAM_H]u16)
 	g.shadow^ = vram
@@ -426,6 +427,11 @@ vk_copy :: proc(t: ^Target, x0, y0, x1, y1: i32, to: bool) {
 vk_vram_sync :: proc() #no_bounds_check {
 	g := &gpu_vk
 	gpu := ([^]u16)(g.vram.ptr)
+	if replace.dirty {
+		maps := ([^]u32)(g.vram.ptr)[VRAM_W * VRAM_H / 2:]
+		copy(maps[:len(replace.map_)], replace.map_[:])
+		replace.dirty = false
+	}
 	for cy in 0 ..< i32(len(Cells)) {
 		row := raster.reads[cy]
 		for row != 0 {

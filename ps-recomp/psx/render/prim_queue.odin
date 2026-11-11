@@ -232,6 +232,11 @@ queue_rect :: proc(t: ^Target, d: ^Draw) {
 	}
 	p.a = {q.x, q.y, q.u, q.v}
 	p.b.z = q.r | q.g << 8 | q.b << 16
+	// A replaced region (replace.odin): its map's first word in the VRAM
+	// buffer, width in entries, origin and scale (c is free in a rectangle).
+	if r, ok := replace_find(&d.env.st, &d.m, q.u, q.v, q.w, q.h); ok {
+		p.c = {VRAM_W * VRAM_H / 2 + r.at, r.w << r.scale, r.u0 | r.v0 << 8 | i32(r.scale) << 16, 1}
+	}
 	queue_add(t, &p, f, false)
 }
 

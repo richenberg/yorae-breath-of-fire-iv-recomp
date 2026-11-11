@@ -596,7 +596,9 @@ rect_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b,
 	}
 	queue_read_sync(t, max(x, e.st.x1), max(y, e.st.y1), min(x + w - 1, e.st.x2), min(y + h - 1, e.st.y2))
 	ra := raster_make(t, e)
-	if t.shift > 0 {
+	if rr, replaced := replace_find(&e.st, m, u, v, w, h); replaced && t.shift > 0 {
+		replace_rect_cpu(&ra, m, rr, x, y, w, h, r, g, b, u, v)
+	} else if t.shift > 0 {
 		draw_rect(u32, &ra, m, x, y, w, h, r, g, b, u, v)
 	} else {
 		draw_rect(u16, &ra, m, x, y, w, h, r, g, b, u, v)

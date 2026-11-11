@@ -105,6 +105,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "text":
 		switch key {
+		case "ttf": return "Fonte TrueType", "Textos do jogo numa fonte TrueType ([text] font)", true
 		case "game_language": return "Idioma do jogo", "Idioma dos textos do jogo (translations/ do extract.py)", true
 		case "scene_skip": return "Pular cenas", "Segure Start numa cena para acelerá-la até o fim", true
 		case "subtitles": return "Legendas", "Falas em inglês no filme de abertura", true

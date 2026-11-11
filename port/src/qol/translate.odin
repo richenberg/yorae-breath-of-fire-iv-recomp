@@ -311,3 +311,14 @@ font_matches :: proc(src: ^[FONT_W * FONT_H]u16) -> bool {
 	}
 	return true
 }
+
+// The accented letter a translation's code draws, 0 for none.
+@(private)
+accent_rune :: proc(code: u8) -> rune {
+	for a in ACCENTS {
+		if a.code == code {
+			return a.r
+		}
+	}
+	return 0
+}
