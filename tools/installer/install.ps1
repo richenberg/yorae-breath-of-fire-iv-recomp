@@ -17,8 +17,9 @@
 #
 # Without a window (tests, scripts):
 #   install.ps1 -Disc <file.cue> [-GogDir <folder>] [-InstallDir <folder>] [-NoShortcuts]
+#               [-Patcher <"BoF IV Uncensored" patcher folder> [-JpDisc <Japanese Track 1 .bin>]]
 #   install.ps1 -Preview <file.png>   draws the window into a picture
-param([string]$Disc = '', [string]$GogDir = '', [string]$InstallDir = '', [switch]$NoShortcuts, [string]$Preview = '')
+param([string]$Disc = '', [string]$GogDir = '', [string]$InstallDir = '', [string]$Patcher = '', [string]$JpDisc = '', [switch]$NoShortcuts, [string]$Preview = '')
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -527,16 +528,45 @@ function Get-Odin {
     return (Split-Path -Parent $exe)
 }
 
-function Build($vcvars, $odin) {
+# The censored scenes (optional): the player's own copy of the
+# "Breath of Fire IV Uncensored" patcher, applied to the disc image between
+# extracting it and recompiling (bof4tools uncensor); with the Japanese
+# disc, the third scene too.
+function Test-Uncensor($patcher, $jp) {
+    if (-not $patcher) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path $patcher 'resources\xdelta3.exe'))) {
+        throw ((T 'Pasta do patcher inválida (falta resources\xdelta3.exe): ' 'Not the patcher''s folder (resources\xdelta3.exe missing): ') + $patcher)
+    }
+    if ($jp -and -not (Test-Path -LiteralPath $jp)) { throw ((T 'ISO japonesa não encontrada: ' 'Japanese disc not found: ') + $jp) }
+}
+
+function Build($vcvars, $odin, $patcher, $jp) {
     Step 4 (T 'Recompilando o jogo (alguns minutos)' 'Recompiling the game (a few minutes)')
     $bat = Join-Path $env:TEMP 'bof4_install.bat'
     $lines = @(
         '@echo off',
         "call `"$vcvars`" >nul",
         "set PATH=$odin;%PATH%",
-        "cd /d `"$Root`"",
-        "call `"$Root\setup.bat`""
+        "cd /d `"$Root`""
     )
+    # The image was just copied from the player's disc (Copy-Disc): files
+    # left in disc/ from an earlier uncensored install go, and are taken
+    # again from it.
+    $lines += @(
+        'if exist "Breath of Fire IV (Track 1).bin.orig" del "Breath of Fire IV (Track 1).bin.orig"',
+        'if exist disc\.uncensored (rmdir /s /q disc & rmdir /s /q overlays)'
+    )
+    if ($patcher) {
+        # Extract, patch (bof4tools uncensor), then setup recompiles.
+        $un = "tools\bof4tools.exe uncensor `"$patcher`""
+        if ($jp) { $un += " --jp `"$jp`"" }
+        $lines += @(
+            'call tools\build.bat || exit /b 1',
+            'if not exist disc\SLUS_013.24 (tools\bof4tools.exe disc-extract "Breath of Fire IV (Track 1).bin" disc || exit /b 1)',
+            "$un || exit /b 1"
+        )
+    }
+    $lines += "call `"$Root\setup.bat`""
     Set-Content -LiteralPath $bat -Value $lines -Encoding ASCII
     $code = Run 'cmd.exe' "/c `"$bat`""
     Remove-Item $bat -ErrorAction SilentlyContinue
@@ -621,11 +651,12 @@ function New-Shortcuts($game, $make) {
     }
 }
 
-function Install-All($cueFile, $gogDir, $dest, $shortcuts) {
+function Install-All($cueFile, $gogDir, $dest, $shortcuts, $patcher = '', $jp = '') {
+    Test-Uncensor $patcher $jp
     Copy-Disc $cueFile
     $vc = Get-Msvc
     $odin = Get-Odin
-    Build $vc $odin
+    Build $vc $odin $patcher $jp
     $game = Copy-Game $dest
     Set-Gog $game $gogDir
     New-Shortcuts $game $shortcuts
@@ -635,14 +666,14 @@ function Install-All($cueFile, $gogDir, $dest, $shortcuts) {
 function Show-Installer {
     New-Label (T 'Use a sua própria cópia do jogo. Nada do jogo é baixado ou distribuído:' 'Use your own copy of the game. Nothing of the game is downloaded or distributed:') 44 128 $F_Body $C_Dim | Out-Null
     New-Label (T 'tudo é gerado no seu computador.' 'everything is made on your computer.') 44 146 $F_Body $C_Dim | Out-Null
-    $script:card = New-Card 178 300
+    $script:card = New-Card 170 330
     $field = {
         param($y, $title, $hint, $browse)
         New-Label $title 20 $y $F_Head $C_Text $script:card | Out-Null
         New-Label $hint 20 ($y + 22) $F_Body $C_Dim $script:card | Out-Null
-        $box = New-Control 'TextBox' 20 ($y + 46) 480 26 $script:card
+        $box = New-Control 'TextBox' 20 ($y + 42) 480 26 $script:card
         Style-Box $box
-        $b = New-Flat (T 'Procurar' 'Browse') 510 ($y + 45) 110 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
+        $b = New-Flat (T 'Procurar' 'Browse') 510 ($y + 41) 110 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
         $b.Add_Click($browse)
         return $box
     }
@@ -651,16 +682,35 @@ function Show-Installer {
         $d.Filter = (T 'Imagem de disco (*.cue)|*.cue' 'Disc image (*.cue)|*.cue')
         if ($d.ShowDialog() -eq 'OK') { $script:cue.Text = $d.FileName }
     }
-    $script:gog = & $field 110 (T 'Versão GOG (opcional)' 'GOG release (optional)') (T 'Para tocar a trilha sonora da versão de PC.' 'To play the PC release''s soundtrack.') {
+    $script:gog = & $field 86 (T 'Versão GOG (opcional)' 'GOG release (optional)') (T 'Para tocar a trilha sonora da versão de PC.' 'To play the PC release''s soundtrack.') {
         $d = New-Object Windows.Forms.FolderBrowserDialog
         if ($d.ShowDialog() -eq 'OK') { $script:gog.Text = $d.SelectedPath }
     }
-    $script:dest = & $field 204 (T 'Onde instalar' 'Install to') (T 'A pasta do jogo, das configurações e dos saves.' 'The game''s folder, with its settings and saves.') {
+    $script:dest = & $field 156 (T 'Onde instalar' 'Install to') (T 'A pasta do jogo, das configurações e dos saves.' 'The game''s folder, with its settings and saves.') {
         $d = New-Object Windows.Forms.FolderBrowserDialog
         if ($d.ShowDialog() -eq 'OK') { $script:dest.Text = Join-Path $d.SelectedPath 'Breath of Fire IV' }
     }
     $script:dest.Text = $DefaultInstall
-    $script:short = New-Control 'CheckBox' 42 490 0 0
+    # The censored scenes: the player's patcher folder, and the Japanese
+    # disc for the third scene.
+    New-Label (T 'Cenas sem censura (opcional)' 'Uncensored scenes (optional)') 20 226 $F_Head $C_Text $script:card | Out-Null
+    New-Label (T 'A pasta do patcher "Breath of Fire IV Uncensored" v1.12; a ISO japonesa (Track 1) libera a 3ª cena.' 'The "Breath of Fire IV Uncensored" v1.12 patcher''s folder; the Japanese disc (Track 1) adds the third scene.') 20 248 $F_Body $C_Dim $script:card | Out-Null
+    $script:patchBox = New-Control 'TextBox' 20 270 210 26 $script:card
+    Style-Box $script:patchBox
+    $pb = New-Flat (T 'Patcher' 'Patcher') 236 269 80 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
+    $pb.Add_Click({
+        $d = New-Object Windows.Forms.FolderBrowserDialog
+        if ($d.ShowDialog() -eq 'OK') { $script:patchBox.Text = $d.SelectedPath }
+    })
+    $script:jpBox = New-Control 'TextBox' 326 270 210 26 $script:card
+    Style-Box $script:jpBox
+    $jb = New-Flat (T 'ISO JP' 'JP disc') 542 269 78 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
+    $jb.Add_Click({
+        $d = New-Object Windows.Forms.OpenFileDialog
+        $d.Filter = (T 'Faixa 1 do disco japonês (*.bin)|*.bin' 'Japanese disc Track 1 (*.bin)|*.bin')
+        if ($d.ShowDialog() -eq 'OK') { $script:jpBox.Text = $d.FileName }
+    })
+    $script:short = New-Control 'CheckBox' 42 510 0 0
     $script:short.AutoSize = $true
     $script:short.BackColor = [Drawing.Color]::Transparent
     $script:short.Text = (T 'Criar atalhos na Área de Trabalho e no Menu Iniciar' 'Create Desktop and Start menu shortcuts')
@@ -683,7 +733,7 @@ function Show-Installer {
     $go.Add_Click({
         $this.Enabled = $false
         try {
-            $game = Install-All $script:cue.Text.Trim() $script:gog.Text.Trim() $script:dest.Text.Trim() $script:short.Checked
+            $game = Install-All $script:cue.Text.Trim() $script:gog.Text.Trim() $script:dest.Text.Trim() $script:short.Checked $script:patchBox.Text.Trim() $script:jpBox.Text.Trim()
             $script:bar.Value = $script:bar.Maximum
             $script:status.Text = (T 'Pronto! O jogo está instalado.' 'Done! The game is installed.')
             $script:status.ForeColor = $C_Gold
@@ -707,7 +757,7 @@ if ($Disc) {
     $script:status = New-Object Windows.Forms.Label
     $dest = if ($InstallDir) { $InstallDir } else { $DefaultInstall }
     try {
-        $game = Install-All $Disc $GogDir $dest (-not $NoShortcuts)
+        $game = Install-All $Disc $GogDir $dest (-not $NoShortcuts) $Patcher $JpDisc
         Write-Host "ok: $game"
         exit 0
     } catch {
