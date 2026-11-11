@@ -2375,7 +2375,7 @@ exec_rect :: proc(words: []u32) {
 	sprite_rect(u, v, w, h, &m)
 	if rect_log_left > 0 && m.textured {
 		rect_log_left -= 1
-		fmt.eprintln("RECT page", gpu.tex_x, gpu.tex_y, "tp", gpu.tp, "clut", m.clut_x, m.clut_y, "uv", u, v, "wh", w, h, "at", x - gpu.off_x, y - gpu.off_y)
+		fmt.eprintln("RECT page", gpu.tex_x, gpu.tex_y, "tp", gpu.tp, "clut", m.clut_x, m.clut_y, "uv", u, v, "wh", w, h, "at", x - gpu.off_x, y - gpu.off_y, "semi", m.semi, gpu.abr, "raw", m.raw, "rgb", r, g, b, "mask", gpu.check_mask)
 	}
 	e := plot_env()
 	narrow := narrow_wanted(&m, x, x + w)

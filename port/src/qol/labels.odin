@@ -587,6 +587,18 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	}
 	PLATE_PAD :: S + S / 2
 	bx0, by0, bx1, by1 = bx0 - PLATE_PAD, by0 - PLATE_PAD / 2, bx1 + PLATE_PAD, by1 + PLATE_PAD / 2
+	// And at least over the old word (its ink's texels and a texel round
+	// them for the outline), so none of it shows past a shorter new one.
+	if has_plate {
+		for y in i32(0) ..< l.h {
+			for x in i32(0) ..< l.w {
+				if index_at(l, l.u + x, l.v + y) == ink {
+					bx0, by0 = min(bx0, (x - 1) * S), min(by0, (y - 1) * S)
+					bx1, by1 = max(bx1, (x + 2) * S - 1), max(by1, (y + 2) * S - 1)
+				}
+			}
+		}
+	}
 	// A loose word's box keeps the colours its surroundings show too (the
 	// gauge's frame and bar); the old word's other colours (its ink, outline
 	// and their shades) go.
@@ -627,6 +639,13 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 				e = entry(at[out], ring, 1)
 			case has_plate && x >= bx0 && x <= bx1 && y >= by0 && y <= by1:
 				e = entry(at[plate], 255, 1)
+			case has_plate:
+				// Past the plate (which covers the old word): the game's own
+				// art, as a button's body round its word.
+				tx, ty := l.u + x / S, l.v + y / S
+				if index_at(l, tx, ty) != 0 {
+					e = entry({tx, ty}, 255, 1)
+				}
 			}
 			// A word drawn over part of a larger box (loose): what of the box
 			// shows through the word's cell (a gauge's frame or bar) keeps

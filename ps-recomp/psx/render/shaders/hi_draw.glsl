@@ -648,7 +648,10 @@ void main() {
 	}
 	if (rep_cov < 1.0) {
 		uint under = main_at(xy);
-		if (rep_on_back) {
+		// A see-through prim blends its colour with what is there: the edge
+		// mixes with that, not with an unblended back texel (a dark ring round
+		// letters the game draws invisible, added in black).
+		if (rep_on_back && !semi) {
 			// The back texel coloured as the pixel's own texel is.
 			uint bt = hi(texel(P, rep_back.x, rep_back.y));
 			if ((fl & F_RAW) != 0) {
