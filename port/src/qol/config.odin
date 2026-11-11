@@ -41,7 +41,7 @@
 //
 //   [field]
 //   encounter_rate = 1.0   ; random battle frequency, 0 = none, 2 = double
-//   minimap = true         ; round map in the top-left corner; Select
+//   minimap = false        ; round map in the top-left corner; Select
 //                          ; toggles it on the field
 //   instant_doors = true   ; a town door to a room seen before switches to
 //                          ; it at once, with no load
@@ -309,13 +309,13 @@ Config :: struct {
 }
 
 config := Config {
-	window                 = {pause_unfocused = true, detail = .X2, size = .S1280x960},
+	window                 = {pause_unfocused = true, detail = .X4, filter = .Linear, size = .S1280x960},
 	window_hardware        = true,
 	audio_latency_ms       = 50,
 	disc_instant_loading   = true,
 	disc_skip_black        = true,
 	encounter_rate         = 1,
-	field_minimap          = true,
+	field_minimap          = false,
 	field_instant_doors    = true,
 	field_teacher          = true,
 	text_hold_to_advance   = true,

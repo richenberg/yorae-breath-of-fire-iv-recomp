@@ -171,6 +171,20 @@ build_map :: proc() {
 	ascent, descent, gap: i32
 	stbtt.GetFontVMetrics(&fr.info, &ascent, &descent, &gap)
 	baseline := i32(CELL_H * S) - i32(math.ceil(f32(-descent) * scale)) - 1
+	// The shadow's texel for cells drawn without one (the game's "?" has no
+	// shadow pixel): the font's shadow colour is one, so any cell's will do.
+	any_shadow := [2]i32{-1, -1}
+	find: for g in i32(0) ..< CELLS {
+		u0, v0 := (g % 32) * CELL_W, FONT_V0 + (g / 32) * CELL_H
+		for y in i32(0) ..< CELL_H {
+			for x in i32(0) ..< CELL_W {
+				if font_index(u0 + x, v0 + y) == SHADOW {
+					any_shadow = {u0 + x, v0 + y}
+					break find
+				}
+			}
+		}
+	}
 	for g in i32(0) ..< CELLS {
 		u0, v0 := (g % 32) * CELL_W, FONT_V0 + (g / 32) * CELL_H
 		code := g + 0x20
@@ -203,7 +217,7 @@ build_map :: proc() {
 			continue
 		}
 		if shadow.x < 0 {
-			shadow = ink
+			shadow = any_shadow.x >= 0 ? any_shadow : ink
 		}
 		game_adv := i32(fr.game_widths[g]) & 0xf
 		// Letters take the TrueType's own advance in FONT_WIDTHS (the game

@@ -315,7 +315,7 @@ function Show-Launcher {
         @{ label = (T 'Tela cheia' 'Fullscreen'); section = 'window'; key = 'fullscreen'; items = @(@('true', (T 'Sim' 'Yes')), @('false', (T 'Não' 'No'))); def = 'false' },
         @{ label = (T 'Proporção' 'Aspect ratio'); section = 'window'; key = 'aspect'; items = @(@('monitor', (T 'A do monitor' 'Monitor''s')), @('4:3', '4:3'), @('16:10', '16:10'), @('16:9', '16:9'), @('21:9', '21:9'), @('32:9', '32:9')); def = '4:3' },
         @{ label = (T 'Widescreen no 3D' 'Widescreen 3D'); section = 'window'; key = 'widescreen'; items = @(@('true', (T 'Ligado' 'On')), @('false', (T 'Desligado' 'Off'))); def = 'false' },
-        @{ label = (T 'Detalhe' 'Detail'); section = 'window'; key = 'detail'; items = @(@('1', '1x'), @('2', '2x'), @('4', '4x')); def = '2' },
+        @{ label = (T 'Detalhe' 'Detail'); section = 'window'; key = 'detail'; items = @(@('1', '1x'), @('2', '2x'), @('4', '4x')); def = '4' },
         @{ label = (T 'Idioma do jogo' 'Game language'); section = 'text'; key = 'game_language'; items = @(@('en', 'English'), @('pt', 'Português')); def = 'en' },
         @{ label = (T 'Idioma do Painel' 'Panel language'); section = 'ui'; key = 'language'; items = @(@('en', 'English'), @('pt', 'Português')); def = 'en' }
     )
