@@ -40,7 +40,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Contador de FPS | Feito | GRÁFICOS › Visual. |
 | Trilha MP3 da versão GOG (PC 2003) | Feito | Cada `BGMnnn.DAT` guarda, em MP3, as mesmas sequências do pacote SEP do PS1, uma por trecho. `SsSepPlay(pacote, n)` toca o trecho n, em loop ou uma vez, conforme o bit 0 do registro. O sequenciador do PS1 continua rodando com volume zero, e o volume e os fades pedidos pelo jogo vão para o MP3. Lido da instalação do usuário (`[audio] pc_dir`). Verificado por correlação com o MP3 (0,92). |
 | Slider de taxa de encontros (0%–200%) | Feito | Opção "Encontros" (0 desliga). |
-| Repetir última ação na batalha | Novo | Repete os comandos do turno anterior. |
+| Repetir última ação na batalha | Feito (magias e habilidades) | R2 no menu de comandos repete a magia ou habilidade da rodada anterior. Se o alvo caiu, passa para o próximo inimigo. Ataque simples, itens e defesa ainda não. Opção "Repetir (R2)" na aba Batalha. |
 | Informação na batalha: HP e fraquezas do inimigo, log de dano | Novo | Desligado por padrão. Só aparece para inimigos já vistos ou analisados com Observe (ligado ao Bestiário). |
 | Modo foto | Novo | Pausa, esconde a interface, câmera livre e zoom, captura em alta resolução. |
 | Timer na tela (IGT) e autosplitter do LiveSplit | Novo | |
@@ -132,3 +132,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 | Sprites que reagem à luz do ambiente (tinting) | Novo | O Ryu fica alaranjado perto de uma fogueira e azulado em cavernas. Pode usar a cor da cena (color grade por mapa) e as luzes dinâmicas. |
 | Normal maps nos sprites (sombreamento de pixel art) | Novo | Mapas de normais gerados para os sprites, para a luz do cenário dar relevo e brilho à arte 2D. Usa o mesmo mecanismo dos pacotes de textura (uma imagem a mais por sprite). |
 
+## Bugs anotados
+
+- O rótulo "Attack" no menu de comandos da batalha aparece quebrado (a troca do rótulo por fonte falha nele).
+- "Slot 1" na tela de carregar o save aparece cortado ("lot 1").
