@@ -146,7 +146,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 | Som 5.1 (surround) | Novo | O SPU do PS1 mistura em estéreo. Um 5.1 exige decidir para onde vai cada voz: música na frente e atrás, efeitos e vozes no centro, sons da batalha pela posição na tela. O miniaudio suporta 6 canais. Junto com o áudio posicional 3D (seção 2). |
 | Importar saves da versão GOG e de emuladores | Novo | Os saves do Windows (`BOF4-NN.DAT`) já são o save cru do PS1 (`bof4tools save-to-mcd` converte). Cartões de emulador (`.mcd`/`.mcr` de 128 KB) já funcionam se copiados para `port/bof4_slot1.mcd`. Falta um botão no launcher/Painel que faça isso sozinho. |
 | Procurar mais conteúdo cortado | Pesquisa | Já restaurados: loja Dengeki, Noritake's Town, itens das lojas, Identify, falas do filme. Procurar textos sem uso no disco, mapas sem entrada, inimigos e itens que nada usa. |
-| A barra "/" entre números em TrueType | Novo | Ainda é o sprite original (a célula dela na fonte não é conhecida). |
+| A barra "/" entre números em TrueType | Feito | Célula u126 v224 da página da fonte, em `labels.tsv`. |
 | HUD da batalha em TrueType (Hp, Ap, números da caixa pequena) | Feito (falta Enter Command) | Hp e Ap marcados `loose` em `labels.tsv`; os números já eram TrueType. "Enter Command" é desenhado como polígono, e a troca de rótulos só vale para retângulos. |
 | Renderizar direto na resolução do monitor (6x, 8x, 9x) | Em andamento | Hoje o quadro vai da GPU para a memória da CPU e volta, e a 8x isso custa 134 MB por quadro (13 fps). Mostrar o quadro direto da GPU e aceitar escalas que não sejam potência de 2. |
 

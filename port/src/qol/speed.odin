@@ -148,7 +148,7 @@ wide_follow_mode :: proc() {
 	// Debug (BOF4_RECT_LOG=N): log N textured rectangles once a battle has
 	// drawn for a while, to find the HUD's picture-words.
 	@(static) rect_wait := 0
-	if battle && rect_wait >= 0 {
+	if (battle || os.get_env("BOF4_RECT_LOG_ANY", context.temp_allocator) != "") && rect_wait >= 0 {
 		rect_wait += 1
 		at, at_ok := strconv.parse_int(os.get_env("BOF4_RECT_LOG_AT", context.temp_allocator))
 		if rect_wait == (at_ok ? at : 600) {
