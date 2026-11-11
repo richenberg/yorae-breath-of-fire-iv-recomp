@@ -359,6 +359,45 @@ draw :: proc() {
 	}
 }
 
+// With the widescreen option on a 2D screen (the picture stays 4:3): the
+// canvas beside the picture takes its outer columns stretched out, so a
+// menu's or title's backdrop runs on to the window's edges instead of
+// leaving bars, and the window keeps its shape from screen to screen.
+@(private)
+edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
+	if !widescreen_allowed || widescreen || src.w <= 0 {
+		return
+	}
+	g := game_rect()
+	edge := max(src.w / 160, 1) // two PS1 pixels' worth
+	left_src := sdl.Rect{src.x, src.y, edge, src.h}
+	right_src := sdl.Rect{src.x + src.w - edge, src.y, edge, src.h}
+	left := sdl.Rect{0, 0, g.x, WINDOW_H}
+	right := sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
+	sdl.RenderCopy(host.renderer, tex, &left_src, &left)
+	sdl.RenderCopy(host.renderer, tex, &right_src, &right)
+	// Darken towards the window's edges, so the stretched columns' streaks
+	// fade instead of drawing the eye.
+	STEPS :: 24
+	for i in 0 ..< i32(STEPS) {
+		alpha := u8(i * 150 / STEPS)
+		sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, alpha)
+		lw := left.w / STEPS
+		l := sdl.Rect{left.w - (i + 1) * lw, 0, lw + 1, WINDOW_H}
+		r := sdl.Rect{right.x + i * lw, 0, lw + 1, WINDOW_H}
+		sdl.RenderFillRect(host.renderer, &l)
+		sdl.RenderFillRect(host.renderer, &r)
+	}
+	rest := left.w - STEPS * (left.w / STEPS)
+	if rest > 0 {
+		sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, 150)
+		l := sdl.Rect{0, 0, rest, WINDOW_H}
+		r := sdl.Rect{canvas_w - rest, 0, rest, WINDOW_H}
+		sdl.RenderFillRect(host.renderer, &l)
+		sdl.RenderFillRect(host.renderer, &r)
+	}
+}
+
 // The window's picture under the on-screen display.
 @(private)
 compose :: proc() {
@@ -367,11 +406,13 @@ compose :: proc() {
 	dst := picture_rect()
 	if host.holding {
 		sdl.SetTextureAlphaMod(host.held, 255)
+		edges_fill(host.held, host.held_area)
 		sdl.RenderCopy(host.renderer, host.held, &host.held_area, &dst)
 	} else if gpu.display.enabled && gpu.display.w > 0 && gpu.display.h > 0 {
 		fw, fh := frame_size()
 		src := sdl.Rect{0, 0, fw, fh}
 		sdl.SetTextureAlphaMod(host.texture, 255)
+		edges_fill(host.texture, src)
 		sdl.RenderCopy(host.renderer, host.texture, &src, &dst)
 		if host.fade > 0 {
 			// Eased both ends (smoothstep), so neither picture pops.
