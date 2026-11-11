@@ -41,7 +41,7 @@ SCALE :: 2 // log2 map entries a texel
 @(private = "file")
 S :: 1 << SCALE
 @(private = "file")
-FONT_WIDTHS :: 0x801743f8 // u8 per code - 0x20: low nibble the advance
+FONT_WIDTHS :: 0x801743f8 // u8 per code (indexed by the byte): low nibble the advance, high a y offset
 
 @(private = "file")
 INK :: 1
@@ -76,6 +76,7 @@ font_replace_init :: proc() -> bool {
 @(private)
 font_replace_vblank :: proc() {
 	render.replace_enable(config.text_ttf && !fr.failed)
+	widths_patch(config.text_ttf && !fr.failed && fr.built_for >= 0)
 	if !config.text_ttf || fr.failed {
 		return
 	}
@@ -163,7 +164,7 @@ build_map :: proc() {
 	}
 	// The letters' size: capitals as tall as the game's (about eight texels),
 	// descenders kept inside the cell.
-	px := f32(CELL_H * S) * 0.95
+	px := f32(CELL_H * S) * 1.1
 	scale := stbtt.ScaleForPixelHeight(&fr.info, px)
 	ascent, descent, gap: i32
 	stbtt.GetFontVMetrics(&fr.info, &ascent, &descent, &gap)
@@ -187,6 +188,13 @@ build_map :: proc() {
 			fr.game_widths[g] = cpu_lbu_widths(code)
 		}
 		fr.widths[g] = fr.game_widths[g]
+		// A word space as wide as the TrueType's, against the game's eight.
+		if code == 0x20 && fr.loaded {
+			aw, lsb: i32
+			stbtt.GetCodepointHMetrics(&fr.info, ' ', &aw, &lsb)
+			sc := stbtt.ScaleForPixelHeight(&fr.info, f32(CELL_H * S) * 1.1)
+			fr.widths[g] = fr.game_widths[g] &~ 0xf | u8(clamp(i32(math.round(f32(aw) * sc / f32(S))) + 1, 3, 8))
+		}
 		r := glyph_rune(code)
 		if r == 0 || ink.x < 0 {
 			cell_identity(u0, v0, mw)
@@ -196,11 +204,22 @@ build_map :: proc() {
 			shadow = ink
 		}
 		game_adv := i32(fr.game_widths[g]) & 0xf
-		// The game draws each letter's rectangle as wide as its own advance
-		// (the game lays text out by it): the letter and its shadow (a texel
-		// right) fit inside, centred, narrowed when too wide.
+		// Letters take the TrueType's own advance in FONT_WIDTHS (the game
+		// lays text out by it); digits and punctuation keep the game's, so
+		// columns still line up. No wider than a cell: past it the
+		// rectangle reads the next.
+		aw, lsb: i32
+		stbtt.GetCodepointHMetrics(&fr.info, r, &aw, &lsb)
 		advance := min(max(game_adv, 3), CELL_W)
+		if is_letter(r) {
+			advance = clamp(i32(math.round(f32(aw) * scale / f32(S))) + 1, 3, CELL_W)
+		}
+		fr.widths[g] = fr.game_widths[g] &~ 0xf | u8(advance)
+		// The letter and its shadow (a texel right) inside the rectangle.
 		room := advance * S - S / 2
+		// The game draws the rectangle that many texels lower: the letter
+		// keeps one baseline whatever its offset.
+		y_off := i32(fr.game_widths[g] >> 4) * S
 		w, h, xo, yo: i32
 		sx := scale
 		bmp := stbtt.GetCodepointBitmap(&fr.info, sx, scale, r, &w, &h, &xo, &yo)
@@ -215,7 +234,7 @@ build_map :: proc() {
 			continue
 		}
 		left := max((room - w) / 2, 0)
-		top := baseline + yo
+		top := baseline + yo - y_off
 		cover :: proc(bmp: [^]u8, w, h, x, y: i32) -> u8 {
 			if x < 0 || y < 0 || x >= w || y >= h {
 				return 0
@@ -258,7 +277,7 @@ widths_patch :: proc(on: bool) {
 		return
 	}
 	for g in 0 ..< CELLS {
-		cpu.sb(FONT_WIDTHS + u32(g), u32(on ? fr.widths[g] : fr.game_widths[g]))
+		cpu.sb(FONT_WIDTHS + u32(g + 0x20), u32(on ? fr.widths[g] : fr.game_widths[g]))
 	}
 	fr.patched = on
 }
@@ -278,5 +297,5 @@ cell_identity :: proc(u0, v0, mw: i32) {
 
 @(private = "file")
 cpu_lbu_widths :: proc(code: i32) -> u8 {
-	return u8(cpu.lbu(FONT_WIDTHS + u32(code - 0x20)))
+	return u8(cpu.lbu(FONT_WIDTHS + u32(code)))
 }
