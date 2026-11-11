@@ -7,7 +7,7 @@
 !/LICENSE
 !/setup.sh
 !/setup.bat
-!/Instalar.bat
+!/Install.bat
 !/docs/
 !/tools/
 !/tests/
@@ -25,3 +25,5 @@
 /tools/odin/
 /tools/bof4tools.exe
 __pycache__/
+/tools/installer/bootstrap/BoF4-Installer.exe
+/tools/installer/background.*

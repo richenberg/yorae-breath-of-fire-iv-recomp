@@ -1,43 +1,43 @@
-# Breath of Fire IV para PC
+# Breath of Fire IV for PC
 
-Um port nativo de **Breath of Fire IV** (PlayStation, versão americana SLUS-01324) para Windows, feito por recompilação estática do código do jogo. Não é um emulador: o código do jogo vira código nativo de PC, rodando sobre uma reimplementação do PS1. Este projeto parte do [bof4-recomp](https://github.com/plaught-armor/bof4-recomp) de plaught-armor e acrescenta:
+A native PC port of **Breath of Fire IV** (PlayStation, US release SLUS-01324) for Windows, made by statically recompiling the game's code. It is not an emulator: the game's MIPS code becomes native PC code running on a reimplemented PS1. This project builds on plaught-armor's [bof4-recomp](https://github.com/plaught-armor/bof4-recomp) and adds:
 
-- **Painel de opções** (F1 ou Select+Start), em português ou inglês, com mouse e teclado
-- **Widescreen** de verdade, inclusive ultrawide (21:9, 32:9), e qualquer resolução
-- **Tradução PT-BR** dos textos, nomes de itens, habilidades e inimigos, em fonte TrueType nítida
-- **Trilha sonora da versão de PC** (GOG), se você tiver o jogo da GOG
-- **Visual**: nitidez FidelityFX CAS, estilo HD-2D (miniatura, brilho, partículas), filtro CRT, antisserrilhado, filtro de pixel art, ajustes de cor, luz nos sprites
-- **Conveniência**: turbo, pular cenas, repetir ação na batalha, modo foto (F10/F12), contador de FPS, bestiário, 33 conquistas
-- **Acessibilidade**: tamanho do texto, correção para daltonismo, redução de flashes
-- **Conteúdo cortado restaurado** (opções do Painel): a **Loja Dengeki**, cortada da versão americana, reaberta numa floresta a sudoeste do Mt. Glom; a vila de teste **Noritake's Town**, com loja e Manillo, acessível pela mesma floresta; os **itens** que as lojas da versão americana deixaram de vender; a habilidade **Identify** (Scias aprende no nível 3); e as **falas em japonês do filme de abertura**, legendadas
-- **Pacotes de textura e vídeo em alta**: extraia as texturas, faça o upscale e o jogo carrega
+- **Options panel** (F1 or hold Select+Start), in English or Portuguese, with mouse and keyboard
+- **Real widescreen**, including ultrawide (21:9, 32:9), at any resolution
+- **Brazilian Portuguese translation** of the game's text, item, skill and enemy names, drawn in a crisp TrueType font
+- **The PC release's soundtrack** (GOG), if you own it
+- **Visuals**: FidelityFX CAS sharpening, an HD-2D style (tilt-shift, glow, dust motes), CRT filter, anti-aliasing, a pixel-art scaler, colour adjustments, sprites lit by their surroundings
+- **Convenience**: turbo, scene skip, repeat last battle action, photo mode (F10/F12), FPS counter, bestiary, 33 achievements
+- **Accessibility**: text size, colour-blind correction, reduced flashes
+- **Restored cut content** (Panel options): the **Dengeki store** cut from the US release, reopened in a forest south-west of Mt. Glom; the **Noritake's Town** test village, with its shop and Manillo, through the same forest; the **items** US shops stopped selling; the **Identify** skill (Scias learns it at level 3); and subtitles for the **opening movie's Japanese voice lines**
+- **HD texture and video packs**: extract the art, upscale it, and the game loads it
 
-## Instalação (Windows)
+## Installing (Windows)
 
-**Este repositório não contém nada do jogo.** Você precisa da sua própria cópia do disco americano, como imagem `.cue` + `.bin`.
+**This repository contains no game code or data.** You need your own copy of the US disc, as a `.cue` + `.bin` image.
 
-1. Baixe este repositório (Code › Download ZIP) e extraia numa pasta.
-2. Dê dois cliques em **`Instalar.bat`**.
-3. Escolha o arquivo `.cue` do seu disco e, se tiver, a pasta do Breath of Fire IV da GOG.
-4. Clique em **Instalar**. O instalador baixa as ferramentas que faltarem (Visual Studio Build Tools e o compilador Odin), recompila o jogo **na sua máquina** e cria o atalho na Área de Trabalho.
+1. Download this repository (Code › Download ZIP) and unzip it.
+2. Double-click **`Install.bat`**.
+3. Pick your disc's `.cue`, your GOG Breath of Fire IV folder if you have one, and where to install.
+4. Click **Install**. The installer fetches the tools it lacks (Visual Studio Build Tools and the Odin compiler), recompiles the game **on your machine**, copies it to the folder you chose and makes Desktop and Start menu shortcuts.
 
-Requisitos: Windows 10/11 de 64 bits, cerca de 10 GB de RAM livre durante a instalação (leva alguns minutos) e, para desenhar na placa de vídeo, Vulkan 1.3.
+Requirements: 64-bit Windows 10/11, about 10 GB of free RAM while installing (it takes a few minutes), and Vulkan 1.3 to draw on the GPU.
 
-Depois de instalado: **F1** abre o Painel, **F10** o modo foto, **F12** salva uma foto, **F11** alterna a tela cheia.
+In game: **F1** opens the options panel, **F10** photo mode, **F12** saves a photo, **F11** toggles fullscreen.
 
-## Upscale de texturas e vídeo
+## Upscaling textures and video
 
-- Texturas do disco: `python tools/assets/extract_textures.py "<Track 1 .bin>" port/upscale` grava tudo em `port/upscale/disco/`. No jogo, Painel › "Gravar texturas" grava em `port/upscale/texturas/` as texturas com as cores exatas, conforme aparecem.
-- Coloque as versões ampliadas (mesmo nome, 2x a 16x) em `port/upscale/carregar/`.
-- Vídeo de abertura: `tools/assets/extract_video.py` grava os quadros em `port/upscale/video/frames/`. Os quadros ampliados vão em `port/upscale/video/hd/`.
+- Disc textures: `python tools/assets/extract_textures.py "<Track 1 .bin>" port/upscale` writes every texture block to `port/upscale/disco/`. In game, Panel › "Dump art" writes the textures as drawn, in their exact colours, to `port/upscale/texturas/`.
+- Put the upscaled versions (same names, 2x to 16x) in `port/upscale/carregar/`.
+- Opening movie: `tools/assets/extract_video.py` writes its frames to `port/upscale/video/frames/`; put the upscaled frames in `port/upscale/video/hd/`.
 
-## Aviso legal
+## Legal
 
-Breath of Fire IV é © Capcom. Este projeto não é afiliado nem endossado pela Capcom. Nenhum código, imagem ou som do jogo é distribuído: tudo é gerado a partir da cópia do próprio jogador (veja [docs/projeto/adr/0004](docs/projeto/adr/0004-distribuicao-por-instalador-que-compila-localmente.md)). Licença GPL-3.0.
+Breath of Fire IV is © Capcom. This project is not affiliated with or endorsed by Capcom. No game code, art or sound is distributed: everything is generated from the player's own copy (see [docs/projeto/adr/0004](docs/projeto/adr/0004-distribuicao-por-instalador-que-compila-localmente.md)). Licensed under GPL-3.0.
 
 ---
 
-# Breath of Fire IV recomp (upstream notes, English)
+# Upstream notes (bof4-recomp)
 
 A native PC port of Breath of Fire IV (PlayStation, US release SLUS-01324),
 made by statically recompiling the game's MIPS code to [Odin](https://odin-lang.org/).
