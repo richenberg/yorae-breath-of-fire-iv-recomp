@@ -34,6 +34,11 @@ Label :: struct {
 	u, v, w, h:     i32,
 	text:           [2]string, // English, Portuguese
 	title:          bool,
+	font:           int, // 0 ui (bold), 1 the text font, 2 title
+	// Hand tuning (assets/labels.tsv): palette indices of the letter and its
+	// outline (-1 chosen, -2 no outline), size and shift in texels.
+	ink, outline:   i32,
+	size, dx, dy:   f32,
 	sum:            u32, // the box's texels the map was built from, 0 none
 	lang:           i32,
 }
@@ -48,7 +53,7 @@ Font :: struct {
 @(private = "file")
 lb: struct {
 	labels:  [dynamic]Label,
-	fonts:   [2]Font, // ui, title
+	fonts:   [3]Font, // ui (bold), text, title
 	loaded:  bool,
 	tick:    int,
 }
@@ -72,10 +77,19 @@ labels_init :: proc() -> bool {
 			v, _ := strconv.parse_int(s)
 			return i32(v)
 		}
+		r :: proc(f: []string, i: int, default: f32) -> f32 {
+			if i >= len(f) {
+				return default
+			}
+			v, ok := strconv.parse_f32(f[i])
+			return ok ? v : default
+		}
+		font := f[11] == "title" ? 2 : f[11] == "text" ? 1 : 0
 		append(&lb.labels, Label{
 			page_x = n(f[0]), page_y = n(f[1]), bpp = n(f[2]), clut_x = n(f[3]), clut_y = n(f[4]),
 			u = n(f[5]), v = n(f[6]), w = n(f[7]), h = n(f[8]),
-			text = {strings.clone(f[9]), strings.clone(f[10])}, title = f[11] == "title",
+			text = {strings.clone(f[9]), strings.clone(f[10])}, title = font == 2, font = font,
+			ink = i32(r(f, 12, -1)), outline = i32(r(f, 13, -1)), size = r(f, 14, 1), dx = r(f, 15, 0), dy = r(f, 16, 0),
 		})
 	}
 	return true
@@ -112,8 +126,9 @@ labels_vblank :: proc() {
 	}
 	if !lb.loaded {
 		lb.loaded = true
-		font_open(&lb.fonts[0], config.text_font, "Mulish-SemiBold.ttf")
-		font_open(&lb.fonts[1], config.text_title_font, "CrimsonPro-MediumItalic.ttf")
+		font_open(&lb.fonts[0], config.text_label_font, "Mulish-ExtraBold.ttf")
+		font_open(&lb.fonts[1], config.text_font, "Mulish-SemiBold.ttf")
+		font_open(&lb.fonts[2], config.text_title_font, "CrimsonPro-MediumItalic.ttf")
 	}
 	lang := i32(config.game_language != .English)
 	for &l in lb.labels {
@@ -121,11 +136,11 @@ labels_vblank :: proc() {
 		if sum == 0 || (sum == l.sum && lang == l.lang) {
 			continue
 		}
-		f := &lb.fonts[l.title ? 1 : 0]
+		f := &lb.fonts[l.font]
 		if !f.ok {
 			continue
 		}
-		entries := label_map(&l, f, l.text[lang])
+		entries := l.title ? label_map(&l, f, l.text[lang]) : label_map_ui(&l, f, l.text[lang])
 		tp := u32(l.bpp == 8 ? 1 : 0)
 		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries)
 		l.sum, l.lang = sum, lang
@@ -323,6 +338,145 @@ label_map :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 				if u, v := nearest(l, class, tx, ty, 3); u >= 0 {
 					e = entry(u, v, 255)
 				}
+			}
+			entries[y * mw + x] = e
+		}
+	}
+	return entries
+}
+
+// The new word as coverage over the box's map, lines centred, fitted (and
+// scaled by size), shifted by (dx, dy) texels; pad keeps room for an outline.
+@(private = "file")
+word_cover :: proc(l: ^Label, f: ^Font, text: string, pad: i32, px_scale: f32) -> []u8 {
+	mw, mh := l.w * S, l.h * S
+	cover := make([]u8, mw * mh, context.temp_allocator)
+	lines := strings.split(text, "|", context.temp_allocator)
+	line_h := mh / i32(len(lines))
+	px := f32(line_h - 2 * pad) * px_scale * l.size
+	scale := stbtt.ScaleForPixelHeight(&f.info, px)
+	ascent, descent, gap: i32
+	stbtt.GetFontVMetrics(&f.info, &ascent, &descent, &gap)
+	for line, n in lines {
+		width: f32 = 0
+		for r in line {
+			aw, lsb: i32
+			stbtt.GetCodepointHMetrics(&f.info, r, &aw, &lsb)
+			width += f32(aw) * scale
+		}
+		sx := min(f32(mw - 2 * pad - 1) / max(width, 1), 1)
+		pen := (f32(mw) - width * sx) / 2 + l.dx * S
+		base := i32(n) * line_h + (line_h + i32(f32(ascent + descent) * scale)) / 2 + i32(l.dy * S)
+		for r in line {
+			w, h, xo, yo: i32
+			bmp := stbtt.GetCodepointBitmap(&f.info, scale * sx, scale, r, &w, &h, &xo, &yo)
+			if bmp != nil {
+				for y in i32(0) ..< h {
+					for x in i32(0) ..< w {
+						cx, cy := i32(pen) + xo + x, base + yo + y
+						if cx >= 0 && cy >= 0 && cx < mw && cy < mh {
+							k := cy * mw + cx
+							cover[k] = max(cover[k], bmp[y * w + x])
+						}
+					}
+				}
+				stbtt.FreeBitmap(bmp, nil)
+			}
+			aw, lsb: i32
+			stbtt.GetCodepointHMetrics(&f.info, r, &aw, &lsb)
+			pen += f32(aw) * scale * sx
+		}
+	}
+	return cover
+}
+
+// A menu label: solid letters in one palette colour, a solid outline a
+// texel round them in another, on the plate where the label has one. The
+// colours are the old word's (by index, so every CLUT it is drawn with
+// colours it alike): the brightest and darkest it used, or on a plate the
+// one farthest from the plate; assets/labels.tsv may name them.
+@(private = "file")
+label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
+	mw, mh := l.w * S, l.h * S
+	entries := make([]u32, mw * mh, context.temp_allocator)
+	count: [256]i32
+	at: [256][2]i32
+	opaque: i32 = 0
+	for y in i32(0) ..< l.h {
+		for x in i32(0) ..< l.w {
+			i := index_at(l, l.u + x, l.v + y)
+			if i != 0 {
+				if count[i] == 0 {
+					at[i] = {l.u + x, l.v + y}
+				}
+				count[i] += 1
+				opaque += 1
+			}
+		}
+	}
+	plate: i32 = -1
+	top: i32 = 0
+	for c, i in count {
+		if i > 0 && c > top {
+			top, plate = c, i32(i)
+		}
+	}
+	// A plate: one colour fills much of a box that is mostly opaque (small
+	// tags such as HP. are half letters).
+	has_plate := top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
+	ink, out := l.ink, l.outline
+	bright, dark := i32(-1), i32(-1)
+	far: f32 = -1
+	for c, i in count {
+		if c == 0 || i == 0 || (has_plate && i32(i) == plate) {
+			continue
+		}
+		li := luma(l, i32(i))
+		if bright < 0 || li > luma(l, bright) {
+			bright = i32(i)
+		}
+		if dark < 0 || li < luma(l, dark) {
+			dark = i32(i)
+		}
+		if has_plate && abs(li - luma(l, plate)) > far {
+			far, ink = abs(li - luma(l, plate)), l.ink >= 0 ? l.ink : i32(i)
+		}
+	}
+	if ink < 0 {
+		ink = bright
+	}
+	if out == -1 {
+		out = has_plate || dark == ink ? -2 : dark
+	}
+	if ink < 0 || count[ink] == 0 {
+		return entries
+	}
+	outlined := out >= 0 && count[out] > 0
+	cover := word_cover(l, f, text, outlined ? S : 0, 1.0)
+	entry :: proc(t: [2]i32) -> u32 {
+		return u32(t.x) | u32(t.y) << 8 | 255 << 16 | 1 << 24
+	}
+	solid :: proc(cover: []u8, mw, mh, x, y: i32) -> bool {
+		return x >= 0 && y >= 0 && x < mw && y < mh && cover[y * mw + x] >= 110
+	}
+	for y in i32(0) ..< mh {
+		for x in i32(0) ..< mw {
+			e: u32 = 0
+			if solid(cover, mw, mh, x, y) {
+				e = entry(at[ink])
+			} else if outlined {
+				ring := false
+				for dy in i32(-S) ..= S {
+					for dx in i32(-S) ..= S {
+						ring ||= solid(cover, mw, mh, x + dx, y + dy)
+					}
+				}
+				if ring {
+					e = entry(at[out])
+				}
+			}
+			if e == 0 && has_plate {
+				e = entry(at[plate])
 			}
 			entries[y * mw + x] = e
 		}

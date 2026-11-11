@@ -285,6 +285,7 @@ Config :: struct {
 	text_ttf:              bool,
 	text_font:             string,
 	text_title_font:       string,
+	text_label_font:       string,
 	assets_dump:           bool,
 }
 
@@ -637,6 +638,9 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.assets_dump)
 	case section == "text" && key == "ttf":
 		return parse_bool(value, &config.text_ttf)
+	case section == "text" && key == "label_font":
+		config.text_label_font = strings.clone(value)
+		return true
 	case section == "text" && key == "title_font":
 		config.text_title_font = strings.clone(value)
 		return true
