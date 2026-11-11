@@ -163,7 +163,10 @@ def run(key, script, warp, timeout_s, cheat=False):
                            stderr=subprocess.DEVNULL, timeout=timeout_s)
         except subprocess.TimeoutExpired:
             pass
-        dedupe()
+        try:
+            dedupe()
+        except OSError as e:
+            print("dedupe: %s (next run tries again)" % e)
         mark_done(key)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -191,18 +194,25 @@ def dedupe():
                     copies[f[0]] = f[1]
         seen, art = {}, {}
 
+        # The games running meanwhile rename a sheet that grows: a file listed
+        # may be gone by the time it is read or removed.
         def drop(p):
-            os.remove(p)
             side = os.path.join(os.path.dirname(p), "_palavras", os.path.basename(p)[:-4] + ".txt")
-            if os.path.exists(side):
-                os.remove(side)
+            for f in (p, side):
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
 
         files = []
         for root, _, names in os.walk(OUT):
             for n in names:
                 if n.endswith(".png"):
                     p = os.path.join(root, n)
-                    files.append((os.path.getmtime(p), p))
+                    try:
+                        files.append((os.path.getmtime(p), p))
+                    except OSError:
+                        pass
         for _, p in sorted(files):
             n = os.path.basename(p)
             if n in seen:
