@@ -177,6 +177,12 @@ bool pack_find(Prim P, int u, int v, int fu, int fv, out uint e) {
 	if (pc.pack.v[0] == 0u) {
 		return false;
 	}
+	// The texture window (E2), as texel() applies it: a frame tiled from a
+	// few texels takes those texels' picture, not the page past them.
+	uint tw = uint(P.m.y);
+	uint mx = tw & 31u, my = (tw >> 5) & 31u, ox = (tw >> 10) & 31u, oy = (tw >> 15) & 31u;
+	u = int((uint(u) & 0xffu & ~(mx * 8u)) | ((ox & mx) * 8u));
+	v = int((uint(v) & 0xffu & ~(my * 8u)) | ((oy & my) * 8u));
 	int tp = P.m.x & 3;
 	int hx = (P.t.x + (tp == 0 ? u >> 2 : tp == 1 ? u >> 1 : u)) & 1023;
 	int hy = (P.t.y + v) & 511;

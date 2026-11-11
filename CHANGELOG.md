@@ -38,6 +38,8 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - Interface sheets with redrawn words, for cleaning by hand: `tools/assets/ui_guide.py` lists each sheet's words (TEXTOS.txt) and frames them (guia/). The dump records which words the game really drew with each sheet's art (`_palavras/`), so a page that shows other art with the same CLUT on another screen is not listed with words it does not hold.
 - Opening movie: frames extracted (`tools/assets/extract_video.py`), upscaled frames loaded from `port/upscale/video/hd/`.
 
+- Texture pack lookups follow the game's texture window (E2), so a frame tiled from a few texels (the Memory Card grid) is not drawn from the picture's other art.
+
 ## Audio
 
 - The PC release's soundtrack (GOG MP3s) in place of the PS1 sequences.
