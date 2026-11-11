@@ -13,7 +13,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 2. Melhorias de QoL
 3. Trilha MP3 da versão GOG
 4. Texturas (dump e troca, [ADR 0003](adr/0003-texturas-por-dump-e-troca-em-tempo-de-execucao.md))
-5. Instalador gráfico e publicação ([ADR 0004](adr/0004-distribuicao-por-instalador-que-compila-localmente.md))
+5. Instalador gráfico e publicação; ícone no `bof4.exe` e no atalho (pedido do usuário) ([ADR 0004](adr/0004-distribuicao-por-instalador-que-compila-localmente.md))
 
 ## 1. Painel
 
@@ -113,5 +113,6 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 - Automatizar tarefas repetitivas na Vila das Fadas (definir quais).
 - New Game+ (mexe no fluxo de progressão do jogo).
 - Discord Rich Presence.
+- Nomes de itens e magias editáveis (hoje vêm do bloco do tradutor, que juntou palavras como "ErvaMédica" para caber): virar tabela editável e remontar o bloco, respeitando o espaço de 7940 bytes e a largura das janelas.
 - Logo da Capcom em alta resolução no lugar do original (pedido do usuário, referência: logos-world.net/wp-content/uploads/2022/06/Capcom-Logo.png). Via substituição de texturas (ADR 0006). A imagem é marca registrada: fica como arquivo local do jogador, fora do git.
 - Pesca: opção de melhorar o tempo de resposta da linha (desligada por padrão, porque altera a dificuldade).
