@@ -22,7 +22,8 @@ does, as the patcher does it, but on the image in place:
 With --jp, the third scene too (Emperor Soniel's death, AREAD145.EMI), as
 the patcher's transfer1 builds it from the Japanese release (SLPS-02728):
 the US file's sections, the Japanese portraits and two pieces of the
-scene's script, the patcher's byte and pointer fixes, then its xdelta.
+scene's script, the patcher's byte and pointer fixes, then its xdelta; and
+GAME2's pointer in GAME.EMI to the script's moved part.
 
 Then run setup (or the installer) again to recompile.
 """
@@ -209,6 +210,12 @@ def main():
         subprocess.run([xd, "-d", "-f", "-s", built, os.path.join(res, "AREAD145.EMI.xdelta"), dst], check=True)
         out["BIN/WORLD/AREAD145.EMI"] = dst
         print("third scene: AREAD145 from the Japanese release")
+        # GAME2: GAME.EMI's pointer into the scene's script, 200 bytes on.
+        game = out["BIN/SYSTEM/GAME.EMI"]
+        game2 = os.path.join(tmp, "GAME2.EMI")
+        subprocess.run([xd, "-d", "-f", "-s", game, os.path.join(res, "GAME2.EMI.xdelta"), game2], check=True)
+        out["BIN/SYSTEM/GAME.EMI"] = game2
+        print("third scene: GAME.EMI pointer")
 
     with open(TRACK1, "r+b") as img:
         img.seek(16 * SECTOR)

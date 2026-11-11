@@ -52,7 +52,7 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 
 ## Uncensored scenes
 
-- `tools/uncensor.py <patcher folder>` restores the scenes the US release censored from the player's copy of the "Breath of Fire IV Uncensored" patcher (GPLv2; not shipped here): its patches go into the player's own disc image in place (a grown map moved to the track's end, the game's file table pointed there), then setup recompiles. With `--jp <Japanese Track 1 .bin>` the third scene too (Emperor Soniel, AREAD145), built from the Japanese release exactly as the patcher's transfer1 does (output checked byte for byte). Only the moved files' table entries change in the executable; the patcher's own executable deltas only re-lay its rebuilt image and are not applied.
+- `tools/uncensor.py <patcher folder>` restores the scenes the US release censored from the player's copy of the "Breath of Fire IV Uncensored" patcher (GPLv2; not shipped here): its patches go into the player's own disc image in place (a grown map moved to the track's end, the game's file table pointed there), then setup recompiles. With `--jp <Japanese Track 1 .bin>` the third scene too (Emperor Soniel, AREAD145), built from the Japanese release exactly as the patcher's transfer1 does (output checked byte for byte), with the patcher's GAME2 pointer fix in GAME.EMI. Only the moved files' table entries change in the executable; the patcher's own executable deltas only re-lay its rebuilt image and are not applied.
 
 ## Fixes
 
