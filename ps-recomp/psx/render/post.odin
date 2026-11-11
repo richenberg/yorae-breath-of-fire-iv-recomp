@@ -46,7 +46,7 @@ adjust: Grade
 
 // Brightness (-1..1 of full scale), contrast and saturation (1 as drawn),
 // temperature (-1 cool .. 1 warm), as one matrix in adjust.
-adjust_set :: proc(brightness, contrast, saturation, temperature: f64) {
+adjust_set :: proc(brightness, contrast, saturation, temperature: f64, colorblind := 0) {
 	L := [3]f64{0.299, 0.587, 0.114}
 	warm := [3]f64{1 + 0.12 * temperature, 1 + 0.02 * temperature, 1 - 0.12 * temperature}
 	g := Grade{}
@@ -61,6 +61,37 @@ adjust_set :: proc(brightness, contrast, saturation, temperature: f64) {
 		g.add[i] = i32(math.round(((1 - contrast) * 128 + brightness * 255) * 256 * warm[i]))
 	}
 	g.on = brightness != 0 || contrast != 1 || saturation != 1 || temperature != 0
+	// Colour-blind correction (daltonize): what the eye loses (the colour
+	// less its simulation) shifted into channels it still tells apart.
+	if colorblind >= 1 && colorblind <= 3 {
+		sims := [3][3][3]f64 {
+			{{0.567, 0.433, 0}, {0.558, 0.442, 0}, {0, 0.242, 0.758}}, // protan
+			{{0.625, 0.375, 0}, {0.7, 0.3, 0}, {0, 0.3, 0.7}}, // deutan
+			{{0.95, 0.05, 0}, {0, 0.433, 0.567}, {0, 0.475, 0.525}}, // tritan
+		}
+		S := sims[colorblind - 1]
+		E := [3][3]f64{{0, 0, 0}, {0.7, 1, 0}, {0.7, 0, 1}}
+		D: [3][3]f64
+		for i in 0 ..< 3 {
+			for j in 0 ..< 3 {
+				v: f64 = i == j ? 1 : 0
+				for k in 0 ..< 3 {
+					v += E[i][k] * ((k == j ? 1 : 0) - S[k][j])
+				}
+				D[i][j] = v
+			}
+		}
+		dg := Grade{on = true}
+		for i in 0 ..< 3 {
+			for j in 0 ..< 3 {
+				dg.m[i][j] = i32(math.round(D[i][j] * 256))
+			}
+		}
+		if !g.on {
+			g = {on = true, m = {{256, 0, 0}, {0, 256, 0}, {0, 0, 256}}}
+		}
+		g = grade_then(g, dg)
+	}
 	adjust = g
 }
 

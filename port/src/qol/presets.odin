@@ -45,7 +45,7 @@ set_original :: proc(o: Option) -> bool {
 		want := clamp(1, o.lo, o.hi)
 		changed, v^ = v^ != want, want
 	case ^int:
-	case ^host.Scale_Mode, ^host.Filter, ^host.Detail, ^host.Aspect, ^host.Window_Size, ^Language:
+	case ^host.Scale_Mode, ^host.Filter, ^host.Detail, ^host.Aspect, ^host.Window_Size, ^Language, ^Colorblind:
 	case ^Enemy_AI:
 		changed, v^ = v^ != .Original, .Original
 	case ^Ko_Hp_Loss:
@@ -124,6 +124,8 @@ option_address :: proc(o: Option) -> rawptr {
 		return v
 	case ^Language:
 		return v
+	case ^Colorblind:
+		return v
 	}
 	return nil
 }
@@ -153,6 +155,8 @@ option_size :: proc(o: Option) -> int {
 		return size_of(Ko_Hp_Loss)
 	case ^Language:
 		return size_of(Language)
+	case ^Colorblind:
+		return size_of(Colorblind)
 	}
 	return 0
 }

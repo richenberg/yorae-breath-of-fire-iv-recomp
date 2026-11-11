@@ -2097,6 +2097,28 @@ narrow_vertex :: #force_inline proc(v: Vertex) -> Vertex {
 	return v
 }
 
+// Reduce flashes (accessibility, not a PS1 feature): a semi-transparent
+// primitive over most of the drawing area (the game's screen flashes) is
+// drawn at FLASH_KEEP of its colour.
+reduce_flashes := false
+@(private)
+FLASH_KEEP :: 77 // 256ths
+@(private)
+FLASH_COVER :: 70 // percent of the drawing area
+
+@(private)
+flash_covers :: proc(x0, y0, x1, y1: i32) -> bool {
+	aw, ah := gpu.x2 - gpu.x1 + 1, gpu.y2 - gpu.y1 + 1
+	w := min(x1, gpu.x2 + 1) - max(x0, gpu.x1)
+	h := min(y1, gpu.y2 + 1) - max(y0, gpu.y1)
+	return aw > 0 && ah > 0 && w > 0 && h > 0 && i64(w) * i64(h) * 100 >= i64(aw) * i64(ah) * FLASH_COVER
+}
+
+@(private)
+flash_dim :: #force_inline proc(r, g, b: ^i32) {
+	r^, g^, b^ = r^ * FLASH_KEEP >> 8, g^ * FLASH_KEEP >> 8, b^ * FLASH_KEEP >> 8
+}
+
 @(private)
 exec_polygon :: proc(words: []u32) {
 	op := words[0] >> 24
@@ -2122,6 +2144,23 @@ exec_polygon :: proc(words: []u32) {
 		vs[k] = read_vertex(words, &i, color, m.textured, &m, k == 0)
 		if m.textured && k == 1 {
 			set_tpage(words[i - 1] >> 16)
+		}
+	}
+	if reduce_flashes && m.semi {
+		x0, y0, x1, y1 := vs[0].x, vs[0].y, vs[0].x, vs[0].y
+		for v in vs[1:verts] {
+			x0, y0, x1, y1 = min(x0, v.x), min(y0, v.y), max(x1, v.x), max(y1, v.y)
+		}
+		if flash_covers(x0, y0, x1, y1) {
+			if m.raw {
+				m.raw = false
+				for &v in vs[:verts] {
+					v.r, v.g, v.b = 0x80, 0x80, 0x80
+				}
+			}
+			for &v in vs[:verts] {
+				flash_dim(&v.r, &v.g, &v.b)
+			}
 		}
 	}
 	// The game says what the packet draws (scene_hooks prim_shape).
@@ -2288,6 +2327,10 @@ exec_rect :: proc(words: []u32) {
 		w, h = 8, 8
 	case 3:
 		w, h = 16, 16
+	}
+	if reduce_flashes && m.semi && flash_covers(x, y, x + w, y + h) {
+		m.raw = false
+		flash_dim(&r, &g, &b)
 	}
 	sprite_rect(u, v, w, h, &m)
 	e := plot_env()

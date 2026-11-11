@@ -91,6 +91,8 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "window":
 		switch key {
+		case "colorblind": return "Daltonismo", "Corrige as cores para protanopia, deuteranopia ou tritanopia", true
+		case "reduce_flashes": return "Reduzir flashes", "Atenua os clarões de tela cheia de magias e eventos", true
 		case "hd2d": return "Estilo HD-2D", "Desfoque de miniatura, brilho, cor quente e partículas de uma vez", true
 		case "tilt_shift": return "Miniatura", "Desfoca o alto e o baixo da tela (campo e batalha)", true
 		case "scene_glow": return "Brilho da cena", "Luz suave ao redor das partes claras", true
@@ -123,6 +125,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "text":
 		switch key {
+		case "font_scale": return "Tamanho do texto", "Tamanho dos textos em TrueType (com Fonte TrueType ligada)", true
 		case "ttf": return "Fonte TrueType", "Textos do jogo numa fonte TrueType ([text] font)", true
 		case "game_language": return "Idioma do jogo", "Idioma dos textos do jogo (translations/ do extract.py)", true
 		case "scene_skip": return "Pular cenas", "Segure Start numa cena para acelerá-la até o fim", true
@@ -171,6 +174,9 @@ painel_pt_value :: proc(text: string) -> string {
 	case "Mastermind": return "Mente mestra"
 	case "Inn": return "Pousada"
 	case "Camp": return "Acampamento"
+	case "Protanopia": return "Protanopia"
+	case "Deuteranopia": return "Deuteranopia"
+	case "Tritanopia": return "Tritanopia"
 	}
 	return text
 }

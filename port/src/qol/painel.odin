@@ -572,6 +572,8 @@ option_reset :: proc(o: Option) -> bool {
 		changed = reset_value(v)
 	case ^Language:
 		changed = reset_value(v)
+	case ^Colorblind:
+		changed = reset_value(v)
 	}
 	if changed && o.apply != nil {
 		o.apply()

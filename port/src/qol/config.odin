@@ -292,6 +292,8 @@ Config :: struct {
 	window_hd2d:           bool,
 	assets_load:           bool,
 	battle_repeat:         bool,
+	window_colorblind:     Colorblind,
+	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
 	window_scene_glow:     f64,
 	window_dust_motes:     f64,
@@ -422,7 +424,7 @@ init :: proc() -> bool {
 	host.mouse_drag = config.camera_mouse
 	host.fps_shown = config.fps_counter
 	render.sharpen = i32(config.window_sharpen * 256)
-	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature)
+	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature, int(config.window_colorblind))
 	picture_effects_apply()
 	texture_pack_load()
 	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && font_replace_init() && labels_init() && painel_init()
@@ -708,6 +710,16 @@ apply_window_setting :: proc(key, value: string) -> bool {
 	switch key {
 	case "sharpen":
 		return parse_range(value, 0, 1, &config.window_sharpen)
+	case "colorblind":
+		for name, v in COLORBLIND_KEYS {
+			if value == name {
+				config.window_colorblind = v
+				return true
+			}
+		}
+		return false
+	case "reduce_flashes":
+		return parse_bool(value, &config.window_reduce_flashes)
 	case "hd2d":
 		return parse_bool(value, &config.window_hd2d)
 	case "tilt_shift":

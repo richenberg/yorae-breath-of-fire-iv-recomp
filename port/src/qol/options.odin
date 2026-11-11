@@ -77,6 +77,7 @@ Option_Value :: union {
 	^Enemy_AI,
 	^Ko_Hp_Loss,
 	^Language,
+	^Colorblind,
 }
 
 @(private)
@@ -102,7 +103,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 96
+OPTION_COUNT :: 99
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -139,6 +140,9 @@ options_init :: proc() {
 		{page = .Balance, section = "battle", key = "timed_parry", label = "Parry", help = "Press as an enemy attack lands to block it", value = &config.battle_timed_parry},
 		{page = .Balance, section = "battle", key = "balance", label = "Rebalance", help = "Tougher enemies, magic pays, less late cash", value = &config.battle_balance},
 		{page = .Picture, section = "assets", key = "load", label = "Upscales", help = "Draw the upscaled textures in upscale/carregar/ (GPU)", value = &config.assets_load, apply = texture_pack_load},
+		{page = .Picture, section = "window", key = "colorblind", label = "Colour-blind", help = "Shift colours lost to protanopia, deuteranopia or tritanopia", value = &config.window_colorblind, apply = apply_adjust},
+		{page = .Picture, section = "window", key = "reduce_flashes", label = "Reduce flashes", help = "Dim the screen-wide flashes of spells and events", value = &config.window_reduce_flashes, apply = apply_picture},
+		{page = .Picture, section = "text", key = "font_scale", label = "Text size", help = "Size of the TrueType text (Fonte TrueType on)", value = &config.text_font_scale, lo = 0.7, hi = 1.6, step = 0.05, format = "%.0f%%", percent = true},
 		{page = .Picture, section = "window", key = "hd2d", label = "HD-2D style", help = "Miniature blur, glow, warm grade and dust motes at once", value = &config.window_hd2d, apply = apply_hd2d},
 		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scene_glow", label = "Scene glow", help = "Soft light around the bright parts of the scene", value = &config.window_scene_glow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
@@ -282,6 +286,8 @@ option_text :: proc(o: Option) -> string {
 		return fmt.tprintf("%dx%d", s.x, s.y)
 	case ^Enemy_AI:
 		return ENEMY_AI_TEXT[v^]
+	case ^Colorblind:
+		return COLORBLIND_TEXT[v^]
 	case ^Ko_Hp_Loss:
 		return KO_HP_LOSS_TEXT[v^]
 	case ^Language:
@@ -316,6 +322,8 @@ option_ini_text :: proc(o: Option) -> string {
 		return fmt.tprintf("%dx%d", s.x, s.y)
 	case ^Enemy_AI:
 		return ENEMY_AI_KEYS[v^]
+	case ^Colorblind:
+		return COLORBLIND_KEYS[v^]
 	case ^Ko_Hp_Loss:
 		return KO_HP_LOSS_KEYS[v^]
 	case ^Language:
@@ -366,6 +374,12 @@ option_step :: proc(o: Option, dir: int) -> bool {
 			return false
 		}
 		v^ = Enemy_AI(next)
+	case ^Colorblind:
+		next := int(v^) + dir
+		if next < 0 || next > int(max(Colorblind)) {
+			return false
+		}
+		v^ = Colorblind(next)
 	case ^Ko_Hp_Loss:
 		next := int(v^) + dir
 		if next < 0 || next > int(max(Ko_Hp_Loss)) {
@@ -397,7 +411,7 @@ option_step :: proc(o: Option, dir: int) -> bool {
 @(private)
 option_toggles :: proc(o: Option) -> bool {
 	#partial switch _ in o.value {
-	case ^f64, ^int, ^host.Detail, ^host.Aspect, ^host.Window_Size, ^Enemy_AI, ^Ko_Hp_Loss:
+	case ^f64, ^int, ^host.Detail, ^host.Aspect, ^host.Window_Size, ^Enemy_AI, ^Ko_Hp_Loss, ^Colorblind:
 		return false
 	}
 	return true
@@ -458,7 +472,7 @@ apply_hd2d :: proc() {
 
 @(private = "file")
 apply_adjust :: proc() {
-	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature)
+	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature, int(config.window_colorblind))
 }
 
 @(private = "file")
@@ -629,4 +643,29 @@ picture_effects_apply :: proc() {
 	render.crt_scan = i32(config.window_scanlines * 256)
 	render.crt_mask = i32(config.window_crt_mask * 256)
 	render.anti_alias = config.window_anti_alias
+	render.reduce_flashes = config.window_reduce_flashes
+}
+
+// Colour-blind correction (render.adjust_set's colorblind).
+Colorblind :: enum u8 {
+	Off,
+	Protan,
+	Deutan,
+	Tritan,
+}
+
+@(private)
+COLORBLIND_KEYS := [Colorblind]string {
+	.Off    = "off",
+	.Protan = "protanopia",
+	.Deutan = "deuteranopia",
+	.Tritan = "tritanopia",
+}
+
+@(private)
+COLORBLIND_TEXT := [Colorblind]string {
+	.Off    = "Off",
+	.Protan = "Protanopia",
+	.Deutan = "Deuteranopia",
+	.Tritan = "Tritanopia",
 }

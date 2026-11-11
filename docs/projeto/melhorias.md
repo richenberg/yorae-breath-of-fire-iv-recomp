@@ -73,7 +73,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Antisserrilhado (FXAA) | Feito | GRÁFICOS › Imagem › Antisserrilhado. |
 | Estilo HD-2D (parecido com o Octopath Traveler) | Feito | GRÁFICOS › Imagem › "Estilo HD-2D" liga de uma vez: Miniatura (desfoque do alto e do baixo da tela), Brilho da cena, Partículas (só na GPU), cor mais quente e saturada, e vinheta. Cada efeito também pode ser ajustado sozinho. A miniatura e as partículas só aparecem no campo e na batalha. |
 | CRT seletivo (só nos sprites 2D e na interface) | Futuro | Depende do renderer conseguir separar sprites do 3D. |
-| Acessibilidade: tamanho de texto ajustável, filtros para daltonismo, reduzir flashes | Novo | Na aba Vídeo. |
+| Acessibilidade: tamanho de texto ajustável, filtros para daltonismo, reduzir flashes | Feito | GRÁFICOS › Imagem. "Tamanho do texto" (70–160%, com a Fonte TrueType ligada). "Daltonismo": correção (daltonização) para protanopia, deuteranopia e tritanopia. "Reduzir flashes": clarões semitransparentes que cobrem 70% ou mais da tela são desenhados a 30% da cor. O efeito dos flashes não foi verificado numa magia que tenha flash. |
 
 ## 5. Controles
 
