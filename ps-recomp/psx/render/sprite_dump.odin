@@ -38,10 +38,14 @@ Sheet :: struct {
 	grown:          bool, // used more since last written
 	dir:            string, // the subfolder at its first draw
 	written:        string, // the file last written for it
+	key:            u64,
 }
 
 @(private = "file")
 PAGE_H :: 256
+
+@(private = "file")
+STREAMED :: 6
 
 @(private = "file")
 sprites: struct {
@@ -53,6 +57,12 @@ sprites: struct {
 	// sheet names only the words its art really holds (the same place shows
 	// other art on other screens).
 	words:  map[u64]bool,
+	// A page+CLUT whose art keeps changing (a character's animation frames
+	// streamed into one slot): its sheets are pieces of frames, not art to
+	// upscale. Past STREAMED changes it is dropped, its files removed.
+	changes:  map[u64]int,
+	streamed: map[u64]bool,
+	files:    map[u64][dynamic]string,
 	lock:   sync.Mutex,
 }
 
@@ -134,8 +144,26 @@ sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode) {
 	tp := gpu.tp
 	key := u64(gpu.tex_x) | u64(gpu.tex_y) << 10 | u64(tp) << 20 | u64(m.clut_x) << 22 | u64(m.clut_y) << 32
 	sig := vram_gen_sig(gpu.tex_x, gpu.tex_y, page_w(tp), PAGE_H)
+	if key in sprites.streamed {
+		return
+	}
 	s := sprites.sheets[key]
 	if s != nil && s.sig != sig {
+		sprites.changes[key] += 1
+		if sprites.changes[key] >= STREAMED {
+			sprites.streamed[key] = true
+			for f in sprites.files[key] {
+				os.remove(f)
+				i := len(f) - 1
+				for i >= 0 && f[i] != '/' {
+					i -= 1
+				}
+				os.remove(fmt.tprintf("%s/_palavras/%s.txt", f[:max(i, 0)], f[i + 1:len(f) - 4]))
+			}
+			sheet_free(s)
+			delete_key(&sprites.sheets, key)
+			return
+		}
 		sheet_write(s)
 		sheet_free(s)
 		delete_key(&sprites.sheets, key)
@@ -143,7 +171,7 @@ sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode) {
 	}
 	if s == nil {
 		s = new(Sheet)
-		s^ = {tex_x = gpu.tex_x, tex_y = gpu.tex_y, tp = tp, clut_x = m.clut_x, clut_y = m.clut_y, sig = sig}
+		s^ = {tex_x = gpu.tex_x, tex_y = gpu.tex_y, tp = tp, clut_x = m.clut_x, clut_y = m.clut_y, sig = sig, key = key}
 		pw := page_w(tp)
 		s.page = make([]u16, int(pw * PAGE_H))
 		for y in i32(0) ..< PAGE_H {
@@ -266,6 +294,10 @@ sheet_write :: proc(s: ^Sheet) {
 	}
 	delete(s.written)
 	s.written = fmt.aprintf("%s", path)
+	if s.key not_in sprites.files {
+		sprites.files[s.key] = {}
+	}
+	append(&sprites.files[s.key], fmt.aprintf("%s", path))
 	sheet_words(s, dir, path)
 }
 

@@ -105,6 +105,8 @@ dump = true
 pc_music = false
 [window]
 fullscreen = false
+detail = 1
+filter = nearest
 """
 
 
@@ -161,9 +163,36 @@ def run(key, script, warp, timeout_s, cheat=False):
                            stderr=subprocess.DEVNULL, timeout=timeout_s)
         except subprocess.TimeoutExpired:
             pass
+        dedupe()
         mark_done(key)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+DEDUPE_LOCK = threading.Lock()
+
+
+def dedupe():
+    """A sheet another map's folder already has (the same name: page, CLUT,
+    box, art) goes: one copy of each picture to upscale."""
+    with DEDUPE_LOCK:
+        seen = {}
+        for root, _, names in os.walk(OUT):
+            for n in names:
+                if not n.endswith(".png"):
+                    continue
+                p = os.path.join(root, n)
+                if n in seen:
+                    old = seen[n]
+                    drop = p if os.path.getmtime(p) >= os.path.getmtime(old) else old
+                    keep = old if drop == p else p
+                    os.remove(drop)
+                    side = os.path.join(os.path.dirname(drop), "_palavras", n[:-4] + ".txt")
+                    if os.path.exists(side):
+                        os.remove(side)
+                    seen[n] = keep
+                else:
+                    seen[n] = p
 
 
 def count_files():
@@ -175,7 +204,7 @@ def count_files():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--jobs", type=int, default=2, help="games run at once (default 2)")
+    ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2), help="games run at once (default half the cores)")
     ap.add_argument("--maps", action="store_true", help="field maps only")
     ap.add_argument("--battles", action="store_true", help="battles only")
     ap.add_argument("--spells", action="store_true", help="spells, skills and dragon forms only")
