@@ -355,9 +355,16 @@ void main() {
 		b = (P.b.z >> 16) & 255;
 		int du = (fl & F_FLIP_X) != 0 ? -1 : 1;
 		int dv = (fl & F_FLIP_Y) != 0 ? -1 : 1;
-		u = P.a.z + ((x >> k) - P.a.x) * du;
+		// The pixel's centre across the rectangle in 16ths of a PS1 pixel;
+		// a narrowed rectangle (widescreen) maps it back to where it stood
+		// unnarrowed (w.x the inverse scale in 65536ths, w.y the centre).
+		int ex16 = ((x << 4) + 8) >> k;
+		if (P.w.x != 0) {
+			ex16 = P.w.y + int((int64_t(ex16 - P.w.y) * int64_t(P.w.x)) >> 16);
+		}
+		u = P.a.z + ((ex16 >> 4) - P.a.x) * du;
 		v = P.a.w + ((y >> k) - P.a.y) * dv;
-		fu = (((x & ((1 << k) - 1)) << 4) + 8) >> k;
+		fu = ex16 & 15;
 		fv = (((y & ((1 << k) - 1)) << 4) + 8) >> k;
 		fu = du < 0 ? 15 - fu : fu;
 		fv = dv < 0 ? 15 - fv : fv;
@@ -365,7 +372,7 @@ void main() {
 		// texel whose colour it takes and how much it covers.
 		if (P.c.w != 0) {
 			int S = (P.c.z >> 16) & 15;
-			int fx = (((x << S) + ((1 << S) >> 1)) >> k) - (P.a.x << S);
+			int fx = ((ex16 << S) >> 4) - (P.a.x << S);
 			int fy = (((y << S) + ((1 << S) >> 1)) >> k) - (P.a.y << S);
 			int mu = ((P.a.z - (P.c.z & 255)) << S) + fx;
 			int mv = ((P.a.w - ((P.c.z >> 8) & 255)) << S) + fy;

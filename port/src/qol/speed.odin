@@ -20,6 +20,7 @@ import "ps:core"
 import cpu "ps:psx/cpu"
 import host "ps:psx/host"
 import render "ps:psx/render"
+import scene "../scene"
 
 @(private)
 GAME_MODE_FIELD :: 2
@@ -139,7 +140,11 @@ wide_follow_mode :: proc() {
 	// each frame (control, events, camera turns): a menu fading in under mode 3
 	// keeps what it drew, so a narrowed piece would stay.
 	narrow := mode == GAME_MODE_FIELD || mode == 4 || mode == 6
-	host.wide_set(field, field, narrow)
+	// A battle is the same 3D scene: widened too, its HUD (drawn whole each
+	// frame) narrowed back to shape.
+	battle := mode == MODE_BATTLE
+	render.narrow_flat = battle
+	host.wide_set(field || battle, field || battle, narrow || battle)
 	render.scene_3d = field || mode == MODE_BATTLE
 }
 
@@ -158,3 +163,27 @@ BACKDROP_HOLD :: 4
 CAMP_MENU_ID :: 0x11 // the camp menu's overlay id in SLOT_MENU
 @(private = "file")
 CAMP_BACKDROP_CLUT :: 0x3f80 // the CLUT word of the camp menu's backdrop pieces
+
+// The battle's portraits (the command window's and the HP gauges') are 2D
+// drawn with the characters' CLUT rows, so the widescreen narrowing cannot
+// tell them from the characters by their look: their packets are filed as
+// screen drawing (scene.screen_add), as the dialogue portraits are.
+@(private = "file")
+BATTLE_PORTRAIT_DRAW :: 0x801514a8
+
+@(private = "file")
+battle_portrait: cpu.Func_Proc
+
+@(private)
+battle_portrait_init :: proc() -> bool {
+	ok: bool
+	battle_portrait, ok = cpu.hook(BATTLE_PORTRAIT_DRAW, battle_portrait_draw)
+	return ok
+}
+
+@(private = "file")
+battle_portrait_draw :: proc() {
+	lo := cpu.lw(SPRITE_PACKETS)
+	battle_portrait()
+	scene.screen_add(lo, cpu.lw(SPRITE_PACKETS))
+}

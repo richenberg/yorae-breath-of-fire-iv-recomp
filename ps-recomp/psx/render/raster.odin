@@ -607,7 +607,16 @@ rect_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b,
 }
 
 @(private)
-line_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, a, b: Vertex) {
+line_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, a_in, b_in: Vertex) {
+	// Lines are interface (gauges, outlines): narrowed with the rest of the
+	// 2D in widescreen, but for one across the whole screen.
+	a, b := a_in, b_in
+	if narrow_k != 1 && t.shift > 0 && abs(a.x - b.x) < 316 {
+		c := gpu.off_x + 160
+		a.x = c + i32(f32(a.x - c) * narrow_k)
+		b.x = c + i32(f32(b.x - c) * narrow_k)
+		a.sx, b.sx = a.x * 16, b.x * 16
+	}
 	if t.shift > 0 && io.events_frozen {
 		x0, y0 := max(min(a.x, b.x), e.st.x1), max(min(a.y, b.y), e.st.y1)
 		hi_touch(x0, y0, min(max(a.x, b.x), e.st.x2) - x0 + 1, min(max(a.y, b.y), e.st.y2) - y0 + 1)

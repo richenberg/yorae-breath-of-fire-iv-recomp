@@ -219,6 +219,10 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 	queue_add(t, &p, f, fade)
 }
 
+// Set while exec_rect issues a rectangle narrowed for widescreen.
+@(private)
+rect_narrowed := false
+
 @(private = "file")
 queue_rect :: proc(t: ^Target, d: ^Draw) {
 	st := &d.env.st
@@ -227,6 +231,17 @@ queue_rect :: proc(t: ^Target, d: ^Draw) {
 	p: Gpu_Prim
 	f := queue_common(d, &p) + {.Rect}
 	p.box = {max(q.x, st.x1) << k, max(q.y, st.y1) << k, ((min(q.x + q.w - 1, st.x2) + 1) << k) - 1, ((min(q.y + q.h - 1, st.y2) + 1) << k) - 1}
+	// Narrowed (widescreen): drawn as a rectangle still, over the narrowed
+	// box, the shader mapping each pixel back (hi_draw.glsl's ex16), so its
+	// texels and its replacement map stay a rectangle's.
+	if rect_narrowed {
+		c := (gpu.off_x + 160) * 16
+		x0 := c + i32(f32(max(q.x, st.x1) * 16 - c) * narrow_k)
+		x1 := c + i32(f32((min(q.x + q.w - 1, st.x2) + 1) * 16 - c) * narrow_k)
+		p.box.x = (x0 << k) >> 4
+		p.box.z = ((x1 << k) >> 4) - 1
+		p.w = {i32(65536 / narrow_k + 0.5), c, 0, 0}
+	}
 	if p.box.x > p.box.z || p.box.y > p.box.w {
 		return
 	}

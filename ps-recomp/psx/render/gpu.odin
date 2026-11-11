@@ -2070,7 +2070,18 @@ fan_convex :: proc(fan: []Vertex) -> bool {
 
 // Spans this wide (VRAM pixels) or more fill the screen and are not narrowed.
 @(private = "file")
-NARROW_FULL :: 288
+NARROW_FULL :: 316
+
+// Narrow polygons without depth as well, untextured (the battle HUD's bars)
+// or drawn with an interface CLUT (VRAM rows NARROW_UI_CLUT_Y up to
+// NARROW_SPRITE_CLUT_Y: the font's, the frames'), set by the port in
+// battles. The characters' sprites (CLUT rows 496, 497) and the 16-bit
+// screen copies of effects keep their places.
+narrow_flat := false
+@(private)
+NARROW_UI_CLUT_Y :: 240
+@(private)
+NARROW_SPRITE_CLUT_Y :: 496
 
 @(private = "file")
 narrow_centre :: #force_inline proc() -> i32 {
@@ -2252,7 +2263,18 @@ exec_polygon :: proc(words: []u32) {
 	}
 	e := plot_env()
 	narrow := false
-	if shape.kind == .Screen && known == 0 {
+	// In a battle: the HUD's bars (untextured), frames and font (interface
+	// CLUTs) and portraits (16-bit, small; a 16-bit quad across most of the
+	// screen is an effect's copy of the picture).
+	battle_ui := false
+	if narrow_flat && shape.kind == .Packet && known == 0 {
+		bx0, bx1 := vs[0].x, vs[0].x
+		for v in vs[1:verts] {
+			bx0, bx1 = min(bx0, v.x), max(bx1, v.x)
+		}
+		battle_ui = !m.textured || gpu.tp < 2 && m.clut_y >= NARROW_UI_CLUT_Y && m.clut_y < NARROW_SPRITE_CLUT_Y || gpu.tp == 2 && bx1 - bx0 < 120
+	}
+	if known == 0 && (shape.kind == .Screen || battle_ui) {
 		x0, x1 := vs[0].x, vs[0].x
 		for v in vs[1:verts] {
 			x0, x1 = min(x0, v.x), max(x1, v.x)
@@ -2340,6 +2362,12 @@ exec_rect :: proc(words: []u32) {
 	e := plot_env()
 	narrow := narrow_wanted(&m, x, x + w)
 	for &t in drawn_targets() {
+		if narrow && t.shift > 0 && t.vk {
+			rect_narrowed = true
+			rect_issue(&t, &e, &m, x, y, w, h, r, g, b, u, v)
+			rect_narrowed = false
+			continue
+		}
 		if narrow && t.shift > 0 {
 			// As a quad of two triangles, narrowed; texels map one per pixel
 			// across the rectangle as the rectangle draws them.
