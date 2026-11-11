@@ -314,16 +314,16 @@ void main() {
 			int fy = (((y << S) + ((1 << S) >> 1)) >> k) - (P.a.y << S);
 			int mu = ((P.a.z - (P.c.z & 255)) << S) + fx;
 			int mv = ((P.a.w - ((P.c.z >> 8) & 255)) << S) + fy;
-			if (mu < 0 || mv < 0 || mu >= P.c.y) {
-				discard;
+			// Past the map (c.w its height) the game's texel stays.
+			if (mu >= 0 && mv >= 0 && mu < P.c.y && mv < P.c.w) {
+				uint e = pc.vram.v[P.c.x + mv * P.c.y + mu];
+				if ((e >> 24) == 0u) {
+					discard;
+				}
+				u = int(e & 255u);
+				v = int((e >> 8) & 255u);
+				rep_cov = float((e >> 16) & 255u) / 255.0;
 			}
-			uint e = pc.vram.v[P.c.x + mv * P.c.y + mu];
-			if ((e >> 24) == 0u) {
-				discard;
-			}
-			u = int(e & 255u);
-			v = int((e >> 8) & 255u);
-			rep_cov = float((e >> 16) & 255u) / 255.0;
 		}
 	}
 	// plot

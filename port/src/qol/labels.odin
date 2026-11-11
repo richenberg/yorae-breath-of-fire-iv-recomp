@@ -1,0 +1,331 @@
+// Words the game draws as pictures (menu labels, the title screen's), redrawn
+// in TrueType (not a game feature), in the game text's language. assets/
+// labels.tsv lists each: its texture page, depth, CLUT, box, the English and
+// Portuguese words and the font (ui: [text] font, Mulish by default; title:
+// [text] title_font, Crimson Pro italic by default).
+//
+// Each box gets a map (render/replace.odin): pixels the new word covers take
+// the colour of the nearest texel of the old word's ink, so palettes and
+// gradients (the title's selected words) stay the game's; an outline, where
+// the old word had one, a texel round the new word, from the old outline's
+// texels; on a plate (a label drawn on a filled tab) the rest of the box takes
+// the plate's colour, elsewhere it is left out. Pixels of a rectangle past the
+// box keep the game's texels.
+package qol
+
+import "core:fmt"
+import "core:os"
+import "core:strconv"
+import "core:strings"
+import stbtt "vendor:stb/truetype"
+
+import render "ps:psx/render"
+
+@(private = "file")
+SCALE :: 2
+@(private = "file")
+S :: 1 << SCALE
+
+@(private = "file")
+Label :: struct {
+	page_x, page_y: i32,
+	bpp:            i32,
+	clut_x, clut_y: i32,
+	u, v, w, h:     i32,
+	text:           [2]string, // English, Portuguese
+	title:          bool,
+	sum:            u32, // the box's texels the map was built from, 0 none
+	lang:           i32,
+}
+
+@(private = "file")
+Font :: struct {
+	info:   stbtt.fontinfo,
+	data:   []u8,
+	ok:     bool,
+}
+
+@(private = "file")
+lb: struct {
+	labels:  [dynamic]Label,
+	fonts:   [2]Font, // ui, title
+	loaded:  bool,
+	tick:    int,
+}
+
+@(private)
+labels_init :: proc() -> bool {
+	data, err := os.read_entire_file(asset_path("labels.tsv"), context.temp_allocator)
+	if err != nil {
+		fmt.eprintln("labels: no assets/labels.tsv")
+		return true
+	}
+	for line in strings.split_lines(string(data), context.temp_allocator) {
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		f := strings.split(line, "\t", context.temp_allocator)
+		if len(f) < 12 {
+			continue
+		}
+		n :: proc(s: string) -> i32 {
+			v, _ := strconv.parse_int(s)
+			return i32(v)
+		}
+		append(&lb.labels, Label{
+			page_x = n(f[0]), page_y = n(f[1]), bpp = n(f[2]), clut_x = n(f[3]), clut_y = n(f[4]),
+			u = n(f[5]), v = n(f[6]), w = n(f[7]), h = n(f[8]),
+			text = {strings.clone(f[9]), strings.clone(f[10])}, title = f[11] == "title",
+		})
+	}
+	return true
+}
+
+// Where a bundled asset is, run from port/ or the repository.
+@(private)
+asset_path :: proc(name: string) -> string {
+	p := fmt.tprintf("assets/%s", name)
+	if os.exists(p) {
+		return p
+	}
+	return fmt.tprintf("../port/assets/%s", name)
+}
+
+@(private = "file")
+font_open :: proc(f: ^Font, configured, bundled: string) {
+	path := configured != "" ? configured : asset_path(fmt.tprintf("fonts/%s", bundled))
+	data, err := os.read_entire_file(path, context.allocator)
+	if err != nil || !stbtt.InitFont(&f.info, raw_data(data), 0) {
+		fmt.eprintln("labels: cannot load", path)
+		return
+	}
+	f.data, f.ok = data, true
+}
+
+// Every vblank (every 8th): build the maps of labels whose texels are in VRAM
+// and changed, or whose language did.
+@(private)
+labels_vblank :: proc() {
+	lb.tick += 1
+	if !config.text_ttf || len(lb.labels) == 0 || lb.tick % 8 != 0 {
+		return
+	}
+	if !lb.loaded {
+		lb.loaded = true
+		font_open(&lb.fonts[0], config.text_font, "Mulish-SemiBold.ttf")
+		font_open(&lb.fonts[1], config.text_title_font, "CrimsonPro-MediumItalic.ttf")
+	}
+	lang := i32(config.game_language != .English)
+	for &l in lb.labels {
+		sum := box_sum(&l)
+		if sum == 0 || (sum == l.sum && lang == l.lang) {
+			continue
+		}
+		f := &lb.fonts[l.title ? 1 : 0]
+		if !f.ok {
+			continue
+		}
+		entries := label_map(&l, f, l.text[lang])
+		tp := u32(l.bpp == 8 ? 1 : 0)
+		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries)
+		l.sum, l.lang = sum, lang
+	}
+}
+
+// The palette index at texel (u, v) of a label's page.
+@(private = "file")
+index_at :: proc(l: ^Label, u, v: i32) -> i32 {
+	y := (l.page_y + v) & 511
+	if l.bpp == 8 {
+		w := render.vram[y * render.VRAM_W + ((l.page_x + u / 2) & 1023)]
+		return i32(w >> (u32(u & 1) * 8)) & 0xff
+	}
+	w := render.vram[y * render.VRAM_W + ((l.page_x + u / 4) & 1023)]
+	return i32(w >> (u32(u & 3) * 4)) & 0xf
+}
+
+@(private = "file")
+box_sum :: proc(l: ^Label) -> u32 {
+	s: u32 = 0
+	opaque := false
+	for y in i32(0) ..< l.h {
+		for x in i32(0) ..< l.w {
+			i := index_at(l, l.u + x, l.v + y)
+			opaque ||= i != 0
+			s = s * 31 + u32(i) + 1
+		}
+	}
+	return opaque ? s | 1 : 0
+}
+
+@(private = "file")
+luma :: proc(l: ^Label, i: i32) -> f32 {
+	c := render.vram[(l.clut_y & 511) * render.VRAM_W + ((l.clut_x + i) & 1023)]
+	r, g, b := f32(c & 31), f32((c >> 5) & 31), f32((c >> 10) & 31)
+	return 0.3 * r + 0.59 * g + 0.11 * b
+}
+
+// The texel nearest (tx, ty) whose class is want (1 ink, 2 outline, 3 plate),
+// as (u, v); -1 if none within reach.
+@(private = "file")
+nearest :: proc(l: ^Label, class: []u8, tx, ty: i32, want: u8) -> (i32, i32) {
+	for r in i32(0) ..< 8 {
+		for dy in -r ..= r {
+			for dx in -r ..= r {
+				if max(abs(dx), abs(dy)) != r {
+					continue
+				}
+				x, y := tx + dx, ty + dy
+				if x < 0 || y < 0 || x >= l.w || y >= l.h {
+					continue
+				}
+				if class[y * l.w + x] == want {
+					return l.u + x, l.v + y
+				}
+			}
+		}
+	}
+	return -1, -1
+}
+
+@(private = "file")
+label_map :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
+	mw, mh := l.w * S, l.h * S
+	entries := make([]u32, mw * mh, context.temp_allocator)
+
+	// The old word's texels by class: plate (the filled tab), ink, outline.
+	count: [256]i32
+	idx := make([]i32, l.w * l.h, context.temp_allocator)
+	opaque: i32 = 0
+	for y in i32(0) ..< l.h {
+		for x in i32(0) ..< l.w {
+			i := index_at(l, l.u + x, l.v + y)
+			idx[y * l.w + x] = i
+			if i != 0 {
+				count[i] += 1
+				opaque += 1
+			}
+		}
+	}
+	plate: i32 = -1
+	top: i32 = 0
+	for c, i in count {
+		if i > 0 && c > top {
+			top, plate = c, i32(i)
+		}
+	}
+	has_plate := !l.title && top * 2 > l.w * l.h && opaque * 4 > l.w * l.h * 3
+	lo, hi := f32(1e9), f32(-1e9)
+	for c, i in count {
+		if c > 0 && i > 0 && !(has_plate && i32(i) == plate) {
+			lo, hi = min(lo, luma(l, i32(i))), max(hi, luma(l, i32(i)))
+		}
+	}
+	mid := (lo + hi) / 2
+	// On a plate the ink is the old word's strongest contrast with it; the
+	// tones between (its anti-aliasing) count as plate.
+	plate_l := has_plate ? luma(l, plate) : 0
+	far: f32 = 0
+	if has_plate {
+		for c, i in count {
+			if c > 0 && i > 0 && i32(i) != plate {
+				far = max(far, abs(luma(l, i32(i)) - plate_l))
+			}
+		}
+	}
+	class := make([]u8, l.w * l.h, context.temp_allocator)
+	outlined := false
+	for i, k in idx {
+		switch {
+		case i == 0:
+			class[k] = 0
+		case has_plate && (i == plate || abs(luma(l, i) - plate_l) < far * 0.6):
+			class[k] = 3
+		case !l.title && !has_plate && hi - lo > 6 && luma(l, i) < mid:
+			class[k] = 2
+			outlined = true
+		case:
+			class[k] = 1
+		}
+	}
+
+	// The new word: lines centred in the box, as tall as a line allows,
+	// narrowed to fit.
+	lines := strings.split(text, "|", context.temp_allocator)
+	cover := make([]u8, mw * mh, context.temp_allocator)
+	line_h := mh / i32(len(lines))
+	pad := i32(outlined ? S : 0)
+	px := f32(line_h - 2 * pad) * (l.title ? 1.25 : 1.05)
+	scale := stbtt.ScaleForPixelHeight(&f.info, px)
+	ascent, descent, gap: i32
+	stbtt.GetFontVMetrics(&f.info, &ascent, &descent, &gap)
+	for line, n in lines {
+		width: f32 = 0
+		for r in line {
+			aw, lsb: i32
+			stbtt.GetCodepointHMetrics(&f.info, r, &aw, &lsb)
+			width += f32(aw) * scale
+		}
+		sx := min(f32(mw - 2 * pad - 2) / max(width, 1), 1)
+		pen := (f32(mw) - width * sx) / 2
+		base := i32(n) * line_h + (line_h + i32(f32(ascent + descent) * scale)) / 2
+		for r in line {
+			w, h, xo, yo: i32
+			bmp := stbtt.GetCodepointBitmap(&f.info, scale * sx, scale, r, &w, &h, &xo, &yo)
+			if bmp != nil {
+				for y in i32(0) ..< h {
+					for x in i32(0) ..< w {
+						cx, cy := i32(pen) + xo + x, base + yo + y
+						if cx >= 0 && cy >= 0 && cx < mw && cy < mh {
+							k := cy * mw + cx
+							cover[k] = max(cover[k], bmp[y * w + x])
+						}
+					}
+				}
+				stbtt.FreeBitmap(bmp, nil)
+			}
+			aw, lsb: i32
+			stbtt.GetCodepointHMetrics(&f.info, r, &aw, &lsb)
+			pen += f32(aw) * scale * sx
+		}
+	}
+
+	entry :: proc(u, v: i32, c: u8) -> u32 {
+		return u32(u) | u32(v) << 8 | u32(c) << 16 | 1 << 24
+	}
+	for y in i32(0) ..< mh {
+		for x in i32(0) ..< mw {
+			tx, ty := x / S, y / S
+			c := cover[y * mw + x]
+			ring: u8 = 0
+			if outlined {
+				for dy in i32(-1) ..= 1 {
+					for dx in i32(-1) ..= 1 {
+						ax, ay := x + dx * S, y + dy * S
+						if ax >= 0 && ay >= 0 && ax < mw && ay < mh {
+							ring = max(ring, cover[ay * mw + ax])
+						}
+					}
+				}
+			}
+			e: u32 = 0
+			switch {
+			case c >= 128 || (c > 0 && !has_plate):
+				if u, v := nearest(l, class, tx, ty, 1); u >= 0 {
+					e = entry(u, v, has_plate || ring > 0 && c >= 128 ? 255 : c)
+				}
+			case ring > 0:
+				if u, v := nearest(l, class, tx, ty, 2); u >= 0 {
+					e = entry(u, v, ring)
+				}
+			}
+			if e == 0 && has_plate {
+				if u, v := nearest(l, class, tx, ty, 3); u >= 0 {
+					e = entry(u, v, 255)
+				}
+			}
+			entries[y * mw + x] = e
+		}
+	}
+	return entries
+}

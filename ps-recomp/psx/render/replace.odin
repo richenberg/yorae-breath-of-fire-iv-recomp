@@ -65,7 +65,8 @@ replace_enable :: proc(on: bool) {
 }
 
 // The region a rectangle drawn with texels u..u+w-1, v..v+h-1 of the
-// current texture page reads from wholly, if any.
+// current texture page is drawn round, if any: its pixels inside the region
+// read the map, the rest the game's texels as always.
 @(private)
 replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Replace_Region, bool) {
 	if !replace.on || !m.textured || st.flip_x || st.flip_y {
@@ -73,7 +74,12 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 	}
 	for &r in replace.regions {
 		if r.tex_x == st.tex_x && r.tex_y == st.tex_y && r.tp == st.tp &&
-		   u >= r.u0 && v >= r.v0 && u + w <= r.u0 + r.w && v + h <= r.v0 + r.h {
+		   u < r.u0 + r.w && v < r.v0 + r.h && u + w > r.u0 && v + h > r.v0 &&
+		   // Drawn round the region (a label's slot is wider than its word),
+		   // not a larger piece of the page that happens to cross it (an
+		   // atlas's window frames): starting at most a cell before it and
+		   // reaching at most a few cells past it.
+		   u >= r.u0 - 8 && v >= r.v0 - 4 && u + w <= r.u0 + r.w + 32 && v + h <= r.v0 + r.h + 4 {
 			return &r, true
 		}
 	}
@@ -82,8 +88,9 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 
 // The map entry for target pixel (x, y) of a rectangle at VRAM (x0, y0)
 // starting at texel (u0, v0), the target k bits finer than VRAM.
+// inside is false past the map: the pixel takes the game's texel.
 @(private)
-replace_entry :: #force_inline proc(r: ^Replace_Region, k: u32, x, y, x0, y0, u0, v0: i32) -> u32 {
+replace_entry :: #force_inline proc(r: ^Replace_Region, k: u32, x, y, x0, y0, u0, v0: i32) -> (e: u32, inside: bool) {
 	s := r.scale
 	// The pixel's centre, in map entries from the rectangle's origin.
 	fx := ((x << s) + ((i32(1) << s) >> 1) >> k) - (x0 << s)
@@ -92,9 +99,9 @@ replace_entry :: #force_inline proc(r: ^Replace_Region, k: u32, x, y, x0, y0, u0
 	mv := ((v0 - r.v0) << s) + fy
 	mw, mh := r.w << s, r.h << s
 	if mu < 0 || mv < 0 || mu >= mw || mv >= mh {
-		return 0
+		return 0, false
 	}
-	return replace.map_[r.at + mv * mw + mu]
+	return replace.map_[r.at + mv * mw + mu], true
 }
 
 // A replaced rectangle on the software hi-res target: each pixel the map
@@ -113,7 +120,11 @@ replace_rect_cpu :: proc(ra: ^Raster, m: ^Prim_Mode, r: ^Replace_Region, x0, y0,
 			continue
 		}
 		for x := xs; x <= xe; x += 1 {
-			e := replace_entry(r, k, x, y, x0, y0, u0, v0)
+			e, inside := replace_entry(r, k, x, y, x0, y0, u0, v0)
+			if !inside {
+				plot(u32, {.Generic}, ra, m, x, y, cr, cg, cb, u0 + (x >> k) - x0, v0 + (y >> k) - y0, 0)
+				continue
+			}
 			if e >> 24 == 0 || (e >> 16) & 255 < 128 {
 				continue
 			}
