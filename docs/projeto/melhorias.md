@@ -158,7 +158,7 @@ Diferente do conteúdo cortado (seção 6/10): cenas e textos que a localizaçã
 
 | Censura | O que mudou | Viabilidade |
 |---|---|---|
-| Morte do Imperador Soniel (3ª cena) | Na versão japonesa, Fou-Lu decapita Soniel (em silhueta) e senta no trono diante do corpo, com Yuna assistindo. Na americana, a cena escurece antes. | A pesquisar: saber se os gráficos e o roteiro da parte cortada ainda estão no disco americano. Se faltarem, só um disco japonês tem os dados. O patcher copia a cena da ISO japonesa (`transfer1`): falta portar esse passo para `tools/uncensor.py` quando o usuário mandar a ISO. |
+| Morte do Imperador Soniel (3ª cena) | Na versão japonesa, Fou-Lu decapita Soniel (em silhueta) e senta no trono diante do corpo, com Yuna assistindo. Na americana, a cena escurece antes. | **Feito**: `tools/uncensor.py <patcher> --jp <ISO japonesa Track 1>` monta o AREAD145 como o `transfer1` do patcher (saída idêntica byte a byte) e aplica o xdelta. Saves antigos de depois do Pabpab podem quebrar nesse mapa (aviso do README do patcher). Falta levar para o instalador. |
 | Banho de Nina e Ursula no lago; Ursula baixando as calças diante dos marinheiros | Encurtadas nas primeiras tiragens americanas e removidas nas seguintes e na europeia. | **Feito** com o patcher "Breath of Fire IV Uncensored" v1.12 (`tools/uncensor.py`), aplicado na imagem do jogador; o patcher é do jogador. A pesquisar (antigo): descobrir de qual tiragem é o disco do usuário e se as cenas ainda estão nos arquivos. |
 | Scias bêbado | No japonês ele tem problema com bebida e fala arrastado; no inglês virou uma gagueira. | Só texto: a tradução PT-BR pode devolver a fala embriagada. |
 
