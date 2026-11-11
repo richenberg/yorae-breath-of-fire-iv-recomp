@@ -37,6 +37,23 @@ ACHIEVEMENTS := [?]Achievement {
 	{"level_60", {"Lenda", "Legend"}, {"Leve Ryu ao nível 60.", "Bring Ryu to level 60."}},
 	{"zenny_100k", {"Bolso cheio", "Deep Pockets"}, {"Junte 100.000 Zenny.", "Hold 100,000 Zenny."}},
 	{"zenny_500k", {"Magnata", "Tycoon"}, {"Junte 500.000 Zenny.", "Hold 500,000 Zenny."}},
+	{"masters_done", {"Todos os ensinamentos", "Every Lesson"}, {"Receba todos os ensinamentos dos 12 Mestres.", "Receive every reward of all 12 Masters."}},
+	{"chain_10", {"Corrente", "Chain"}, {"Faça um combo de 10 golpes.", "Land a 10-hit combo."}},
+	{"chain_20", {"Corrente perfeita", "Perfect Chain"}, {"Faça um combo de 20 golpes.", "Land a 20-hit combo."}},
+	{"battles_100", {"Batalhador", "Fighter"}, {"Lute 100 batalhas.", "Fight 100 battles."}},
+	{"battles_600", {"Veterano de guerra", "War Veteran"}, {"Lute 600 batalhas.", "Fight 600 battles."}},
+	{"species_50", {"Pesquisador", "Researcher"}, {"Enfrente 50 espécies de inimigos.", "Face 50 enemy species."}},
+	{"species_100", {"Enciclopédia", "Encyclopedia"}, {"Enfrente 100 espécies de inimigos.", "Face 100 enemy species."}},
+	{"faeries_20", {"Rainha das fadas", "Faerie Queen"}, {"Reúna as 20 fadas na vila.", "Gather all 20 faeries in the village."}},
+	{"fish_1", {"Primeira fisgada", "First Bite"}, {"Pesque o primeiro peixe.", "Catch your first fish."}},
+	{"fish_9500", {"Mestre pescador", "Master Angler"}, {"Some 9.500 pontos de pesca.", "Score 9,500 fishing points."}},
+	{"items_120", {"Colecionador", "Collector"}, {"Tenha 120 tipos de itens.", "Hold 120 kinds of items."}},
+	{"ball_platinum", {"Bola de platina", "Platinum Ball"}, {"Chegue à categoria Platina da bola.", "Reach the ball's Platinum rank."}},
+	{"hours_50", {"Viajante incansável", "Tireless Traveler"}, {"Jogue 50 horas.", "Play for 50 hours."}},
+	{"dragons_all", {"Todos os dragões", "Every Dragon"}, {"Ganhe as 6 formas de dragão de Ryu.", "Gain all 6 of Ryu's dragon forms."}},
+	{"dragons_up", {"Dragões despertos", "Dragons Awakened"}, {"Evolua as 6 formas de dragão.", "Upgrade all 6 dragon forms."}},
+	{"level_99", {"Nível máximo", "Level Cap"}, {"Leve Ryu ao nível 99.", "Bring Ryu to level 99."}},
+	{"zenny_max", {"Cofre cheio", "Full Vault"}, {"Junte 999.999 Zenny.", "Hold 999,999 Zenny."}},
 	{"ending", {"Fim da jornada", "Journey's End"}, {"Termine o jogo.", "Finish the game."}},
 	// Last: every other one.
 	{"platinum", {"Platina", "Platinum"}, {"Ganhe todas as outras conquistas.", "Earn every other achievement."}},
@@ -148,6 +165,27 @@ achievements_vblank :: proc() {
 		return
 	}
 	met, done := masters_counts()
+	if done >= 12 {achievement_unlock("masters_done")}
+	at :: proc(c: Counter, n: u32, id: string) {
+		if counter_read(c) >= n {
+			achievement_unlock(id)
+		}
+	}
+	at(.Combo_Hits, 10, "chain_10")
+	at(.Combo_Hits, 20, "chain_20")
+	at(.Encounters, 100, "battles_100")
+	at(.Encounters, 600, "battles_600")
+	at(.Species, 50, "species_50")
+	at(.Species, 100, "species_100")
+	at(.Faeries, 20, "faeries_20")
+	at(.Fish_Points, 1, "fish_1")
+	at(.Fish_Points, 9500, "fish_9500")
+	at(.Inventory, 120, "items_120")
+	at(.Ball_Rank, 10, "ball_platinum")
+	at(.Hours, 50, "hours_50")
+	at(.Combo_Damage, 10_000, "combo_10k")
+	at(.Hit_Damage, 1000, "hit_1000")
+	at(.Hit_Damage, 9999, "hit_9999")
 	if met >= 1 {achievement_unlock("master_1")}
 	if met >= 6 {achievement_unlock("master_6")}
 	if met >= 12 {achievement_unlock("master_all")}
@@ -155,15 +193,20 @@ achievements_vblank :: proc() {
 	level := cpu.lhu(RYU_LEVEL)
 	if level >= 30 && level < 100 {achievement_unlock("level_30")}
 	if level >= 60 && level < 100 {achievement_unlock("level_60")}
+	if level == 99 {achievement_unlock("level_99")}
 	zenny := cpu.lw(ZENNY)
 	if zenny >= 100_000 && zenny <= 999_999 {achievement_unlock("zenny_100k")}
 	if zenny >= 500_000 && zenny <= 999_999 {achievement_unlock("zenny_500k")}
+	if zenny == 999_999 {achievement_unlock("zenny_max")}
+	owned, upgraded := 0, 0
 	for i in u32(0) ..< DRAGON_FORMS {
-		if cpu.lbu(DRAGON_RECORDS + i * 6) & 1 != 0 {
-			achievement_unlock("dragon")
-			break
-		}
+		f := cpu.lbu(DRAGON_RECORDS + i * 6)
+		owned += int(f & 1)
+		upgraded += int(f & 0x81 == 0x81)
 	}
+	if owned >= 1 {achievement_unlock("dragon")}
+	if owned == DRAGON_FORMS {achievement_unlock("dragons_all")}
+	if upgraded == DRAGON_FORMS {achievement_unlock("dragons_up")}
 }
 
 // A hit of `dealt` HP on an enemy (damage.odin).

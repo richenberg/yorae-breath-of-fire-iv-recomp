@@ -859,6 +859,13 @@ guide_input :: proc(pressed: u16) {
 		return
 	}
 	if guide.feats {
+		most := max(ACHIEVEMENT_COUNT - (GUIDE_ROWS - 1), 0)
+		if pressed & host.PAD_DOWN != 0 {
+			guide.top = min(guide.top + 1, most)
+		}
+		if pressed & host.PAD_UP != 0 {
+			guide.top = max(guide.top - 1, 0)
+		}
 		return
 	}
 	if pressed & host.PAD_DOWN != 0 {
@@ -1008,10 +1015,15 @@ feats_draw :: proc(left, right: int) {
 	font_text(fmt.tprintf("%s  %d / %d", tr("Conquistas", "Achievements"), achievements_unlocked(), ACHIEVEMENT_COUNT), left + 4, ROWS_Y - 4, COL_HEAD)
 	font_text(tr("□ Bestiário", "□ Bestiary"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
 	y := ROWS_Y + ROW_H + 6
+	n := 0
 	for pass in 0 ..< 2 {
 		for a, i in ACHIEVEMENTS {
 			got := achievements.unlocked[i] != 0
 			if got != (pass == 0) {
+				continue
+			}
+			n += 1
+			if n <= guide.top || n > guide.top + GUIDE_ROWS - 1 {
 				continue
 			}
 			mark := got ? "★" : "☆"

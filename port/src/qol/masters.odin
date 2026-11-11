@@ -108,7 +108,7 @@ MASTERS_PERIOD :: 15
 @(private = "file")
 MAX_TIERS :: 4
 
-@(private = "file")
+@(private)
 Counter :: enum u8 {
 	Combo_Hits,
 	Hours,
@@ -399,7 +399,7 @@ char_name :: proc(record: u32) -> string {
 	return string(cpu.ram[at:at + u32(n)])
 }
 
-@(private = "file")
+@(private)
 counter_read :: proc(c: Counter) -> (v: u32) {
 	switch c {
 	case .Combo_Hits:
