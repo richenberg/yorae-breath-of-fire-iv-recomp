@@ -26,6 +26,7 @@ TOOLS := [?]Tool {
 	{"disc-extract", DISC_EXTRACT_USAGE, disc_extract_main},
 	{"emi-extract", EMI_EXTRACT_USAGE, emi_extract_main},
 	{"file-table", FILE_TABLE_USAGE, file_table_main},
+	{"uncensor", UNCENSOR_USAGE, uncensor_main},
 	{"save-to-mcd", SAVE_TO_MCD_USAGE, save_to_mcd_main},
 	{"dengeki-patch", DENGEKI_PATCH_USAGE, dengeki_patch_main},
 	{"dis", DIS_USAGE, dis_main},
