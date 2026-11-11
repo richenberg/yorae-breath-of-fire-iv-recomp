@@ -512,6 +512,10 @@ build_view :: proc(yaw_frac: f64, frac: [VIEW_FIELD_COUNT]f64, step: bool) {
 	if tp.t == 0 {
 		kept_write(&tp.h, CAM_H, h)
 		kept_write(&tp.near, CAM_NEAR, near)
+		if gte.wide_k != 1 {
+			// Widescreen sees past the game's tile window at the sides.
+			radii = max(radii & 0xffff, TP_TILE_RADIUS) | max(radii >> 16, TP_TILE_RADIUS) << 16
+		}
 		kept_write(&tp.radii, CAM_TILE_RADII, radii)
 		cpu.host_camera = false
 		tp.view()

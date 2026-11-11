@@ -117,7 +117,9 @@ minigame_resident :: proc() -> bool {
 wide_follow_mode :: proc() {
 	mode := cpu.lhu(GAME_MODE)
 	engine := cpu.lw(SLOT_ENGINE)
-	field := engine == FLD_MAIN && (mode == GAME_MODE_FIELD || mode == 4 || mode == 6)
+	// Every mode but battle while FLD_MAIN runs: the field also draws while
+	// the mode still says loading (fading in after a menu or a door).
+	field := engine == FLD_MAIN && mode != MODE_BATTLE
 	// The camp menu redraws only what changed and reuses what VRAM holds, so
 	// narrowing its windows in the hi-res target leaves stale pieces: it stays
 	// 4:3 with filled sides until its windows can be told apart reliably.
