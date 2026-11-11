@@ -592,6 +592,15 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 			case has_plate:
 				e = entry(at[plate], 255, 1)
 			}
+			// A word drawn over part of a larger box (loose): what of the box
+			// shows through the word's cell (a gauge's frame or bar) keeps
+			// its own texel; only the old word's ink and outline go.
+			if e == 0 && l.loose {
+				tx, ty := l.u + x / S, l.v + y / S
+				if i := index_at(l, tx, ty); i != 0 && i != ink && i != out {
+					e = entry({tx, ty}, 255, 1)
+				}
+			}
 			entries[y * mw + x] = e
 		}
 	}

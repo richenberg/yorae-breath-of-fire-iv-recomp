@@ -262,6 +262,10 @@ void main() {
 	int fu = 8, fv = 8;
 	// A replaced region's coverage of this pixel (replace.odin); 1 if none.
 	float rep_cov = 1.0;
+	// A replaced word's pixel: its new letter (the game's colour, never a
+	// texture pack's), or none (a cleaned picture in the pack shows there,
+	// else nothing).
+	bool rep_glyph = false, rep_none = false;
 	// Blend over the region's back texel (rep_back) rather than the picture.
 	bool rep_on_back = false;
 	ivec2 rep_back = ivec2(0);
@@ -380,15 +384,21 @@ void main() {
 			if (mu >= 0 && mv >= 0 && mu < P.c.y && mv < P.c.w) {
 				uint e = pc.vram.v[P.c.x + mv * P.c.y + mu];
 				if ((e >> 24) == 0u) {
-					discard;
+					rep_none = true;
+				} else {
+					rep_glyph = true;
 				}
-				u = int(e & 255u);
-				v = int((e >> 8) & 255u);
-				rep_cov = float((e >> 16) & 255u) / 255.0;
-				if ((e >> 24) == 2u) {
-					uint b = pc.vram.v[P.c.x - 1];
-					rep_on_back = true;
-					rep_back = ivec2(int(b & 255u), int((b >> 8) & 255u));
+				// No letter: u, v stay, where a cleaned picture of the box
+				// (a texture pack) shows.
+				if (!rep_none) {
+					u = int(e & 255u);
+					v = int((e >> 8) & 255u);
+					rep_cov = float((e >> 16) & 255u) / 255.0;
+					if ((e >> 24) == 2u) {
+						uint b = pc.vram.v[P.c.x - 1];
+						rep_on_back = true;
+						rep_back = ivec2(int(b & 255u), int((b >> 8) & 255u));
+					}
 				}
 			}
 		}
@@ -497,11 +507,14 @@ void main() {
 		}
 		// A texture pack's colour in place of the texel's (pack.odin).
 		uint pe;
-		bool packed = rep_cov >= 1.0 && pack_find(P, u, v, fu, fv, pe);
+		bool packed = rep_cov >= 1.0 && !rep_glyph && pack_find(P, u, v, fu, fv, pe);
 		// A clear pixel of the picture: the part it has no art for, the
 		// game's own texel shows.
 		if (packed && (pe >> 24) == 0u) {
 			packed = false;
+		}
+		if (rep_none && !packed) {
+			discard;
 		}
 		if (packed) {
 			uint pa = pe >> 24;
