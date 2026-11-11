@@ -40,6 +40,51 @@ grade: Grade
 @(private)
 GRADE_VBLANKS :: 8
 
+// The player's picture adjustments, applied after the grade on every screen
+// (not only the field's): set by adjust_set.
+adjust: Grade
+
+// Brightness (-1..1 of full scale), contrast and saturation (1 as drawn),
+// temperature (-1 cool .. 1 warm), as one matrix in adjust.
+adjust_set :: proc(brightness, contrast, saturation, temperature: f64) {
+	L := [3]f64{0.299, 0.587, 0.114}
+	warm := [3]f64{1 + 0.12 * temperature, 1 + 0.02 * temperature, 1 - 0.12 * temperature}
+	g := Grade{}
+	for i in 0 ..< 3 {
+		for j in 0 ..< 3 {
+			v := (1 - saturation) * L[j]
+			if i == j {
+				v += saturation
+			}
+			g.m[i][j] = i32(math.round(v * contrast * warm[i] * 256))
+		}
+		g.add[i] = i32(math.round(((1 - contrast) * 128 + brightness * 255) * 256 * warm[i]))
+	}
+	g.on = brightness != 0 || contrast != 1 || saturation != 1 || temperature != 0
+	adjust = g
+}
+
+// a after b, as one grade.
+@(private)
+grade_then :: proc(b, a: Grade) -> Grade {
+	out := Grade{on = true}
+	for i in 0 ..< 3 {
+		for j in 0 ..< 3 {
+			s: i32
+			for k in 0 ..< 3 {
+				s += a.m[i][k] * b.m[k][j]
+			}
+			out.m[i][j] = (s + 128) >> 8
+		}
+		s := a.add[i] * 256
+		for k in 0 ..< 3 {
+			s += a.m[i][k] * b.add[k]
+		}
+		out.add[i] = (s + 128) >> 8
+	}
+	return out
+}
+
 // Depth steps (HI_DEPTH, 64 view units) either side of the focus kept
 // sharp, the steps past those over which the blur comes in in full, and
 // how long the host camera's view (see_through) holds the focus.
@@ -67,6 +112,18 @@ Post :: struct {
 
 // The effects due now: only under the host camera.
 post_now :: proc() -> Post {
+	p := post_field()
+	if adjust.on {
+		if !p.grade.on {
+			p.grade = {on = true, m = {{256, 0, 0}, {0, 256, 0}, {0, 0, 256}}}
+		}
+		p.grade = grade_then(p.grade, adjust)
+	}
+	return p
+}
+
+@(private)
+post_field :: proc() -> Post {
 	s := &see_through
 	if !s.on || cpu.vblanks() - s.stamp > DOF_VBLANKS || s.target.z <= 0 {
 		return {}

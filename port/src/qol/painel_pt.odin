@@ -89,6 +89,10 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "window":
 		switch key {
+		case "brightness": return "Brilho", "Brilho da imagem", true
+		case "contrast": return "Contraste", "Contraste da imagem", true
+		case "saturation": return "Saturação", "Intensidade das cores", true
+		case "temperature": return "Temperatura", "Mais fria (azulada) ou mais quente (amarelada)", true
 		case "sharpen": return "Nitidez", "Realça as bordas (FidelityFX CAS) antes de ampliar para a janela", true
 		case "aspect": return "Proporção", "Formato da tela: a imagem do jogo fica centralizada", true
 		case "widescreen": return "Widescreen", "Amplia a visão 3D para a proporção (experimental: o 2D estica)", true

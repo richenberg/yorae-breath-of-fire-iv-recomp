@@ -99,7 +99,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 83
+OPTION_COUNT :: 87
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -136,6 +136,10 @@ options_init :: proc() {
 		{page = .Balance, section = "battle", key = "timed_parry", label = "Parry", help = "Press as an enemy attack lands to block it", value = &config.battle_timed_parry},
 		{page = .Balance, section = "battle", key = "balance", label = "Rebalance", help = "Tougher enemies, magic pays, less late cash", value = &config.battle_balance},
 		{page = .Enemies, section = "window", key = "sharpen", label = "Sharpen", help = "Edge sharpening (FidelityFX CAS) before the upscale to the window", value = &config.window_sharpen, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_sharpen},
+		{page = .Enemies, section = "window", key = "brightness", label = "Brightness", help = "Picture brightness", value = &config.window_brightness, lo = -0.5, hi = 0.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Enemies, section = "window", key = "contrast", label = "Contrast", help = "Picture contrast", value = &config.window_contrast, lo = 0.5, hi = 1.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Enemies, section = "window", key = "saturation", label = "Saturation", help = "Colour strength", value = &config.window_saturation, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Enemies, section = "window", key = "temperature", label = "Temperature", help = "Cooler (bluer) or warmer (yellower)", value = &config.window_temperature, lo = -1, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Enemies, section = "battle", key = "enemy_ai", label = "Enemy AI", help = "Enemy smarts: targets, heals, elements, buffs", value = &config.battle_enemy_ai},
 		{page = .Enemies, section = "battle", key = "ai_by_strength", label = "By strength", help = "Tougher enemies think harder, up to Enemy AI", value = &config.battle_ai_by_strength},
 		{page = .Enemies, section = "battle", key = "ai_moods", label = "Moods", help = "Enemy personalities react to how the fight goes", value = &config.battle_ai_moods},
@@ -417,6 +421,11 @@ apply_effects :: proc() {
 @(private = "file")
 apply_fps :: proc() {
 	host.fps_shown = config.fps_counter
+}
+
+@(private = "file")
+apply_adjust :: proc() {
+	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature)
 }
 
 @(private = "file")
