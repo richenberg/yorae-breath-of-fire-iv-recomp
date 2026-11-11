@@ -622,6 +622,9 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.turbo_toggle)
 	case section == "window" && key == "fps_counter":
 		return parse_bool(value, &config.fps_counter)
+	case section == "disc" && key == "image":
+		// Read before the machine starts (disc_image.odin).
+		return true
 	case section == "audio" && key == "pc_music":
 		return parse_bool(value, &config.audio_pc_music)
 	case section == "audio" && key == "pc_dir":

@@ -14,7 +14,7 @@ import "rec"
 
 main :: proc() {
 	disc_dir := len(os.args) > 1 ? os.args[1] : "../disc"
-	cue := len(os.args) > 2 ? os.args[2] : "../Breath of Fire IV.cue"
+	cue := len(os.args) > 2 ? os.args[2] : qol.disc_image("../Breath of Fire IV.cue")
 
 	exe_path := fmt.tprintf("%s/SLUS_013.24", disc_dir)
 	exe, err := os.read_entire_file(exe_path, context.allocator)
