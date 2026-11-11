@@ -37,6 +37,9 @@ ACHIEVEMENTS := [?]Achievement {
 	{"level_60", {"Lenda", "Legend"}, {"Leve Ryu ao nível 60.", "Bring Ryu to level 60."}},
 	{"zenny_100k", {"Bolso cheio", "Deep Pockets"}, {"Junte 100.000 Zenny.", "Hold 100,000 Zenny."}},
 	{"zenny_500k", {"Magnata", "Tycoon"}, {"Junte 500.000 Zenny.", "Hold 500,000 Zenny."}},
+	{"ending", {"Fim da jornada", "Journey's End"}, {"Termine o jogo.", "Finish the game."}},
+	// Last: every other one.
+	{"platinum", {"Platina", "Platinum"}, {"Ganhe todas as outras conquistas.", "Earn every other achievement."}},
 }
 
 ACHIEVEMENT_COUNT :: len(ACHIEVEMENTS)
@@ -59,6 +62,9 @@ DRAGON_RECORDS :: 0x8011b8d8 // Ryu's dragon forms, 6 bytes each, +0 bit 0 owned
 DRAGON_FORMS :: 6
 @(private = "file")
 FIELD_ENGINE :: 0x0f
+// The save offered after the ending's credits (docs/story-and-maps.md).
+@(private = "file")
+ENDING_SAVE_MAP :: 0x048f
 
 @(private = "file")
 achievement_index :: proc(id: string) -> int {
@@ -112,6 +118,9 @@ achievement_unlock :: proc(id: string) {
 	achievements_save()
 	pt := config.ui_language == .Portuguese
 	host.osd_toast(fmt.tprintf("%s: %s", pt ? "Conquista" : "Achievement", ACHIEVEMENTS[i].name[pt ? 0 : 1]))
+	if id != "platinum" && achievements_unlocked() == ACHIEVEMENT_COUNT - 1 {
+		achievement_unlock("platinum")
+	}
 }
 
 achievements_unlocked :: proc() -> int {
@@ -131,6 +140,9 @@ achievements_vblank :: proc() {
 	achievements.tick += 1
 	if achievements.tick % ACHIEVEMENT_CHECK_VBLANKS != 0 {
 		return
+	}
+	if cpu.lhu(MAP_ID) == ENDING_SAVE_MAP {
+		achievement_unlock("ending")
 	}
 	if cpu.lw(SLOT_ENGINE) != FIELD_ENGINE && cpu.lhu(GAME_MODE) != MODE_BATTLE {
 		return
