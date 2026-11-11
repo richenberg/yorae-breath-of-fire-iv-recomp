@@ -469,15 +469,73 @@ edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
 	// and alternate copies meet without seams.
 	band := max(src.w * EDGE_BAND / 320, 1)
 	band_w := g.w * EDGE_BAND / 320 // the band's width on the canvas
+	// A plain band (the title's flat backdrop): the side takes its colour,
+	// so a stray mark or the picture's edge line is not repeated across it.
+	if tex == host.texture {
+		pix := frame_pixels()
+		fw, fh := frame_size()
+		for side in 0 ..< 2 {
+			x0 := side == 0 ? i32(0) : fw - band
+			if c, plain := band_plain(pix, fw, fh, x0, band); plain {
+				sdl.SetRenderDrawColor(host.renderer, u8(c >> 16), u8(c >> 8), u8(c), 255)
+				r := side == 0 ? sdl.Rect{0, 0, g.x, WINDOW_H} : sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
+				sdl.RenderFillRect(host.renderer, &r)
+			} else {
+				edge_copies(tex, src, g, band, band_w, side)
+			}
+		}
+		return
+	}
+	edge_copies(tex, src, g, band, band_w, 0)
+	edge_copies(tex, src, g, band, band_w, 1)
+}
+
+// The band of columns x0 .. x0 + w - 1 of a w x h picture: its mean colour,
+// and whether all but a few of its pixels are close to it.
+@(private)
+band_plain :: proc(pix: []u32, fw, fh, x0, w: i32) -> (mean: u32, plain: bool) #no_bounds_check {
+	if len(pix) < int(fw * fh) || fh <= 0 {
+		return 0, false
+	}
+	sum: [3]i64
+	n: i64
+	for y := i32(0); y < fh; y += 2 {
+		for x in x0 ..< x0 + w {
+			c := pix[y * fw + x]
+			sum += {i64(c >> 16 & 255), i64(c >> 8 & 255), i64(c & 255)}
+			n += 1
+		}
+	}
+	m := [3]i64{sum[0] / n, sum[1] / n, sum[2] / n}
+	off: i64 = 0
+	for y := i32(0); y < fh; y += 2 {
+		for x in x0 ..< x0 + w {
+			c := pix[y * fw + x]
+			d := abs(i64(c >> 16 & 255) - m[0]) + abs(i64(c >> 8 & 255) - m[1]) + abs(i64(c & 255) - m[2])
+			if d > 36 {
+				off += 1
+			}
+		}
+	}
+	return u32(m[0]) << 16 | u32(m[1]) << 8 | u32(m[2]), off * 100 < n * 4
+}
+
+// The picture's outer band on one side (0 left, 1 right), mirrored back and
+// forth out to the window's edge.
+@(private)
+edge_copies :: proc(tex: ^sdl.Texture, src: sdl.Rect, g: sdl.Rect, band, band_w: i32, side: int) {
 	left_src := sdl.Rect{src.x, src.y, band, src.h}
 	right_src := sdl.Rect{src.x + src.w - band, src.y, band, src.h}
 	for n: i32 = 0; n * band_w < g.x; n += 1 {
 		// Copy n outward from the picture: odd copies are mirrored.
 		flip: sdl.RendererFlip = n % 2 == 0 ? .HORIZONTAL : .NONE
-		l := sdl.Rect{g.x - (n + 1) * band_w, 0, band_w, WINDOW_H}
-		r := sdl.Rect{g.x + g.w + n * band_w, 0, band_w, WINDOW_H}
-		sdl.RenderCopyEx(host.renderer, tex, &left_src, &l, 0, nil, flip)
-		sdl.RenderCopyEx(host.renderer, tex, &right_src, &r, 0, nil, flip)
+		if side == 0 {
+			l := sdl.Rect{g.x - (n + 1) * band_w, 0, band_w, WINDOW_H}
+			sdl.RenderCopyEx(host.renderer, tex, &left_src, &l, 0, nil, flip)
+		} else {
+			r := sdl.Rect{g.x + g.w + n * band_w, 0, band_w, WINDOW_H}
+			sdl.RenderCopyEx(host.renderer, tex, &right_src, &r, 0, nil, flip)
+		}
 	}
 }
 
