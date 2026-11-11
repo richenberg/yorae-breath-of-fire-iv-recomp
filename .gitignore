@@ -7,6 +7,7 @@
 !/LICENSE
 !/setup.sh
 !/setup.bat
+!/Instalar.bat
 !/docs/
 !/tools/
 !/tests/
@@ -21,5 +22,6 @@
 !/port/assets/
 /port/src/rec/
 /tools/bof4tools
+/tools/odin/
 /tools/bof4tools.exe
 __pycache__/
