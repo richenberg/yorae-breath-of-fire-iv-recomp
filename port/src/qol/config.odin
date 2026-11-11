@@ -436,6 +436,7 @@ vblank :: proc() {
 	speed_follow_mode()
 	wide_follow_mode()
 	achievements_vblank()
+	grade_follow()
 	painel_vblank()
 	scene_skip_vblank()
 	bestiary_vblank()

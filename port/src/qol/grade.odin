@@ -62,3 +62,12 @@ grade_update :: proc() {
 	}
 	render.grade = g
 }
+
+// Once a vblank: the map's look under the game's own cameras too (the
+// third-person camera sets it with each view it builds).
+@(private)
+grade_follow :: proc() {
+	if cpu.lw(SLOT_ENGINE) == 0x0f {
+		grade_update()
+	}
+}

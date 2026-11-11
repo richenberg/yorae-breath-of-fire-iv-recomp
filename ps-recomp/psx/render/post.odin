@@ -169,6 +169,9 @@ post_blurs :: proc(p: ^Post) -> bool {
 // The effects due now: only under the host camera.
 post_now :: proc() -> Post {
 	p := post_field()
+	if scene_3d && !p.grade.on && grade.on && cpu.vblanks() - grade.stamp <= GRADE_VBLANKS {
+		p.grade = grade
+	}
 	if scene_3d {
 		p.tilt, p.motes = tilt_shift, dust_motes
 		// The game's own fixed cameras leave no depth in the picture (only
