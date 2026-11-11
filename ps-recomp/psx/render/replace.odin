@@ -27,6 +27,13 @@ Replace_Region :: struct {
 	u0, v0, w, h: i32, // the region, in texels
 	scale:        u32, // log2 entries per texel
 	at:           i32, // its first entry in replace_map
+	// The art it was made over (tex_hash_vram when set): the same place in
+	// VRAM holds other art on other screens (the save screen's "Memory Card"
+	// where a battle has "Attack"), so it applies only while that art is
+	// there, checked again whenever its cells change (vram_gen_sig).
+	hash:         u64,
+	sig:          u32,
+	art_ok:       bool,
 }
 
 @(private)
@@ -44,10 +51,12 @@ replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, e
 	if len(entries) != n {
 		return false
 	}
+	art := tex_hash_vram(tex_x, tex_y, tp, u0, v0, u0 + w - 1, v0 + h - 1)
 	for &r in replace.regions {
 		if r.tex_x == tex_x && r.tex_y == tex_y && r.tp == tp && r.u0 == u0 && r.v0 == v0 && r.w == w && r.h == h && r.scale == scale {
 			copy(replace.map_[r.at:][:n], entries)
 			replace.map_[r.at - 1] = back
+			r.hash, r.sig, r.art_ok = art, ~u32(0), false
 			replace.dirty = true
 			return true
 		}
@@ -58,7 +67,7 @@ replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, e
 	append(&replace.map_, back)
 	at := i32(len(replace.map_))
 	append(&replace.map_, ..entries)
-	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at})
+	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at, art, ~u32(0), false})
 	replace.dirty = true
 	return true
 }
@@ -84,6 +93,15 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 		   // atlas's window frames): starting at most a cell before it and
 		   // reaching at most a few cells past it.
 		   u >= r.u0 - 8 && v >= r.v0 - 4 && u + w <= r.u0 + r.w + 32 && v + h <= r.v0 + r.h + 4 {
+			hx0, hx1 := tex_hx(r.tp, r.u0), tex_hx(r.tp, r.u0 + r.w - 1)
+			sig := vram_gen_sig(r.tex_x + hx0, r.tex_y + r.v0, hx1 - hx0 + 1, r.h)
+			if sig != r.sig {
+				r.sig = sig
+				r.art_ok = tex_hash_vram(r.tex_x, r.tex_y, r.tp, r.u0, r.v0, r.u0 + r.w - 1, r.v0 + r.h - 1) == r.hash
+			}
+			if !r.art_ok {
+				continue
+			}
 			return &r, true
 		}
 	}

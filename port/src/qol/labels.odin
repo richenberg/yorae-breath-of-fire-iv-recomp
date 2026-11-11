@@ -42,6 +42,10 @@ Label :: struct {
 	size, dx, dy:   f32,
 	back:           u32, // the map's back texel (render/replace.odin)
 	sum:            u32, // the box's texels the map was built from, 0 none
+	// The box's sum (box_sum) with the label's own art in it, 0 any: VRAM
+	// holds other art at the same place on other screens (the save screen's
+	// Memory Card is a battle's Attack), so the map is built only over this.
+	art:            u32,
 	lang:           i32,
 }
 
@@ -58,10 +62,14 @@ lb: struct {
 	fonts:   [3]Font, // ui (bold), text, title
 	loaded:  bool,
 	tick:    int,
+	// BOF4_LABEL_SUMS: print each label's box sum as its map is built, for
+	// labels.tsv's art column.
+	print_sums: bool,
 }
 
 @(private)
 labels_init :: proc() -> bool {
+	lb.print_sums = os.get_env("BOF4_LABEL_SUMS", context.temp_allocator) != ""
 	data, err := os.read_entire_file(asset_path("labels.tsv"), context.temp_allocator)
 	if err != nil {
 		fmt.eprintln("labels: no assets/labels.tsv")
@@ -92,6 +100,7 @@ labels_init :: proc() -> bool {
 			u = n(f[5]), v = n(f[6]), w = n(f[7]), h = n(f[8]),
 			text = {strings.clone(f[9]), strings.clone(f[10])}, title = font == 2, font = font,
 			ink = i32(r(f, 12, -1)), outline = i32(r(f, 13, -1)), size = r(f, 14, 1), dx = r(f, 15, 0), dy = r(f, 16, 0),
+			art = len(f) > 17 ? u32(n(f[17])) : 0,
 		})
 	}
 	return true
@@ -135,8 +144,11 @@ labels_vblank :: proc() {
 	lang := i32(config.game_language != .English)
 	for &l in lb.labels {
 		sum := box_sum(&l)
-		if sum == 0 || (sum == l.sum && lang == l.lang) {
+		if sum == 0 || (sum == l.sum && lang == l.lang) || (l.art != 0 && sum != l.art) {
 			continue
+		}
+		if lb.print_sums {
+			fmt.eprintln("label", l.text[0], "sum", sum)
 		}
 		f := &lb.fonts[l.font]
 		if !f.ok {
