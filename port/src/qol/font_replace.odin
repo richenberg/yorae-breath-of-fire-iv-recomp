@@ -61,6 +61,7 @@ fr: struct {
 	game_widths: [CELLS]u8,
 	widths:      [CELLS]u8,
 	have_game:   bool,
+	built_scale: f64,
 	patched:     bool,
 }
 
@@ -84,7 +85,7 @@ font_replace_vblank :: proc() {
 	if sum == 0 {
 		return // the font is not uploaded yet
 	}
-	if fr.built_for == i32(config.game_language) && fr.page_sum == sum {
+	if fr.built_for == i32(config.game_language) && fr.page_sum == sum && fr.built_scale == config.text_font_scale {
 		return
 	}
 	if !fr.loaded && !font_load() {
@@ -93,6 +94,7 @@ font_replace_vblank :: proc() {
 	build_map()
 	fr.built_for = i32(config.game_language)
 	fr.page_sum = sum
+	fr.built_scale = config.text_font_scale
 	if !render.replace_set(FONT_PAGE_X, 0, 0, 0, FONT_V0, REGION_W, REGION_H, SCALE, fr.entries) {
 		fmt.eprintln("font: no room for the font map")
 		fr.failed = true
@@ -164,7 +166,7 @@ build_map :: proc() {
 	}
 	// The letters' size: capitals as tall as the game's (about eight texels),
 	// descenders kept inside the cell.
-	px := f32(CELL_H * S) * 1.1
+	px := f32(CELL_H * S) * 1.1 * f32(config.text_font_scale)
 	scale := stbtt.ScaleForPixelHeight(&fr.info, px)
 	ascent, descent, gap: i32
 	stbtt.GetFontVMetrics(&fr.info, &ascent, &descent, &gap)
@@ -192,7 +194,7 @@ build_map :: proc() {
 		if code == 0x20 && fr.loaded {
 			aw, lsb: i32
 			stbtt.GetCodepointHMetrics(&fr.info, ' ', &aw, &lsb)
-			sc := stbtt.ScaleForPixelHeight(&fr.info, f32(CELL_H * S) * 1.1)
+			sc := stbtt.ScaleForPixelHeight(&fr.info, f32(CELL_H * S) * 1.1 * f32(config.text_font_scale))
 			fr.widths[g] = fr.game_widths[g] &~ 0xf | u8(clamp(i32(math.round(f32(aw) * sc / f32(S))) + 1, 3, 8))
 		}
 		r := glyph_rune(code)

@@ -286,6 +286,7 @@ Config :: struct {
 	text_font:             string,
 	text_title_font:       string,
 	text_label_font:       string,
+	text_font_scale:       f64,
 	assets_dump:           bool,
 }
 
@@ -342,6 +343,7 @@ config := Config {
 	audio_music_volume     = 1,
 	game_language          = .English,
 	text_ttf               = true,
+	text_font_scale        = 1.15,
 }
 
 @(private)
@@ -638,6 +640,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.assets_dump)
 	case section == "text" && key == "ttf":
 		return parse_bool(value, &config.text_ttf)
+	case section == "text" && key == "font_scale":
+		return parse_range(value, 0.7, 1.6, &config.text_font_scale)
 	case section == "text" && key == "label_font":
 		config.text_label_font = strings.clone(value)
 		return true
