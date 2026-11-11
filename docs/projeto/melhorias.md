@@ -70,6 +70,8 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Filtro CRT global: linhas de TV e máscara de abertura (aperture grille), com compensação de brilho | Feito | GRÁFICOS › Imagem: "Linhas de TV" e "Máscara CRT", de 0 a 100%. Sem curvatura por enquanto. As linhas só aparecem com Detalhe 2x ou 4x. |
 | Nitidez FidelityFX CAS (a parte de nitidez do FSR 1) | Feito | GRÁFICOS › Imagem › Nitidez (padrão 50%). Aplicada na imagem em alta resolução, antes da ampliação para a janela. |
 | Ajustes de imagem: brilho, contraste, saturação, temperatura | Feito | GRÁFICOS › Imagem. Uma matriz de cor única, aplicada em todas as telas. Sem gama. |
+| Filtro de pixel art (EPX com corte diagonal) | Feito | GRÁFICOS › Imagem › Pixel art: Desligado, Sprites e 2D, ou Tudo. Arredonda as diagonais da arte ao ampliar. Só na GPU. Com Detalhe 2x o efeito é sutil (2x2 pixels por texel); com 4x desenha diagonais de 45°. |
+| "Cor da cena" com a câmera normal | Feito | A gradação por mapa também vale fora da câmera 3ª pessoa. |
 | Antisserrilhado (FXAA) | Feito | GRÁFICOS › Imagem › Antisserrilhado. |
 | Estilo HD-2D (parecido com o Octopath Traveler) | Feito | GRÁFICOS › Imagem › "Estilo HD-2D" liga de uma vez: Miniatura (desfoque do alto e do baixo da tela), Brilho da cena, Partículas (só na GPU), cor mais quente e saturada, e vinheta. Cada efeito também pode ser ajustado sozinho. A miniatura e as partículas só aparecem no campo e na batalha. |
 | CRT seletivo (só nos sprites 2D e na interface) | Futuro | Depende do renderer conseguir separar sprites do 3D. |

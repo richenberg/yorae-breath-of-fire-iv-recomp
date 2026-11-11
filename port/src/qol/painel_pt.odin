@@ -91,6 +91,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "window":
 		switch key {
+		case "pixel_art": return "Pixel art", "Arredonda as diagonais da pixel art ao ampliar (GPU)", true
 		case "colorblind": return "Daltonismo", "Corrige as cores para protanopia, deuteranopia ou tritanopia", true
 		case "reduce_flashes": return "Reduzir flashes", "Atenua os clarões de tela cheia de magias e eventos", true
 		case "hd2d": return "Estilo HD-2D", "Desfoque de miniatura, brilho, cor quente e partículas de uma vez", true
@@ -175,6 +176,8 @@ painel_pt_value :: proc(text: string) -> string {
 	case "Inn": return "Pousada"
 	case "Camp": return "Acampamento"
 	case "Protanopia": return "Protanopia"
+	case "Sprites & 2D": return "Sprites e 2D"
+	case "Everything": return "Tudo"
 	case "Deuteranopia": return "Deuteranopia"
 	case "Tritanopia": return "Tritanopia"
 	}

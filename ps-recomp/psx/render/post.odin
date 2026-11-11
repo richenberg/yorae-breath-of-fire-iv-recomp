@@ -159,6 +159,9 @@ dust_motes: i32 = 0
 crt_scan: i32 = 0
 crt_mask: i32 = 0
 anti_alias := false
+// The pixel-art scaler in the GPU's hi-res drawing (EPX at each pixel's
+// quarter of its texel): 0 off, 1 sprites and 2D, 2 every texture.
+pixel_art: i32 = 0
 scene_3d := false
 
 // Whether p needs the blurred picture (dof_prepare).

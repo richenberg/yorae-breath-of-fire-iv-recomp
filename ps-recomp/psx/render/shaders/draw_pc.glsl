@@ -17,6 +17,8 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	int k;
 	vec2 size;
 	int w;
+	// The pixel-art scaler (post.odin pixel_art): 0 off, 1 2D, 2 all.
+	int pixel_art;
 };
 layout(push_constant) uniform Push {
 	Prims prims;

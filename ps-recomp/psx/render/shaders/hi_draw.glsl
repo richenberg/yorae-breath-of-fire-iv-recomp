@@ -318,7 +318,7 @@ void main() {
 				v = clamp((sp.y + 128) >> 8, min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
 			}
 		}
-		if ((fl & F_TEXTURED) != 0 && pc.pack.v[0] != 0u && zpass == 0) {
+		if ((fl & F_TEXTURED) != 0 && (pc.pack.v[0] != 0u || pc.u.pixel_art != 0) && zpass == 0) {
 			if ((fl & (F_DEPTH | F_PERSP)) == (F_DEPTH | F_PERSP)) {
 				fu = clamp((sp.x - (u << 8) + 128) >> 4, 0, 15);
 				fv = clamp((sp.y - (v << 8) + 128) >> 4, 0, 15);
@@ -475,6 +475,19 @@ void main() {
 	uint c;
 	if ((fl & F_TEXTURED) != 0) {
 		uint tx = texel(P, u, v);
+		// The pixel-art scaler: the pixel's corner of its texel takes the
+		// neighbour both sides toward it share (EPX / Scale2x).
+		if (pc.u.pixel_art != 0 && rep_cov >= 1.0 && (pc.u.pixel_art == 2 || (fl & F_DEPTH) == 0)) {
+			int du = fu < 8 ? -1 : 1, dv = fv < 8 ? -1 : 1;
+			// How far toward that corner, 0 at the texel's middle, 8 at it:
+			// past the diagonal between the two sides' middles (a 45-degree
+			// cut, finer the more pixels a texel has).
+			int cx = du < 0 ? 8 - fu : fu - 7, cy = dv < 0 ? 8 - fv : fv - 7;
+			uint hn = texel(P, u + du, v), vn = texel(P, u, v + dv);
+			if (cx + cy >= 8 && hn == vn && hn != tx && hn != texel(P, u - du, v) && vn != texel(P, u, v - dv)) {
+				tx = hn;
+			}
+		}
 		// A texture pack's colour in place of the texel's (pack.odin).
 		uint pe;
 		bool packed = rep_cov >= 1.0 && pack_find(P, u, v, fu, fv, pe);

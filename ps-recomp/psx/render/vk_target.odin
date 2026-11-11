@@ -123,6 +123,7 @@ Vk_Draw_Uni :: struct {
 	k:     i32,
 	size:  [2]f32,
 	w:     i32,
+	pixel_art: i32,
 }
 
 // frame.comp's and bloom.comp's uniforms (shaders/frame_pc.glsl).
@@ -518,6 +519,7 @@ vk_target_submit :: proc() #no_bounds_check {
 		k = i32(t.shift),
 		size = {f32(t.w), f32(t.h)},
 		w = t.w,
+		pixel_art = pixel_art,
 	}
 	push := Vk_Draw_Push {
 		prims     = g.prims.addr,

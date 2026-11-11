@@ -293,6 +293,7 @@ Config :: struct {
 	assets_load:           bool,
 	battle_repeat:         bool,
 	window_colorblind:     Colorblind,
+	window_pixel_art:      Pixel_Art,
 	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
 	window_scene_glow:     f64,
@@ -716,6 +717,14 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		for name, v in COLORBLIND_KEYS {
 			if value == name {
 				config.window_colorblind = v
+				return true
+			}
+		}
+		return false
+	case "pixel_art":
+		for name, v in PIXEL_ART_KEYS {
+			if value == name {
+				config.window_pixel_art = v
 				return true
 			}
 		}
