@@ -63,7 +63,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Integer scaling, filtro nearest/linear | Upstream | |
 | Câmera livre (L1/R1 e analógico direito) | Upstream | Padrão: analógico direito gira quando a câmera livre está ligada. |
 | Bloom, profundidade de campo, vinheta, névoa | Upstream | |
-| Widescreen 16:9 / ultrawide (expande só o 3D, sem esticar os sprites) | Novo | |
+| Widescreen 16:9 / ultrawide (expande só o 3D, sem esticar os sprites) | Experimental | Proporção (4:3 a 32:9, ou a do monitor), tamanho da janela, e projeção comprimida no GTE + imagem esticada. Sprites e minimapa já corrigidos. Faltam: HUD e menus do próprio jogo (esticam), batalha e mapa-múndi não testados. |
 | Remover bordas pretas | Novo | Verificar onde elas aparecem. |
 | Filtro CRT global: Aperture Grille e Shadow Mask, curvatura, slider de intensidade, compensação de brilho, sem cintilação | Novo | |
 | CRT seletivo (só nos sprites 2D e na interface) | Futuro | Depende do renderer conseguir separar sprites do 3D. |
