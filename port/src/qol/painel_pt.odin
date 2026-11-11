@@ -80,6 +80,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "audio":
 		switch key {
+		case "surround": return "Som surround 5.1", "Distribui o estéreo em 5.1: centro, subwoofer e ambiente atrás", true
 		case "pc_music": return "Música do PC", "Trilha da versão de PC (pc_dir no bof4.ini indica a pasta)", true
 		case "music_volume": return "Volume da música", "Volume da trilha do PC", true
 		case "latency_ms": return "Latência", "Menor responde antes; aumente se chiar", true

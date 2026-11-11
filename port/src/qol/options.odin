@@ -104,7 +104,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 101
+OPTION_COUNT :: 102
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -162,6 +162,7 @@ options_init :: proc() {
 		{page = .Enemies, section = "battle", key = "enemy_ai", label = "Enemy AI", help = "Enemy smarts: targets, heals, elements, buffs", value = &config.battle_enemy_ai},
 		{page = .Enemies, section = "battle", key = "ai_by_strength", label = "By strength", help = "Tougher enemies think harder, up to Enemy AI", value = &config.battle_ai_by_strength},
 		{page = .Enemies, section = "battle", key = "ai_moods", label = "Moods", help = "Enemy personalities react to how the fight goes", value = &config.battle_ai_moods},
+		{page = .Pace, section = "audio", key = "surround", label = "Surround 5.1", help = "Upmix to 5.1: centre, subwoofer and rear ambience", value = &config.audio_surround, apply = apply_surround},
 		{page = .Pace, section = "disc", key = "instant_loading", label = "Fast loads", help = "Skip loads behind a still screen", value = &config.disc_instant_loading, apply = apply_disc},
 		{page = .Pace, section = "disc", key = "skip_black", label = "Skip black", help = "Full speed while the screen is black", value = &config.disc_skip_black, apply = apply_disc},
 		{page = .Pace, section = "minigame", key = "speed", label = "Minigames", help = "Fishing, Sandflier hunt and Kecak", value = &config.minigame_speed, lo = core.AUDIO_MIN_SPEED, hi = 1, step = 0.25, format = "x%.2f"},
@@ -460,6 +461,12 @@ apply_effects :: proc() {
 @(private = "file")
 apply_fps :: proc() {
 	host.fps_shown = config.fps_counter
+}
+
+@(private = "file")
+apply_surround :: proc() {
+	core.audio_surround = config.audio_surround
+	core.audio_apply(config.audio_latency_ms)
 }
 
 @(private = "file")

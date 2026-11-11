@@ -295,6 +295,7 @@ Config :: struct {
 	window_colorblind:     Colorblind,
 	window_pixel_art:      Pixel_Art,
 	window_light_sprites:  f64,
+	audio_surround:        bool,
 	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
 	window_scene_glow:     f64,
@@ -421,6 +422,7 @@ init :: proc() -> bool {
 	render.depth_of_field = config.window_depth_of_field
 	render.vignette = config.window_vignette
 	host.skip_black = config.disc_skip_black
+	core.audio_surround = config.audio_surround
 	core.audio_apply(config.audio_latency_ms)
 	bios.pad_set_rumble(1)
 	host.mouse_drag = config.camera_mouse
@@ -518,6 +520,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.window_vignette)
 	case section == "window":
 		return apply_window_setting(key, value)
+	case section == "audio" && key == "surround":
+		return parse_bool(value, &config.audio_surround)
 	case section == "audio" && key == "latency_ms":
 		return parse_int(value, core.AUDIO_LATENCY_MIN, core.AUDIO_LATENCY_MAX, &config.audio_latency_ms)
 	case section == "disc" && key == "instant_loading":

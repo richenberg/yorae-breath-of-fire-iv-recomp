@@ -81,7 +81,25 @@ audio: struct {
 	silence:      [1024][2]i16,
 	dump:         ^os.File,
 	dump_bytes:   int,
+	// 5.1 (audio_surround): the device's channels, 2 or 6, and the upmix's
+	// state: the bass lowpass and the rear channels' delay line.
+	channels:     int,
+	lfe:          f32,
+	rear:         [AUDIO_REAR_DELAY]f32,
+	rear_at:      int,
+	wide_buf:     [AUDIO_STRETCH_MAX][6]i16,
 }
+
+// Surround (not a PS1 feature): the console mixes in stereo, so 5.1 is an
+// upmix as a receiver's matrix decoder makes one: front left and right as
+// mixed, the centre what both sides share, the subwoofer that centre's bass,
+// and the rears what differs between the sides (the room, reverb and
+// effects panned wide), delayed about 15 ms so they read as ambience. A
+// stereo output folds the six back down (SDL converts).
+audio_surround := false
+
+@(private = "file")
+AUDIO_REAR_DELAY :: 704 // about 16 ms at 44.1 kHz
 
 // Start audio at the console's mix rate. With `device` false (headless
 // runs) no device is opened. `dump` names a WAV file that receives
@@ -132,9 +150,10 @@ audio_apply :: proc(latency_ms: int) {
 	want := sdl.AudioSpec {
 		freq     = i32(audio.rate),
 		format   = sdl.AUDIO_S16LSB,
-		channels = 2,
+		channels = audio_surround ? 6 : 2,
 		samples  = u16(samples),
 	}
+	audio.channels = int(want.channels)
 	audio.dev = sdl.OpenAudioDevice(nil, false, &want, nil, {})
 	if audio.dev == 0 {
 		fmt.eprintln("audio disabled: SDL_OpenAudioDevice:", sdl.GetError())
@@ -150,7 +169,7 @@ audio_push :: proc(frames: [][2]i16, speed: f64 = 1, pace: Audio_Pace = .Paced) 
 	if audio.dev == 0 || pace == .Off {
 		return
 	}
-	queued := int(sdl.GetQueuedAudioSize(audio.dev)) / size_of([2]i16)
+	queued := int(sdl.GetQueuedAudioSize(audio.dev)) / audio_frame_bytes()
 	audio.low = min(audio.low, queued)
 	// Queue beyond the target before batches are dropped: two frames of
 	// sound at 60 Hz. Paced emulation makes a frame's sound in one burst, so
@@ -185,7 +204,7 @@ audio_queued_ms :: proc() -> f64 {
 	if audio.dev == 0 {
 		return 0
 	}
-	return f64(sdl.GetQueuedAudioSize(audio.dev) / size_of([2]i16)) * 1000 / f64(audio.rate)
+	return f64(int(sdl.GetQueuedAudioSize(audio.dev)) / audio_frame_bytes()) * 1000 / f64(audio.rate)
 }
 
 // The counts since the last call, which starts them again.
@@ -206,10 +225,33 @@ audio_close :: proc() {
 	}
 }
 
+// Bytes a queued frame takes on the device.
+@(private = "file")
+audio_frame_bytes :: proc() -> int {
+	return audio.channels == 6 ? size_of([6]i16) : size_of([2]i16)
+}
+
 @(private = "file")
 audio_queue :: proc(frames: [][2]i16) {
+	data := rawptr(raw_data(frames))
 	bytes := len(frames) * size_of([2]i16)
-	if sdl.QueueAudio(audio.dev, raw_data(frames), u32(bytes)) != 0 {
+	if audio.channels == 6 {
+		wide := audio.wide_buf[:]
+		for start := 0; start < len(frames); start += len(wide) {
+			part := frames[start:][:min(len(wide), len(frames) - start)]
+			for f, i in part {
+				wide[i] = audio_upmix(f)
+			}
+			if sdl.QueueAudio(audio.dev, raw_data(wide), u32(len(part) * size_of([6]i16))) != 0 {
+				fmt.eprintln("audio disabled: SDL_QueueAudio:", sdl.GetError())
+				sdl.CloseAudioDevice(audio.dev)
+				audio.dev = 0
+				return
+			}
+		}
+		return
+	}
+	if sdl.QueueAudio(audio.dev, data, u32(bytes)) != 0 {
 		fmt.eprintln("audio disabled: SDL_QueueAudio:", sdl.GetError())
 		sdl.CloseAudioDevice(audio.dev)
 		audio.dev = 0
@@ -289,4 +331,20 @@ audio_wav_header :: proc() {
 	if _, err := os.write_at(audio.dump, ([^]u8)(&hdr)[:44], 0); err != nil {
 		fmt.eprintln("audio dump: header write failed:", err)
 	}
+}
+
+// One stereo frame as 5.1, in SDL's order: FL, FR, FC, LFE, BL, BR.
+@(private = "file")
+audio_upmix :: proc(f: [2]i16) -> [6]i16 {
+	l, r := f32(f[0]), f32(f[1])
+	mid, side := (l + r) * 0.5, (l - r) * 0.5
+	// About 120 Hz, one pole, at 44.1 kHz.
+	audio.lfe += 0.017 * (mid - audio.lfe)
+	back := audio.rear[audio.rear_at]
+	audio.rear[audio.rear_at] = side
+	audio.rear_at = (audio.rear_at + 1) % AUDIO_REAR_DELAY
+	s16 :: proc(v: f32) -> i16 {
+		return i16(clamp(v, -32768, 32767))
+	}
+	return {s16(l), s16(r), s16(mid * 0.6), s16(audio.lfe * 0.8), s16(back * 0.7), s16(-back * 0.7)}
 }

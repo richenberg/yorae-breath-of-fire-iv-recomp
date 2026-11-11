@@ -143,7 +143,8 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 
 | Melhoria | Status | Notas |
 |---|---|---|
-| Som 5.1 (surround) | Novo | O SPU do PS1 mistura em estéreo. Um 5.1 exige decidir para onde vai cada voz: música na frente e atrás, efeitos e vozes no centro, sons da batalha pela posição na tela. O miniaudio suporta 6 canais. Junto com o áudio posicional 3D (seção 2). |
+| Som 5.1 (surround) | Feito (upmix) | Opção "Som surround 5.1": centro = o que os dois lados têm em comum, subwoofer = graves do centro, traseiras = a diferença entre os lados com 16 ms de atraso. Falta: cada voz do SPU no seu canal (verdadeiro 5.1), junto com o áudio posicional. Não testado em um sistema 5.1 real. |
+| (antes) | — | O SPU do PS1 mistura em estéreo. Um 5.1 exige decidir para onde vai cada voz: música na frente e atrás, efeitos e vozes no centro, sons da batalha pela posição na tela. O miniaudio suporta 6 canais. Junto com o áudio posicional 3D (seção 2). |
 | Importar saves da versão GOG e de emuladores | Feito | Botão "Importar saves" no launcher (faz backup do cartão). |
 | (antes) | — | Os saves do Windows (`BOF4-NN.DAT`) já são o save cru do PS1 (`bof4tools save-to-mcd` converte). Cartões de emulador (`.mcd`/`.mcr` de 128 KB) já funcionam se copiados para `port/bof4_slot1.mcd`. Falta um botão no launcher/Painel que faça isso sozinho. |
 | Procurar mais conteúdo cortado | Pesquisa | Já restaurados: loja Dengeki, Noritake's Town, itens das lojas, Identify, falas do filme. Procurar textos sem uso no disco, mapas sem entrada, inimigos e itens que nada usa. |

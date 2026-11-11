@@ -40,6 +40,7 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 ## Audio
 
 - The PC release's soundtrack (GOG MP3s) in place of the PS1 sequences.
+- Surround 5.1 (`[audio] surround`): the stereo mix upmixed as a matrix decoder does (centre, subwoofer, delayed rear ambience); a stereo output folds it back down.
 
 ## Convenience and accessibility
 
