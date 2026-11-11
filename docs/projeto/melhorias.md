@@ -13,7 +13,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 2. Melhorias de QoL
 3. Trilha MP3 da versão GOG
 4. Texturas (dump e troca, [ADR 0003](adr/0003-texturas-por-dump-e-troca-em-tempo-de-execucao.md))
-5. Instalador gráfico e publicação; ícone no `bof4.exe` e no atalho (pedido do usuário) ([ADR 0004](adr/0004-distribuicao-por-instalador-que-compila-localmente.md))
+5. (Feito: instalador e ícone; falta publicar) Instalador gráfico e publicação; ícone no `bof4.exe` e no atalho (pedido do usuário) ([ADR 0004](adr/0004-distribuicao-por-instalador-que-compila-localmente.md))
 
 ## 1. Painel
 

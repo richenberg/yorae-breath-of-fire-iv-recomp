@@ -223,7 +223,7 @@ function Build($vcvars, $odin) {
         "call `"$vcvars`" >nul",
         "set PATH=$odin;%PATH%",
         "cd /d `"$Root`"",
-        'call setup.bat'
+        "call `"$Root\setup.bat`""
     )
     Set-Content -LiteralPath $bat -Value $lines -Encoding ASCII
     $code = Run 'cmd.exe' "/c `"$bat`""
