@@ -2193,7 +2193,7 @@ exec_polygon :: proc(words: []u32) {
 	case .Screen, .Sprite:
 	}
 	sprite_dump(vs[:verts], &m)
-	if rect_log_left > 0 && m.textured && shape.kind != .World && shape.kind != .Packet {
+	if rect_log_left > 0 && m.textured && shape.kind != .World {
 		rect_log_left -= 1
 		u0, v0, u1, v1 := vs[0].u, vs[0].v, vs[0].u, vs[0].v
 		x0, y0, x1, y1 := vs[0].x, vs[0].y, vs[0].x, vs[0].y
@@ -2201,7 +2201,7 @@ exec_polygon :: proc(words: []u32) {
 			u0, v0, u1, v1 = min(u0, q.u), min(v0, q.v), max(u1, q.u), max(v1, q.v)
 			x0, y0, x1, y1 = min(x0, q.x), min(y0, q.y), max(x1, q.x), max(y1, q.y)
 		}
-		fmt.eprintln("POLY page", gpu.tex_x, gpu.tex_y, "tp", gpu.tp, "clut", m.clut_x, m.clut_y, "uv", u0, v0, "wh", u1 - u0, v1 - v0, "at", x0, y0, "size", x1 - x0, y1 - y0, "n", verts)
+		fmt.eprintln("POLY page", gpu.tex_x, gpu.tex_y, "tp", gpu.tp, "clut", m.clut_x, m.clut_y, "uv", u0, v0, "wh", u1 - u0, v1 - v0, "at", x0, y0, "size", x1 - x0, y1 - y0, "n", verts, "kind", shape.kind)
 	}
 	backdrop_add(vs[:verts], &m)
 	if m.textured && m.raw {

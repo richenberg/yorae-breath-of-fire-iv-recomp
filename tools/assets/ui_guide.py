@@ -53,6 +53,10 @@ def main():
     natural = lambda p: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", os.path.basename(p))]
     for path in sorted(glob.glob(os.path.join(folder, "*.png")), key=natural):
         name = os.path.basename(path)
+        # The dialogue font's sheets (page 960 with CLUT 240): its letters are
+        # drawn in TrueType from them, so they stay as they are.
+        if name.startswith(("960_0_0_240_", "960_0_16_240_")):
+            continue
         p = name[:-4].split("_")
         if len(p) < 8:
             continue
