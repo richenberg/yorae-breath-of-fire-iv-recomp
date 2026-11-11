@@ -6,6 +6,7 @@
 package tools
 
 import "core:os"
+import "core:strings"
 import "ps:recomp/mips"
 import "ps:recomp/r3000"
 
@@ -29,7 +30,10 @@ setup_main :: proc(args: []string) {
 		print("%d files written to disc", disc_extract(SETUP_BIN, "disc"))
 		flush()
 	}
-	if sha1_hex(read_file(SETUP_EXE)) != SETUP_EXE_SHA1 {
+	// tools/uncensor.py writes the executable it made into disc/.uncensored.
+	exe_sha := sha1_hex(read_file(SETUP_EXE))
+	uncensored := os.is_file("disc/.uncensored") && strings.trim_space(string(read_file("disc/.uncensored"))) == exe_sha
+	if exe_sha != SETUP_EXE_SHA1 && !uncensored {
 		fail("%s is not the US release's executable (SLUS-01324)", SETUP_EXE)
 	}
 	if !os.is_file("overlays/manifest.tsv") {

@@ -49,6 +49,10 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - 33 local achievements (masters, combos, damage, dragons, fishing, faeries, level, Zenny, ending, platinum).
 - Text size, colour-blind correction, reduced flashes; minimap off by default.
 
+## Uncensored scenes
+
+- `tools/uncensor.py <patcher folder>` restores the scenes the US release censored from the player's copy of the "Breath of Fire IV Uncensored" patcher (GPLv2; not shipped here): its patches go into the player's own disc image in place (a grown map moved to the track's end, the game's file table pointed there), then setup recompiles. The third scene (Emperor Soniel) needs the Japanese release and is not handled yet.
+
 ## Fixes
 
 - Title words drawn clean (no grain), "Attack" no longer drawn as "Memory Card", "slot 1" no longer clipped, "?" no longer doubled, Memory Card label's black box, side lines on the title in widescreen.
