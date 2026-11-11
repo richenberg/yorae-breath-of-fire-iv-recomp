@@ -10,8 +10,9 @@
 # Run from the game's folder (its shortcut) it is the game's launcher: quick
 # settings written to bof4.ini, and Play.
 #
-# A background.jpg (or .png) next to this script is drawn behind the window;
-# without one, an original background is painted. The window follows
+# Behind the window: a background.jpg (or .png) next to this script, else
+# the game's key art from its Steam store page (Get-StoreArt), else an
+# original background painted here. The window follows
 # Windows' language (Portuguese or English).
 #
 # Without a window (tests, scripts):
@@ -80,6 +81,29 @@ $F_Head = New-Object Drawing.Font($FamBold, 14, [Drawing.FontStyle]::Regular, [D
 $F_Body = New-Object Drawing.Font($FamBody, 13, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
 $F_Button = New-Object Drawing.Font($FamTitle, 30, [Drawing.FontStyle]::Italic, [Drawing.GraphicsUnit]::Pixel)
 
+# The game's key art, as its Steam store page shows it: fetched once (never
+# shipped with the project), kept in %LOCALAPPDATA%\BoF4Recomp; $null
+# without a connection.
+$StorePage = 'https://store.steampowered.com/app/4249150/'
+function Get-StoreArt {
+    $dir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'BoF4Recomp'
+    $file = Join-Path $dir 'store_art.jpg'
+    if (Test-Path $file) { return $file }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $wc = New-Object Net.WebClient
+        $wc.Headers.Add('Cookie', 'birthtime=0; mature_content=1')
+        $html = $wc.DownloadString($StorePage + '?l=english')
+        $m = [regex]::Match($html, 'https://[^"\s]+/apps/4249150/[0-9a-f]+/capsule_616x353\.jpg')
+        if (-not $m.Success) { return $null }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $wc.DownloadFile($m.Value, $file)
+        return $file
+    } catch {
+        return $null
+    }
+}
+
 # The background: the player's own picture, or an original one painted here
 # (night blue to ember, a glow behind the flame), darkened toward the left
 # where the settings sit.
@@ -89,6 +113,7 @@ function New-Background {
     $g.SmoothingMode = 'AntiAlias'
     $g.InterpolationMode = 'HighQualityBicubic'
     $own = @('background.jpg', 'background.png') | ForEach-Object { Join-Path $Here $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $own) { $own = Get-StoreArt }
     if ($own) {
         $img = [Drawing.Image]::FromFile($own)
         $s = [Math]::Max($W / $img.Width, $H / $img.Height)
@@ -181,6 +206,9 @@ function New-Flat($text, $x, $y, $w, $h, $back, $fore, $parent = $form) {
     $b.BackColor = $back
     $b.ForeColor = $fore
     $b.Cursor = [Windows.Forms.Cursors]::Hand
+    # No focus rectangle on the flat buttons.
+    $b.TabStop = $false
+    $b.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(0, 0, 0, 0)
     return $b
 }
 
