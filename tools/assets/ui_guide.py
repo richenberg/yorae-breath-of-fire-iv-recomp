@@ -15,6 +15,7 @@ Without it, every word whose box the picture draws is listed.
 """
 import glob
 import os
+import re
 import sys
 
 from PIL import Image, ImageDraw
@@ -48,7 +49,9 @@ def main():
         "",
     ]
     count = 0
-    for path in sorted(glob.glob(os.path.join(folder, "*.png"))):
+    # In the order Windows Explorer shows them (numbers by value).
+    natural = lambda p: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", os.path.basename(p))]
+    for path in sorted(glob.glob(os.path.join(folder, "*.png")), key=natural):
         name = os.path.basename(path)
         p = name[:-4].split("_")
         if len(p) < 8:
