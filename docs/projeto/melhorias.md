@@ -96,9 +96,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 | Melhoria | Status | Notas |
 |---|---|---|
 | Extrator de texturas e sprites (PNG com as cores certas) | Feito | Painel › Sistema › "Gravar texturas": tudo o que é desenhado vai para `port/upscale/texturas/`, em `campo/mapa_XXXX`, `batalha`, `menus` e `outros`, sem repetir. Jogue pelas áreas que quer coletar. |
-| (detalhe anterior) | — | Em pastas por tipo e origem: campo, batalha, menus, fonte, efeitos, personagens. Nomes estáveis (hash), para o pacote reconhecer cada imagem. Feito a partir do disco do jogador, fora do git. |
 | Extrator de vídeos (o filme de abertura) | Feito | `tools/assets/extract_video.py`: `port/upscale/video/ZBOF4.mp4` e `frames/` (1379 PNG). |
-| (detalhe anterior) | — | `XA/ZBOF4.STR` em MP4/PNG por quadro, e o caminho de volta para um vídeo em alta resolução. |
 | Carregar os upscales no jogo | Novo | Via substituição em alta resolução (ADR 0006). |
 
 ## 7. Trapaças/Debug (aba escondida por padrão)
