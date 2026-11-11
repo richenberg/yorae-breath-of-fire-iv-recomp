@@ -42,6 +42,7 @@ Label :: struct {
 	size, dx, dy:   f32,
 	back:           u32, // the map's back texel (render/replace.odin)
 	sum:            u32, // the box's texels the map was built from, 0 none
+	clut_sum:       u32, // its CLUT's entries then (a fade rebuilds it)
 	// The box's sum (box_sum) with the label's own art in it, 0 any: VRAM
 	// holds other art at the same place on other screens (the save screen's
 	// Memory Card is a battle's Attack), so the map is built only over this.
@@ -144,7 +145,12 @@ labels_vblank :: proc() {
 	lang := i32(config.game_language != .English)
 	for &l in lb.labels {
 		sum := box_sum(&l)
-		if sum == 0 || (sum == l.sum && lang == l.lang) || (l.art != 0 && sum != l.art) {
+		// Its CLUT: a screen fading in or out has every entry alike (all white
+		// or black), and the map's ink and outline are chosen by brightness,
+		// so it is built only from a CLUT with contrast, and again when the
+		// CLUT changes.
+		clut_sum, flat := clut_state(&l)
+		if sum == 0 || flat || (sum == l.sum && clut_sum == l.clut_sum && lang == l.lang) || (l.art != 0 && sum != l.art) {
 			continue
 		}
 		if lb.print_sums {
@@ -157,7 +163,7 @@ labels_vblank :: proc() {
 		entries := l.title ? label_map(&l, f, l.text[lang]) : label_map_ui(&l, f, l.text[lang])
 		tp := u32(l.bpp == 8 ? 1 : 0)
 		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries, l.back)
-		l.sum, l.lang = sum, lang
+		l.sum, l.lang, l.clut_sum = sum, lang, clut_sum
 	}
 }
 
@@ -185,6 +191,22 @@ box_sum :: proc(l: ^Label) -> u32 {
 		}
 	}
 	return opaque ? s | 1 : 0
+}
+
+// A sum of the label's CLUT entries, and whether they are all alike.
+@(private = "file")
+clut_state :: proc(l: ^Label) -> (sum: u32, flat: bool) {
+	n := l.bpp == 8 ? 256 : 16
+	first := render.vram[(l.clut_y & 511) * render.VRAM_W + (l.clut_x & 1023)]
+	flat = true
+	for i in 0 ..< n {
+		c := render.vram[(l.clut_y & 511) * render.VRAM_W + ((l.clut_x + i32(i)) & 1023)]
+		sum = sum * 31 + u32(c)
+		if i > 0 && c != first {
+			flat = false
+		}
+	}
+	return
 }
 
 @(private = "file")
@@ -487,14 +509,18 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	plate: i32 = -1
 	top: i32 = 0
 	for c, i in count {
-		if i > 0 && c > top {
+		// An ink or outline set by hand is never the plate (a bold outline
+		// can outnumber the plate's texels).
+		if i > 0 && c > top && i32(i) != l.ink && i32(i) != l.outline {
 			top, plate = c, i32(i)
 		}
 	}
 	// A plate: one colour fills much of a box that is mostly opaque (small
 	// tags such as HP. are half letters).
-	has_plate := top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
-	ink, out := l.ink, l.outline
+	// labels.tsv outline -3: the old word is outlined letters over the
+	// window, whatever fills its box (no plate; the outline chosen).
+	has_plate := l.outline != -3 && top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
+	ink, out := l.ink, l.outline == -3 ? -1 : l.outline
 	bright, dark := i32(-1), i32(-1)
 	far: f32 = -1
 	for c, i in count {

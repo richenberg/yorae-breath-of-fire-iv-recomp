@@ -1,5 +1,6 @@
 # Words the game draws as pictures (menus, title), redrawn in TrueType by qol/labels.odin.
-# page_x page_y bpp clut_x clut_y u v w h en pt font ink outline size dx dy
+# page_x page_y bpp clut_x clut_y u v w h en pt font ink outline size dx dy [art]
+#   outline: -1 chosen, -2 none, -3 chosen and no plate; art: box_sum of the label's own art (BOF4_LABEL_SUMS)
 #   | breaks a line. font: ui (Mulish ExtraBold), text (the text font) or title (Crimson Pro italic).
 #   ink / outline: palette index of the letter / its outline, -1 = chosen automatically, -2 = no outline.
 #   size: 1 = fit the box; dx dy: shift in texels (0.25 steps).
@@ -70,7 +71,7 @@
 832	0	4	0	241	224	122	11	9	OK	OK	ui	-1	-1	1	0	0
 832	0	4	0	241	237	122	10	9	Bk	Bk	ui	-1	-1	1	0	0
 832	0	4	0	241	224	134	12	9	Del	Del	ui	-1	-1	1	0	0
-832	0	4	48	241	130	1	42	20	Memory|Card	Cartão de|Memória	ui	-1	-1	1	0	0	2886249619
+832	0	4	48	241	130	1	42	20	Memory|Card	Cartão de|Memória	ui	1	6	1	0	0	2886249619
 640	0	8	0	499	2	2	185	20	PRESS START	PRESSIONE	title	-1	-1	1	0	0
 640	0	8	0	499	2	26	118	20	BUTTON	START	title	-1	-1	1	0	0
 640	0	8	0	499	2	50	155	20	NEW GAME	NOVO JOGO	title	-1	-1	1	0	0
