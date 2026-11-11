@@ -85,8 +85,17 @@ game_rect :: proc() -> sdl.Rect {
 }
 
 // Widescreen: the frame's projection is squeezed (gte.wide_k) and the
-// picture stretched over the whole canvas.
+// picture stretched over the whole canvas. widescreen_allowed is the option
+// (with a canvas wider than 4:3); the game turns it on only on screens whose
+// picture is 3D (wide_set), so 2D screens keep their shape.
 widescreen := false
+widescreen_allowed := false
+
+// Turn widescreen on or off for the screen shown now.
+wide_set :: proc(on: bool) {
+	widescreen = on && widescreen_allowed
+	gte.wide_k = widescreen ? f64(WINDOW_W) / f64(canvas_w) : 1
+}
 
 // Where the game's picture is drawn.
 picture_rect :: proc() -> sdl.Rect {
@@ -159,8 +168,8 @@ window_apply :: proc(o: Window_Options) -> bool {
 		return false
 	}
 	canvas_w = max(WINDOW_W, i32(f64(WINDOW_H) * aspect_ratio(o.aspect) + 0.5))
-	widescreen = o.widescreen && canvas_w > WINDOW_W
-	gte.wide_k = widescreen ? f64(WINDOW_W) / f64(canvas_w) : 1
+	widescreen_allowed = o.widescreen && canvas_w > WINDOW_W
+	wide_set(widescreen)
 	if sdl.RenderSetLogicalSize(host.renderer, canvas_w, WINDOW_H) != 0 {
 		fmt.eprintln("SDL_RenderSetLogicalSize:", sdl.GetError())
 		return false

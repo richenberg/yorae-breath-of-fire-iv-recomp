@@ -399,6 +399,7 @@ init :: proc() -> bool {
 @(private = "file")
 vblank :: proc() {
 	speed_follow_mode()
+	wide_follow_mode()
 	painel_vblank()
 	scene_skip_vblank()
 	bestiary_vblank()

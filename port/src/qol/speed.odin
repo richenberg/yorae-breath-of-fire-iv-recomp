@@ -108,3 +108,16 @@ minigame_resident :: proc() -> bool {
 	}
 	return false
 }
+
+// Widescreen only where the picture is the field's 3D: the field and its
+// events (FLD_MAIN in the engine slot). Logos, the title, menus, movies,
+// battles and the world map stay 4:3 for now.
+@(private)
+wide_follow_mode :: proc() {
+	mode := cpu.lhu(GAME_MODE)
+	field := cpu.lw(SLOT_ENGINE) == FLD_MAIN && (mode == GAME_MODE_FIELD || mode == 4 || mode == 6)
+	host.wide_set(field)
+}
+
+@(private = "file")
+FLD_MAIN :: 0x0f // FLD_MAIN.EMI's overlay id, as the engine slot's first word
