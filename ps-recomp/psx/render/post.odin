@@ -140,6 +140,12 @@ post_now :: proc() -> Post {
 	p := post_field()
 	if scene_3d {
 		p.tilt, p.motes = tilt_shift, dust_motes
+		// The game's own fixed cameras leave no depth in the picture (only
+		// the host camera's world has it): Focus there blurs as tilt-shift
+		// does, the far top and the near bottom, the leader's middle sharp.
+		if depth_of_field && p.focus == 0 && p.tilt == 0 {
+			p.tilt = FOCUS_TILT
+		}
 	}
 	p.glow, p.scan, p.mask, p.aa = scene_glow, crt_scan, crt_mask, anti_alias
 	p.k = i32(shown_target().shift)
@@ -343,6 +349,8 @@ picture_blur :: #force_inline proc(c: u32, p: ^Post, px, row, fh: i32) -> u32 {
 // Where the tilt-shift starts (256ths of the half height from the middle)
 // and the blur's level the glow starts from.
 TILT_FROM :: 72
+// Focus's tilt-shift under the game's cameras.
+FOCUS_TILT :: 170
 GLOW_FROM :: 150
 
 // Scanlines (the lower half of each PS1 line darkened, at k > 0) and an
