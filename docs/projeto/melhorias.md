@@ -89,6 +89,16 @@ O port carrega os pacotes; o projeto não produz nem distribui o conteúdo deles
 | Ícones de itens e habilidades em alta resolução | Novo | Via pacote. |
 | Trilha sonora HD / arranjada | Novo | Via pacote. |
 
+## 6b. Extração de recursos para upscale
+
+Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo para pastas organizadas, para fazer upscale de tudo e devolver ao jogo pelo pacote de texturas (ADR 0003 e 0006).
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Extrator de texturas e sprites (PNG com as cores certas) | Novo | Em pastas por tipo e origem: campo, batalha, menus, fonte, efeitos, personagens. Nomes estáveis (hash), para o pacote reconhecer cada imagem. Feito a partir do disco do jogador, fora do git. |
+| Extrator de vídeos (o filme de abertura) | Novo | `XA/ZBOF4.STR` em MP4/PNG por quadro, e o caminho de volta para um vídeo em alta resolução. |
+| Carregar os upscales no jogo | Novo | Via substituição em alta resolução (ADR 0006). |
+
 ## 7. Trapaças/Debug (aba escondida por padrão)
 
 | Melhoria | Status | Notas |
