@@ -152,3 +152,15 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 | HUD da batalha em TrueType (Hp, Ap, números da caixa pequena) | Feito (falta Enter Command) | Hp e Ap marcados `loose` em `labels.tsv`; os números já eram TrueType. "Enter Command" é desenhado como polígono, e a troca de rótulos só vale para retângulos. |
 | Renderizar direto na resolução do monitor (6x, 8x, 9x) | Em andamento | Hoje o quadro vai da GPU para a memória da CPU e volta, e a 8x isso custa 134 MB por quadro (13 fps). Mostrar o quadro direto da GPU e aceitar escalas que não sejam potência de 2. |
 
+## 11. Conteúdo censurado na versão americana (pedido do usuário)
+
+Diferente do conteúdo cortado (seção 6/10): cenas e textos que a localização americana alterou em relação à japonesa.
+
+| Censura | O que mudou | Viabilidade |
+|---|---|---|
+| Morte do Imperador Soniel | Na versão japonesa, Fou-Lu decapita Soniel (em silhueta) e senta no trono diante do corpo, com Yuna assistindo. Na americana, a cena escurece antes. | A pesquisar: saber se os gráficos e o roteiro da parte cortada ainda estão no disco americano. Se faltarem, só um disco japonês tem os dados. |
+| Banho de Nina e Ursula no lago; Ursula baixando as calças diante dos marinheiros | Encurtadas nas primeiras tiragens americanas e removidas nas seguintes e na europeia. | A pesquisar: descobrir de qual tiragem é o disco do usuário e se as cenas ainda estão nos arquivos. |
+| Scias bêbado | No japonês ele tem problema com bebida e fala arrastado; no inglês virou uma gagueira. | Só texto: a tradução PT-BR pode devolver a fala embriagada. |
+
+Fontes: [TCRF](https://tcrf.net/Breath_of_Fire_IV), [Giant Bomb](https://wiki-origin.giantbomb.com/wiki/Games/Breath%5Fof%5FFire%5FIV), [Wikipedia: lista de jogos censurados](https://en.wikipedia.org/wiki/List_of_regionally_censored_video_games).
+
