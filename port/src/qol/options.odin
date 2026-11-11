@@ -99,7 +99,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 81
+OPTION_COUNT :: 82
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -146,6 +146,7 @@ options_init :: proc() {
 		{page = .Pace, section = "text", key = "scene_skip", label = "Skip scenes", help = "Hold Start in a scene to rush through it", value = &config.scene_skip},
 		{page = .Pace, section = "battle", key = "skip_seen", label = "Skip seen", help = "Hurry through skill cinematics seen once", value = &config.battle_skip_seen},
 		{page = .System, section = "ui", key = "language", label = "Language", help = "Language of the Painel and the port's notices", value = &config.ui_language},
+		{page = .System, section = "assets", key = "dump", label = "Dump art", help = "Write the textures drawn to upscale/texturas/ for upscaling", value = &config.assets_dump},
 		{page = .System, section = "text", key = "game_language", label = "Game text", help = "Language of the game's text (translations/ from extract.py)", value = &config.game_language},
 		{page = .System, section = "audio", key = "pc_music", label = "PC music", help = "Music of the PC release (pc_dir in bof4.ini names its folder)", value = &config.audio_pc_music, restart = restart_pc_music},
 		{page = .System, section = "audio", key = "music_volume", label = "Music vol", help = "Volume of the PC music", value = &config.audio_music_volume, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true},

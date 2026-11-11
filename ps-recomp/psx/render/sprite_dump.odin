@@ -8,6 +8,7 @@ package psx_render
 
 import "core:fmt"
 import "core:hash"
+import "core:os"
 
 import "ps:core"
 
@@ -16,7 +17,7 @@ import "ps:core"
 @(private = "file")
 SPRITE_MIN :: 8 // smaller rectangles (font, sparks) are skipped
 @(private = "file")
-SPRITE_LIMIT :: 20000
+SPRITE_LIMIT :: 400000
 
 @(private = "file")
 sprites: struct {
@@ -27,6 +28,20 @@ sprites: struct {
 sprite_dump_init :: proc() {
 	sprites.dir = core.env("SPRITES", context.allocator)
 }
+
+// Start or stop dumping into dir ("" stops), as SPRITES does: a port's
+// option to collect the game's art for upscaling.
+sprite_dump_dir_set :: proc(dir: string) {
+	if dir == sprites.dir {
+		return
+	}
+	delete(sprites.dir)
+	sprites.dir = dir == "" ? "" : fmt.aprintf("%s", dir)
+}
+
+// The folder under the dump directory the next sprites go to (the port
+// names it by screen: field map, battle, menu), "" for the directory itself.
+sprite_dump_subdir := ""
 
 @(private)
 sprite_dump :: proc(vs: []Vertex, m: ^Prim_Mode) {
@@ -75,7 +90,14 @@ sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode) {
 		return
 	}
 	sprites.seen[key] = true
-	path := fmt.tprintf("%s/%d_%d_%d_%d_%d_%d_%dx%d.png", sprites.dir, gpu.tex_x, gpu.tex_y, m.clut_x, m.clut_y, u0, v0, w, h)
+	dir := sprites.dir
+	if sprite_dump_subdir != "" {
+		dir = fmt.tprintf("%s/%s", sprites.dir, sprite_dump_subdir)
+		if !os.exists(dir) {
+			os.make_directory_all(dir)
+		}
+	}
+	path := fmt.tprintf("%s/%d_%d_%d_%d_%d_%d_%dx%d.png", dir, gpu.tex_x, gpu.tex_y, m.clut_x, m.clut_y, u0, v0, w, h)
 	if !core.png_write(path, rgba, int(w), int(h), 4) {
 		fmt.eprintln(core.ENV_PREFIX + "SPRITES: png write failed:", path)
 	}

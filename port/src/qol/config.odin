@@ -284,6 +284,7 @@ Config :: struct {
 	game_language:         Language,
 	text_ttf:              bool,
 	text_font:             string,
+	assets_dump:           bool,
 }
 
 config := Config {
@@ -410,6 +411,7 @@ vblank :: proc() {
 	bestiary_vblank()
 	translate_vblank()
 	font_replace_vblank()
+	assets_dump_vblank()
 	controls_vblank()
 	button_icons_vblank()
 	tracker_vblank()
@@ -629,6 +631,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.turbo_toggle)
 	case section == "window" && key == "fps_counter":
 		return parse_bool(value, &config.fps_counter)
+	case section == "assets" && key == "dump":
+		return parse_bool(value, &config.assets_dump)
 	case section == "text" && key == "ttf":
 		return parse_bool(value, &config.text_ttf)
 	case section == "text" && key == "font":

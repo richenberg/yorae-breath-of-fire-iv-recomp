@@ -68,6 +68,10 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "tracker": return "Mestres", "Comando Mestres no menu do acampamento", true
 		case "alerts": return "Aviso de Mestres", "Aviso quando um Mestre pode ensinar", true
 		}
+	case "assets":
+		switch key {
+		case "dump": return "Gravar texturas", "Grava as texturas desenhadas em upscale/texturas/ para upscale", true
+		}
 	case "ui":
 		switch key {
 		case "language": return "Idioma", "Idioma do Painel e dos avisos do port", true
