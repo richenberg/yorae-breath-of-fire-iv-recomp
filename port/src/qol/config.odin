@@ -287,6 +287,7 @@ Config :: struct {
 	text_title_font:       string,
 	text_label_font:       string,
 	text_font_scale:       f64,
+	window_sharpen:        f64,
 	assets_dump:           bool,
 }
 
@@ -344,6 +345,7 @@ config := Config {
 	game_language          = .English,
 	text_ttf               = true,
 	text_font_scale        = 1.15,
+	window_sharpen         = 0.5,
 }
 
 @(private)
@@ -402,6 +404,7 @@ init :: proc() -> bool {
 	bios.pad_set_rumble(1)
 	host.mouse_drag = config.camera_mouse
 	host.fps_shown = config.fps_counter
+	render.sharpen = i32(config.window_sharpen * 256)
 	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && font_replace_init() && labels_init() && painel_init()
 }
 
@@ -640,6 +643,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.assets_dump)
 	case section == "text" && key == "ttf":
 		return parse_bool(value, &config.text_ttf)
+	case section == "window" && key == "sharpen":
+		return parse_range(value, 0, 1, &config.window_sharpen)
 	case section == "text" && key == "font_scale":
 		return parse_range(value, 0.7, 1.6, &config.text_font_scale)
 	case section == "text" && key == "label_font":

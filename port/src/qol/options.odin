@@ -99,7 +99,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 82
+OPTION_COUNT :: 83
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -135,6 +135,7 @@ options_init :: proc() {
 		{page = .Balance, section = "battle", key = "timed_attacks", label = "Timed attacks", help = "Press as an attack lands for bonus damage", value = &config.battle_timed_attacks},
 		{page = .Balance, section = "battle", key = "timed_parry", label = "Parry", help = "Press as an enemy attack lands to block it", value = &config.battle_timed_parry},
 		{page = .Balance, section = "battle", key = "balance", label = "Rebalance", help = "Tougher enemies, magic pays, less late cash", value = &config.battle_balance},
+		{page = .Enemies, section = "window", key = "sharpen", label = "Sharpen", help = "Edge sharpening (FidelityFX CAS) before the upscale to the window", value = &config.window_sharpen, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_sharpen},
 		{page = .Enemies, section = "battle", key = "enemy_ai", label = "Enemy AI", help = "Enemy smarts: targets, heals, elements, buffs", value = &config.battle_enemy_ai},
 		{page = .Enemies, section = "battle", key = "ai_by_strength", label = "By strength", help = "Tougher enemies think harder, up to Enemy AI", value = &config.battle_ai_by_strength},
 		{page = .Enemies, section = "battle", key = "ai_moods", label = "Moods", help = "Enemy personalities react to how the fight goes", value = &config.battle_ai_moods},
@@ -416,6 +417,11 @@ apply_effects :: proc() {
 @(private = "file")
 apply_fps :: proc() {
 	host.fps_shown = config.fps_counter
+}
+
+@(private = "file")
+apply_sharpen :: proc() {
+	render.sharpen = i32(config.window_sharpen * 256)
 }
 
 @(private = "file")

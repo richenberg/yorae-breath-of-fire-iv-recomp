@@ -40,6 +40,18 @@ void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	if (p.x < area.z && p.y < area.w) {
 		uint c = rgb_at(area.xy + p);
+		// Contrast-adaptive sharpening (post.odin cas_pixel), vig.w its strength.
+		if (pc.u.vig.w > 0) {
+			ivec2 q = area.xy + p;
+			vec3 cc = vec3(lanes(c)), nn = vec3(lanes(rgb_at(q + ivec2(0, -1)))), ss = vec3(lanes(rgb_at(q + ivec2(0, 1))));
+			vec3 ww = vec3(lanes(rgb_at(q + ivec2(-1, 0)))), ee = vec3(lanes(rgb_at(q + ivec2(1, 0))));
+			vec3 mn = min(cc, min(min(nn, ss), min(ww, ee)));
+			vec3 mx = max(cc, max(max(nn, ss), max(ww, ee)));
+			vec3 amp = sqrt(clamp(min(mn, 255.0 - mx) / max(mx, vec3(1.0)), 0.0, 1.0));
+			vec3 kk = amp * (-1.0 / (8.0 - 3.0 * float(pc.u.vig.w) / 256.0));
+			vec3 v = (cc + kk * (nn + ss + ww + ee)) / (1.0 + 4.0 * kk);
+			c = c & 0xff000000u | pack(ivec3(clamp(v + 0.5, 0.0, 255.0)));
+		}
 		ivec2 n = area.zw >> k;
 		ivec3 sx = split(p.x, n.x, k), sy = split(p.y, n.y, k);
 		int z = int(c >> 25 & 63u);

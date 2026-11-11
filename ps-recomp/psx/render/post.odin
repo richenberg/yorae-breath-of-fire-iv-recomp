@@ -20,6 +20,8 @@
 // own switch is the field code's).
 package psx_render
 
+import "core:math"
+
 import "core:simd"
 import cpu "../cpu"
 
@@ -197,4 +199,31 @@ post_pixel :: #force_inline proc(c: u32, p: ^Post, bloom: bool, px, row, fw, fh:
 		out = vignette_apply(out, px, row, fw, fh)
 	}
 	return out & 0xffffff
+}
+
+// Contrast-adaptive sharpening (AMD FidelityFX CAS / FSR 1's RCAS, not a
+// PS1 feature), 0..256: each pixel of the hi-res picture pushed away from
+// its four neighbours as much as its local contrast allows, before the
+// window's smooth upscale, so the picture keeps its edges on a large
+// display. The GPU backend does the same in frame.comp (vig.w).
+sharpen: i32 = 0
+
+// Pixel c sharpened against its neighbours n, s, w, e (XRGB8888).
+cas_pixel :: proc(c, n, s, w, e: u32) -> u32 {
+	if sharpen <= 0 {
+		return c
+	}
+	out: u32 = 0
+	peak := -1 / (8 - 3 * f32(sharpen) / 256)
+	for sh in ([3]u32{16, 8, 0}) {
+		cc := f32(c >> sh & 255)
+		nn, ss, ww, ee := f32(n >> sh & 255), f32(s >> sh & 255), f32(w >> sh & 255), f32(e >> sh & 255)
+		mn := min(cc, nn, ss, ww, ee)
+		mx := max(cc, nn, ss, ww, ee)
+		amp := math.sqrt(clamp(min(mn, 255 - mx) / max(mx, 1), 0, 1))
+		k := amp * peak
+		v := (cc + k * (nn + ss + ww + ee)) / (1 + 4 * k)
+		out |= u32(clamp(v + 0.5, 0, 255)) << sh
+	}
+	return out | c & 0xff000000
 }

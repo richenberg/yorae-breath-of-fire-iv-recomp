@@ -181,6 +181,9 @@ painel_init :: proc() -> bool {
 // Which tab an option goes on, and the heading of its section there.
 @(private = "file")
 place :: proc(o: Option) -> (Tab, string) {
+	if o.section == "window" && o.page != .Display && o.page != .Look {
+		return .Graphics, "Visual"
+	}
 	switch o.section {
 	case "text":
 		return .Gameplay, "Texto"

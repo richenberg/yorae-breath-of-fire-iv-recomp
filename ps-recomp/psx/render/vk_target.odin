@@ -640,7 +640,7 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 		size_k = {t.w, t.h, i32(t.shift), 0},
 		fx     = {i32(bloom_effects), BLOOM_GAIN, i32(post.grade.on), 0},
 		dof    = {post.focus, DOF_BAND, DOF_RAMP, 0},
-		vig    = {i32(post.vignette), VIGNETTE_FROM, VIGNETTE_MOST, 0},
+		vig    = {i32(post.vignette), VIGNETTE_FROM, VIGNETTE_MOST, sharpen},
 		grade  = cols,
 	}
 	intrinsics.volatile_store((^u32)(g.frame_lit.ptr), 0)
