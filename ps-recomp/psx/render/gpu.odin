@@ -2139,6 +2139,7 @@ exec_polygon :: proc(words: []u32) {
 	case .Screen, .Sprite:
 	}
 	sprite_dump(vs[:verts], &m)
+	backdrop_add(vs[:verts], &m)
 	if m.textured && m.raw {
 		for &v in vs {
 			v.r, v.g, v.b = 0x80, 0x80, 0x80

@@ -19,6 +19,7 @@ import sdl "vendor:sdl2"
 import "ps:core"
 import cpu "ps:psx/cpu"
 import host "ps:psx/host"
+import render "ps:psx/render"
 
 @(private)
 GAME_MODE_FIELD :: 2
@@ -119,13 +120,40 @@ wide_follow_mode :: proc() {
 	engine := cpu.lw(SLOT_ENGINE)
 	// Every mode but battle while FLD_MAIN runs: the field also draws while
 	// the mode still says loading (fading in after a menu or a door).
-	field := engine == FLD_MAIN && mode != MODE_BATTLE
-	// The camp menu redraws only what changed and reuses what VRAM holds, so
-	// narrowing its windows in the hi-res target leaves stale pieces: it stays
-	// 4:3 with filled sides until its windows can be told apart reliably.
-	host.wide_set(field, field)
+	// The camp menu runs over FLD_MAIN: its backdrop drawn last frame says it
+	// is the screen shown (the mode says 3 through its fade back to the field
+	// too, so the mode cannot tell). It stays 4:3, its backdrop drawn on its
+	// own widening the sides: narrowing its windows leaves stale pieces, as it
+	// redraws only what changed.
+	render.backdrop_clut = cpu.lw(SLOT_MENU) == CAMP_MENU_ID ? CAMP_BACKDROP_CLUT : -1
+	// It draws on every other vblank: shown while drawn in the last few.
+	if render.backdrop_total != wide_backdrop_seen {
+		wide_backdrop_seen = render.backdrop_total
+		wide_backdrop_age = 0
+	} else if wide_backdrop_age < BACKDROP_HOLD {
+		wide_backdrop_age += 1
+	}
+	menu := wide_backdrop_age < BACKDROP_HOLD
+	field := engine == FLD_MAIN && mode != MODE_BATTLE && !menu
+	// Text boxes are narrowed only where the field redraws all of its picture
+	// each frame (control, events, camera turns): a menu fading in under mode 3
+	// keeps what it drew, so a narrowed piece would stay.
+	narrow := mode == GAME_MODE_FIELD || mode == 4 || mode == 6
+	host.wide_set(field, field, narrow)
 }
 
 
 @(private = "file")
 FLD_MAIN :: 0x0f // FLD_MAIN.EMI's overlay id, as the engine slot's first word
+
+@(private = "file")
+wide_backdrop_seen: u64
+@(private = "file")
+wide_backdrop_age: int = BACKDROP_HOLD
+@(private = "file")
+BACKDROP_HOLD :: 4
+
+@(private = "file")
+CAMP_MENU_ID :: 0x11 // the camp menu's overlay id in SLOT_MENU
+@(private = "file")
+CAMP_BACKDROP_CLUT :: 0x3f80 // the CLUT word of the camp menu's backdrop pieces

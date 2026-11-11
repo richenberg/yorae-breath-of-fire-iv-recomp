@@ -97,14 +97,14 @@ widescreen_allowed := false
 // over the canvas, with 2D primitives narrowed back (render.narrow_k); lens
 // also squeezes the 3D projection (a 3D screen sees wider). keep names a
 // backdrop's CLUT that stretches with the picture (-1 none).
-wide_set :: proc(picture, lens: bool, keep: i32 = -1) {
+wide_set :: proc(picture, lens: bool, narrow := true, keep: i32 = -1) {
 	// The picture on screen was drawn a frame ago (the game draws into one
 	// buffer while the other shows), with the lens set then.
 	wide_shown = widescreen
 	widescreen = picture && widescreen_allowed
 	k := f64(WINDOW_W) / f64(canvas_w)
 	gte.wide_k = widescreen && lens ? k : 1
-	render.narrow_k = widescreen ? f32(k) : 1
+	render.narrow_k = widescreen && narrow ? f32(k) : 1
 	render.narrow_keep = keep
 }
 
@@ -386,6 +386,9 @@ edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
 		return
 	}
 	g := game_rect()
+	if backdrop_fill(g) {
+		return
+	}
 	// The picture's outer band, mirrored back and forth out to the window's
 	// edge: menus keep their windows clear of it, so it is their backdrop,
 	// and alternate copies meet without seams.
@@ -401,6 +404,61 @@ edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
 		sdl.RenderCopyEx(host.renderer, tex, &left_src, &l, 0, nil, flip)
 		sdl.RenderCopyEx(host.renderer, tex, &right_src, &r, 0, nil, flip)
 	}
+}
+
+// A menu's backdrop drawn on its own (render.backdrop_pix): the sides show
+// it mirrored from inside its frame (BACKDROP_FRAME columns in), so its
+// ornament runs on out of the picture with no window or text in it.
+@(private)
+backdrop: struct {
+	tex:    ^sdl.Texture,
+	failed: bool,
+	have:   bool, // the last frame drew a backdrop
+}
+
+@(private)
+BACKDROP_FRAME :: 16
+
+// Upload a backdrop drawn since the last frame; reports whether there is one.
+@(private)
+backdrop_update :: proc() -> bool {
+	if render.backdrop_drawn == 0 {
+		backdrop.have = false
+		return false
+	}
+	render.backdrop_drawn = 0
+	if backdrop.tex == nil && !backdrop.failed {
+		backdrop.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, render.BACKDROP_W, render.BACKDROP_H)
+		backdrop.failed = backdrop.tex == nil
+	}
+	if backdrop.failed {
+		return false
+	}
+	sdl.UpdateTexture(backdrop.tex, nil, &render.backdrop_pix[0], render.BACKDROP_W * 4)
+	render.backdrop_pix = {}
+	backdrop.have = true
+	return true
+}
+
+@(private)
+backdrop_fill :: proc(g: sdl.Rect) -> bool {
+	if !window.paused {
+		backdrop_update()
+	}
+	if !backdrop.have {
+		return false
+	}
+	mode: sdl.ScaleMode = window.opts.filter == .Linear ? .Linear : .Nearest
+	sdl.SetTextureScaleMode(backdrop.tex, mode)
+	// The side's width in backdrop pixels (a 320-wide frame shown 640 wide).
+	w := min(g.x * render.BACKDROP_W / WINDOW_W, render.BACKDROP_W - BACKDROP_FRAME)
+	left_src := sdl.Rect{BACKDROP_FRAME, 0, w, render.BACKDROP_H}
+	right_src := sdl.Rect{render.BACKDROP_W - BACKDROP_FRAME - w, 0, w, render.BACKDROP_H}
+	left := sdl.Rect{0, 0, g.x, WINDOW_H}
+	right := sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
+	sdl.RenderCopyEx(host.renderer, backdrop.tex, &left_src, &left, 0, nil, .HORIZONTAL)
+	sdl.RenderCopyEx(host.renderer, backdrop.tex, &right_src, &right, 0, nil, .HORIZONTAL)
+	return true
 }
 
 // Width of the picture's outer band mirrored into the sides, in PS1 pixels
