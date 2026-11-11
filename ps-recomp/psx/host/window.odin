@@ -413,8 +413,14 @@ edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
 backdrop: struct {
 	tex:    ^sdl.Texture,
 	failed: bool,
-	have:   bool, // the last frame drew a backdrop
+	have:   bool, // a backdrop drawn in the last BACKDROP_HOLD vblanks
+	at:     u64, // the vblank (cpu.presents) one was last drawn
 }
+
+// The game draws a menu's backdrop on every other vblank: the last one drawn
+// stays this many vblanks, so the sides do not blink.
+@(private)
+BACKDROP_HOLD :: 6
 
 @(private)
 BACKDROP_FRAME :: 16
@@ -423,9 +429,10 @@ BACKDROP_FRAME :: 16
 @(private)
 backdrop_update :: proc() -> bool {
 	if render.backdrop_drawn == 0 {
-		backdrop.have = false
-		return false
+		backdrop.have = backdrop.have && cpu.presents - backdrop.at < BACKDROP_HOLD
+		return backdrop.have
 	}
+	backdrop.at = cpu.presents
 	render.backdrop_drawn = 0
 	if backdrop.tex == nil && !backdrop.failed {
 		backdrop.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, render.BACKDROP_W, render.BACKDROP_H)
