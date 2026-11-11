@@ -877,6 +877,7 @@ commit_planned :: proc(k: int) {
 @(private = "file")
 turn_order :: proc() {
 	plan_settle()
+	achievements_round()
 	combo_menu.turn_order()
 	// Every member's action this round, for Repeat next round.
 	for m in 0 ..< PARTY_COUNT {

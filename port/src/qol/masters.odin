@@ -72,7 +72,7 @@ MAX_COMBO_HITS :: 0x8011b694 // u8
 ENCOUNTERS :: 0x8011b67c // u32
 @(private = "file")
 BALL_RANK :: 0x8011b6e4 // u8, 5 = Tin, 10 = Platinum
-@(private = "file")
+@(private)
 RYU_LEVEL :: 0x8011a956 // u16
 @(private = "file")
 FISH_POINTS :: 0x8011b95c
@@ -283,6 +283,19 @@ masters_select :: proc(pressed: u16) {
 			return
 		}
 	}
+}
+
+// Masters met, and masters whose every reward is given (achievements).
+masters_counts :: proc() -> (met, done: int) {
+	for m, i in MASTERS {
+		if master_met(i) {
+			met += 1
+			if master_next(i, m) >= m.tiers {
+				done += 1
+			}
+		}
+	}
+	return
 }
 
 // Whether the party has met master i. A master with a pupil has been met

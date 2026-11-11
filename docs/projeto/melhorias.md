@@ -53,7 +53,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Combo dog (combos) | Upstream | Reaproveitar no Guia. |
 | Bestiário (inclui o que dá para aprender via Observe) | Feito | Registra cada inimigo na primeira batalha (`bestiary.txt`). Inimigos ainda não encontrados não aparecem. |
 | Galeria de recordes da pesca | Novo | |
-| Conquistas locais (todos os Mestres, todos os peixes, todas as transformações de dragão…) | Novo | Só locais, sem Steam. |
+| Conquistas locais (todos os Mestres, todos os peixes, todas as transformações de dragão…) | Feito (13) | Mestres (1, 6, os 12, todos os ensinamentos de um), primeiro combo, combo de 10.000 numa rodada, golpes de 1.000 e 9.999, primeiro dragão, Ryu nível 30 e 60, 100 mil e 500 mil Zenny. Valem para todos os saves do computador e ficam em `port/conquistas.txt`. Aparecem com um aviso na tela e no Painel › GUIA (Quadrado alterna com o Bestiário). Faltam os peixes (o jogo ainda não foi mapeado nessa parte). |
 | Conquistas nativas, com RetroAchievements opcional | Novo | Pedido do usuário: desafios próprios (pescar todos os peixes lendários, um combo de 10.000+ de dano), com integração opcional ao RetroAchievements. Ponto em aberto: o RetroAchievements reconhece o jogo pelo hash do disco e lê a memória do PS1. Num recomp a RAM do PS1 existe, mas é preciso confirmar se o rcheevos aceita o port. |
 | Áudio posicional 3D / estéreo moderno | Novo | Pan e volume dos efeitos seguem a câmera 360° conforme ela gira pelo cenário. Depende de saber a posição de quem emite cada som no SPU. |
 

@@ -435,6 +435,7 @@ init :: proc() -> bool {
 vblank :: proc() {
 	speed_follow_mode()
 	wide_follow_mode()
+	achievements_vblank()
 	painel_vblank()
 	scene_skip_vblank()
 	bestiary_vblank()

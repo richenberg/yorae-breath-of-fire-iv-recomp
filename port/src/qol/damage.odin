@@ -89,6 +89,7 @@ hp_apply :: proc() {
 		}
 		scaled := i32(min(f64(dealt) * rate + 0.5, limit))
 		if scaled == dealt {
+			hit_counted(target, record)
 			damage.apply()
 			return
 		}
@@ -102,6 +103,15 @@ hp_apply :: proc() {
 		if .Game in core.trace.active {
 			core.tracef(.Game, "damage: target %d %d -> %d", target, dealt, scaled)
 		}
+		hit_counted(target, record)
 	}
 	damage.apply()
+}
+
+// A hit on an enemy, as dealt, for the achievements.
+@(private = "file")
+hit_counted :: proc(target, record: u32) {
+	if target >= ENEMY_IDS {
+		achievements_hit(i32(cpu.lw(record + HIT_DAMAGE)))
+	}
 }

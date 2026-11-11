@@ -833,6 +833,8 @@ draw_preset :: proc(on: bool, y, left, right: int) {
 @(private = "file")
 guide: struct {
 	row, top: int,
+	// Square: the Bestiary (false) or the achievements.
+	feats:    bool,
 }
 
 @(private = "file")
@@ -851,6 +853,14 @@ guide_step :: proc(dir: int) {
 
 @(private = "file")
 guide_input :: proc(pressed: u16) {
+	if pressed & host.PAD_SQUARE != 0 {
+		guide.feats = !guide.feats
+		guide.row, guide.top = 0, 0
+		return
+	}
+	if guide.feats {
+		return
+	}
 	if pressed & host.PAD_DOWN != 0 {
 		guide_step(1)
 	}
@@ -887,6 +897,11 @@ KIND_NAMES := [4][2]string {
 
 @(private = "file")
 guide_draw :: proc(left, right: int) {
+	if guide.feats {
+		feats_draw(left, right)
+		return
+	}
+	font_text(tr("□ Conquistas", "□ Achievements"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
 	if bestiary.count == 0 {
 		wrap(tr("Nenhum inimigo registrado ainda. Cada inimigo entra no Guia na primeira batalha contra ele.", "No enemies recorded yet. Each enemy enters the Guide in the first battle against it."), left, ROWS_Y, right - left, COL_DIM)
 		return
@@ -982,5 +997,28 @@ guide_draw :: proc(left, right: int) {
 		font_text(name, x, y, known ? COL_DIM : COL_CHANGED)
 		text_right(known ? tr("aprendida", "learned") : tr("não aprendida", "not learned"), right, y, known ? COL_DIM : COL_CHANGED)
 		y += ROW_H
+	}
+}
+
+// The achievements, unlocked first in their order, then the locked ones
+// dimmed; Square goes back to the Bestiary.
+@(private = "file")
+feats_draw :: proc(left, right: int) {
+	pt := config.ui_language == .Portuguese
+	font_text(fmt.tprintf("%s  %d / %d", tr("Conquistas", "Achievements"), achievements_unlocked(), ACHIEVEMENT_COUNT), left + 4, ROWS_Y - 4, COL_HEAD)
+	font_text(tr("□ Bestiário", "□ Bestiary"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
+	y := ROWS_Y + ROW_H + 6
+	for pass in 0 ..< 2 {
+		for a, i in ACHIEVEMENTS {
+			got := achievements.unlocked[i] != 0
+			if got != (pass == 0) {
+				continue
+			}
+			mark := got ? "★" : "☆"
+			font_text(mark, left + 4, y, got ? COL_TOP : COL_DIM)
+			font_text(a.name[pt ? 0 : 1], left + 22, y, got ? COL_TEXT : COL_DIM)
+			font_text(a.desc[pt ? 0 : 1], left + 200, y, COL_DIM, .Small)
+			y += ROW_H
+		}
 	}
 }

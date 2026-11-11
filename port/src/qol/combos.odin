@@ -119,6 +119,7 @@ combos_vblank :: proc() {
 	case FIRST_COMBO ..= LAST_COMBO:
 		bit = 1 << (skill - FIRST_COMBO)
 		combo_count_use(int(skill - FIRST_COMBO))
+		achievements_combo()
 	case FIRST_SPECIAL ..= LAST_SPECIAL:
 		bit = 1 << (SPECIALS_BIT + skill - FIRST_SPECIAL)
 	case:
