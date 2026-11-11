@@ -102,7 +102,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 95
+OPTION_COUNT :: 96
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -151,6 +151,7 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "contrast", label = "Contrast", help = "Picture contrast", value = &config.window_contrast, lo = 0.5, hi = 1.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Picture, section = "window", key = "saturation", label = "Saturation", help = "Colour strength", value = &config.window_saturation, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Picture, section = "window", key = "temperature", label = "Temperature", help = "Cooler (bluer) or warmer (yellower)", value = &config.window_temperature, lo = -1, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Enemies, section = "battle", key = "repeat", label = "Repeat (R2)", help = "R2 at the command menu repeats last round's spell or skill", value = &config.battle_repeat},
 		{page = .Enemies, section = "battle", key = "enemy_ai", label = "Enemy AI", help = "Enemy smarts: targets, heals, elements, buffs", value = &config.battle_enemy_ai},
 		{page = .Enemies, section = "battle", key = "ai_by_strength", label = "By strength", help = "Tougher enemies think harder, up to Enemy AI", value = &config.battle_ai_by_strength},
 		{page = .Enemies, section = "battle", key = "ai_moods", label = "Moods", help = "Enemy personalities react to how the fight goes", value = &config.battle_ai_moods},

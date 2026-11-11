@@ -293,6 +293,17 @@ combo_menu: struct {
 	count, row, top:                   int,
 	enemy:                             int, // 0..5, the single target
 	plan:                              Combo_Plan,
+	// Repeating a member's last spell or skill ([battle] repeat, R2 at the
+	// command menu): each member's action of the last round, the member
+	// asked for (-1 none) and whether its Magic command is being driven.
+	last_act: [PARTY_COUNT]struct {
+		type:   u8,
+		target: u8,
+		skill:  u16,
+		set:    bool,
+	},
+	repeat:   int,
+	repeating: bool,
 }
 
 @(private)
@@ -321,6 +332,7 @@ combo_menu_init :: proc() -> bool {
 		}
 	}
 	combo_menu.plan = {auto = -1, armed = -1}
+	combo_menu.repeat = -1
 	return true
 }
 
@@ -330,6 +342,8 @@ combo_menu_vblank :: proc() {
 	if cpu.lhu(GAME_MODE) != MODE_BATTLE {
 		combo_menu.shown = false
 		combo_menu.plan = {auto = -1, armed = -1}
+		combo_menu.last_act = {}
+		combo_menu.repeat, combo_menu.repeating = -1, false
 		return
 	}
 	plan_settle()
@@ -593,6 +607,13 @@ combo_menu_buttons :: proc(held: u16) -> u16 {
 		return 0
 	}
 	if !combo_menu.shown {
+		if config.battle_repeat && down & host.PAD_R2 != 0 && at_command_menu() && combo_menu.plan.auto < 0 {
+			actor := int(i8(cpu.lbu(BATTLE_STATE + INPUT_ACTOR)))
+			if l := combo_menu.last_act[actor]; l.set && l.type == TYPE_MAGIC {
+				combo_menu.repeat = actor
+			}
+			return held &~ host.PAD_R2
+		}
 		if config.battle_combo_command && down & host.PAD_SELECT != 0 && at_command_menu() && combo_menu.plan.auto < 0 {
 			list_open()
 			return 0
@@ -718,6 +739,16 @@ main_menu :: proc() {
 	if plan.armed >= 0 {
 		plan^ = {auto = -1, armed = -1}
 	}
+	if combo_menu.repeat >= 0 && u8(combo_menu.repeat) == actor && !plan.active && cpu.lbu(MENU_BUSY) == 0 {
+		combo_menu.repeat = -1
+		combo_menu.repeating = true
+		cpu.sb(BATTLE_STATE + INPUT_MODE, MODE_MENU)
+		cpu.sh(BATTLE_STATE + INPUT_FLAGS, cpu.lhu(BATTLE_STATE + INPUT_FLAGS) | FLAG_MENU)
+		cpu.sb(BATTLE_STATE + INPUT_COMMAND, COMMAND_MAGIC)
+		cpu.sb(BATTLE_STATE + INPUT_MENU, MENU_CHOSEN)
+		return
+	}
+	combo_menu.repeat = -1
 	for k in 0 ..< 2 {
 		if !plan.active || plan.members[k] != actor {
 			continue
@@ -808,6 +839,11 @@ chosen_line :: proc() -> int {
 @(private = "file")
 spell_init :: proc() {
 	plan := &combo_menu.plan
+	if combo_menu.repeating {
+		combo_menu.repeating = false
+		commit_repeat()
+		return
+	}
 	k := plan.auto
 	if k < 0 || !plan.active || u32(plan.members[k]) != cpu.lbu(BATTLE_STATE + INPUT_ACTOR) {
 		combo_menu.spell_init()
@@ -842,6 +878,11 @@ commit_planned :: proc(k: int) {
 turn_order :: proc() {
 	plan_settle()
 	combo_menu.turn_order()
+	// Every member's action this round, for Repeat next round.
+	for m in 0 ..< PARTY_COUNT {
+		p := party_combatant(u32(m))
+		combo_menu.last_act[m] = {u8(cpu.lbu(p + C_TYPE)), u8(cpu.lbu(p + C_TARGET)), u16(cpu.lhu(p + C_SKILL)), committed_slot(u8(m)) >= 0}
+	}
 	plan := combo_menu.plan
 	combo_menu.plan = {auto = -1, armed = -1}
 	if !plan.active || plan.pending[0] || plan.pending[1] {
@@ -1064,4 +1105,31 @@ c_name :: proc(p: u32, buf: []u8) -> string {
 		n += 1
 	}
 	return string(buf[:n])
+}
+
+// The choosing member's last spell or skill into its record and on to the
+// game's commit, as commit_planned; a fallen enemy target moves to the next
+// one standing.
+@(private = "file")
+commit_repeat :: proc() {
+	actor := int(i8(cpu.lbu(BATTLE_STATE + INPUT_ACTOR)))
+	l := combo_menu.last_act[actor]
+	target := l.target
+	if int(target) >= FIRST_ENEMY && int(target) < FIRST_ENEMY + ENEMY_COUNT && !enemy_standing(int(target) - FIRST_ENEMY) {
+		target, _ = skill_target(l.skill, next_enemy(int(target) - FIRST_ENEMY, 1))
+	}
+	rec := cpu.lw(ACTION_PTR)
+	cpu.sb(rec + REC_TARGET, u32(target))
+	cpu.sh(rec + REC_SKILL, u32(l.skill))
+	character := cpu.lbu(party_combatant(u32(actor)) + C_CHAR)
+	cursor := cpu.lhu(BATTLE_STATE + INPUT_CURSORS + character * 2)
+	cpu.sb(SPELL_WINDOW + 12, cursor & 7)
+	cpu.sb(SPELL_WINDOW + 13, cursor >> 8)
+	cpu.sb(SPELL_WINDOW + 14, cursor >> 3 & 0x1f)
+	cpu.sb(BATTLE_STATE + INPUT_MODE, MODE_SPELL)
+	cpu.sb(BATTLE_STATE + INPUT_SUB, SUB_COMMIT)
+	cpu.sb(BATTLE_STATE + INPUT_SUBSTEP, 0)
+	if .Game in core.trace.active {
+		core.tracef(.Game, "repeat: member %d skill %d target %d", actor, l.skill, target)
+	}
 }

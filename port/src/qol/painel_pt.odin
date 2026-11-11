@@ -40,6 +40,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "enemy_ai": return "IA dos inimigos", "Esperteza: alvos, curas, elementos, melhorias", true
 		case "ai_by_strength": return "Por força", "Inimigos fortes pensam mais, até a IA escolhida", true
 		case "ai_moods": return "Humores", "Personalidades reagem ao rumo da luta", true
+		case "repeat": return "Repetir (R2)", "R2 no menu de comandos repete a magia ou habilidade da rodada anterior", true
 		case "skip_seen": return "Pular já vistas", "Acelera cinemáticas de habilidade já vistas", true
 		}
 	case "move":

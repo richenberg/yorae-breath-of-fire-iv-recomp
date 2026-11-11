@@ -291,6 +291,7 @@ Config :: struct {
 	window_brightness:     f64,
 	window_hd2d:           bool,
 	assets_load:           bool,
+	battle_repeat:         bool,
 	window_tilt_shift:     f64,
 	window_scene_glow:     f64,
 	window_dust_motes:     f64,
@@ -360,6 +361,7 @@ config := Config {
 	window_sharpen         = 0.5,
 	window_contrast        = 1,
 	assets_load            = true,
+	battle_repeat          = true,
 	window_saturation      = 1,
 }
 
@@ -657,6 +659,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.turbo_toggle)
 	case section == "window" && key == "fps_counter":
 		return parse_bool(value, &config.fps_counter)
+	case section == "battle" && key == "repeat":
+		return parse_bool(value, &config.battle_repeat)
 	case section == "assets" && key == "load":
 		return parse_bool(value, &config.assets_load)
 	case section == "assets" && key == "dump":
