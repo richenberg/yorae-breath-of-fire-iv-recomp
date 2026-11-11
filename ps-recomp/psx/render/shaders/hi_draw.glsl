@@ -328,7 +328,8 @@ void main() {
 				v = clamp((sp.y + 128) >> 8, min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
 			}
 		}
-		if ((fl & F_TEXTURED) != 0 && (pc.pack.v[0] != 0u || pc.u.pixel_art != 0) && zpass == 0) {
+		bool poly_rep = (fl & (F_TEXTURED | F_DEPTH | F_PERSP | F_Z_PLANE)) == F_TEXTURED && P.w.y != 0;
+		if ((fl & F_TEXTURED) != 0 && (pc.pack.v[0] != 0u || pc.u.pixel_art != 0 || poly_rep) && zpass == 0) {
 			if ((fl & (F_DEPTH | F_PERSP)) == (F_DEPTH | F_PERSP)) {
 				fu = clamp((sp.x - (u << 8) + 128) >> 4, 0, 15);
 				fv = clamp((sp.y - (v << 8) + 128) >> 4, 0, 15);
@@ -340,6 +341,29 @@ void main() {
 		if ((fl & F_READ_OK) != 0) {
 			u = clamp(u, (P.m.z << 16) >> 16, P.m.z >> 16);
 			v = clamp(v, (P.m.w << 16) >> 16, P.m.w >> 16);
+		}
+		// A replaced region under a flat polygon (prim_queue's queue_tri):
+		// its map entry by texture coordinate, as a rectangle's.
+		if (poly_rep && zpass == 0) {
+			int S = (P.w.z >> 16) & 15;
+			int mu = ((u - (P.w.z & 255)) << S) + (fu >> (4 - S));
+			int mv = ((v - ((P.w.z >> 8) & 255)) << S) + (fv >> (4 - S));
+			if (mu >= 0 && mv >= 0 && mu < P.w.y && mv < P.w.w) {
+				uint e = pc.vram.v[P.w.x + mv * P.w.y + mu];
+				if ((e >> 24) == 0u) {
+					rep_none = true;
+				} else {
+					rep_glyph = true;
+					u = int(e & 255u);
+					v = int((e >> 8) & 255u);
+					rep_cov = float((e >> 16) & 255u) / 255.0;
+					if ((e >> 24) == 2u) {
+						uint b = pc.vram.v[P.w.x - 1];
+						rep_on_back = true;
+						rep_back = ivec2(int(b & 255u), int((b >> 8) & 255u));
+					}
+				}
+			}
 		}
 		if ((fl & (F_SMOOTH | F_TEXTURED)) == (F_SMOOTH | F_TEXTURED) && zpass == 0) {
 			ivec4 lo = ivec4(min(us.x, min(us.y, us.z)), max(us.x, max(us.y, us.z)),

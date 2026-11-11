@@ -203,6 +203,16 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 		p.w = {i32(tri.pw.w[0]), i32(tri.pw.w[1]), i32(tri.pw.w[2]), i32(tri.pw.shift)}
 	}
 	p.e = {m.cover.weight, 0, m.cover.clear, f32(m.sharp)}
+	// A replaced region (replace.odin) under a flat screen polygon (the
+	// battle's command buttons, damage numbers): its map, looked up by
+	// texture coordinate (w is free: no perspective, no depth plane).
+	if !tri.persp && !m.depth && m.textured {
+		u0, u1 := min(v0.u, v1.u, v2.u), max(v0.u, v1.u, v2.u)
+		t0, t1 := min(v0.v, v1.v, v2.v), max(v0.v, v1.v, v2.v)
+		if r, ok := replace_find(&e.st, m, u0, t0, max(u1 - u0, 1), max(t1 - t0, 1)); ok {
+			p.w = {VRAM_W * VRAM_H / 2 + r.at, r.w << r.scale, r.u0 | r.v0 << 8 | i32(r.scale) << 16, r.h << r.scale}
+		}
+	}
 	if m.z_mode != .Off && e.z_key != 0 {
 		f += {.Z_Test}
 		if m.z_mode == .Write {f += {.Z_Write}}

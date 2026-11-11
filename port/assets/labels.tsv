@@ -146,3 +146,9 @@
 960	0	4	0	240	96	184	12	12	8	8	ui	1	-2	1.4	0	0
 960	0	4	0	240	108	184	12	12	9	9	ui	1	-2	1.4	0	0
 960	0	4	0	240	120	184	12	12	:	:	ui	1	-2	1.4	0	0
+# The battle's command buttons and its Enter Command sign.
+832	0	4	32	241	144	0	48	13	Attack	Atacar	ui	-1	-1	1	0	0	802896377
+832	0	4	32	241	144	16	48	13	Special	Especial	ui	-1	-1	1	0	0	2160137697
+832	0	4	32	241	144	32	48	13	Use Item	Usar item	ui	-1	-1	1	0	0	263541149
+832	0	4	32	241	144	48	48	13	Guard	Defender	ui	-1	-1	1	0	0	203238239
+832	0	4	64	241	96	0	48	35	Enter|Command	Escolha|o comando	ui	-1	-1	0.85	0	0	248815777
