@@ -48,6 +48,8 @@ Label :: struct {
 	// Memory Card is a battle's Attack), so the map is built only over this.
 	art:            u32,
 	loose:          bool, // labels.tsv loose: drawn inside a larger box
+	// A cleaned picture (texture pack) covers the box: no plate needed.
+	cleaned:        bool,
 	lang:           i32,
 }
 
@@ -152,7 +154,8 @@ labels_vblank :: proc() {
 		// so it is built only from a CLUT with contrast, and again when the
 		// CLUT changes.
 		clut_sum, flat := clut_state(&l)
-		if sum == 0 || flat || (sum == l.sum && clut_sum == l.clut_sum && lang == l.lang) || (l.art != 0 && sum != l.art) {
+		cleaned := render.pack_covers(l.page_x, l.page_y, u32(l.bpp == 8 ? 1 : 0), l.clut_x, l.clut_y, l.u, l.v, l.u + l.w - 1, l.v + l.h - 1)
+		if sum == 0 || flat || (sum == l.sum && clut_sum == l.clut_sum && lang == l.lang && cleaned == l.cleaned) || (l.art != 0 && sum != l.art) {
 			continue
 		}
 		if lb.print_sums {
@@ -162,10 +165,11 @@ labels_vblank :: proc() {
 		if !f.ok {
 			continue
 		}
+		l.cleaned = cleaned
 		entries := l.title ? label_map(&l, f, l.text[lang]) : label_map_ui(&l, f, l.text[lang])
 		tp := u32(l.bpp == 8 ? 1 : 0)
 		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries, l.back, l.loose)
-		l.sum, l.lang, l.clut_sum = sum, lang, clut_sum
+		l.sum, l.lang, l.clut_sum, l.cleaned = sum, lang, clut_sum, cleaned
 	}
 }
 
@@ -521,7 +525,7 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	// tags such as HP. are half letters).
 	// labels.tsv outline -3: the old word is outlined letters over the
 	// window, whatever fills its box (no plate; the outline chosen).
-	has_plate := l.outline != -3 && top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
+	has_plate := l.outline != -3 && !l.cleaned && top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
 	ink, out := l.ink, l.outline == -3 ? -1 : l.outline
 	bright, dark := i32(-1), i32(-1)
 	far: f32 = -1

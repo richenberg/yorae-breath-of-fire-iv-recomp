@@ -144,3 +144,15 @@ pack_check :: proc(set: proc(at: int, v: u32)) {
 		}
 	}
 }
+
+// Whether an active picture of the pack covers texels u0..u1, v0..v1 of a
+// page with that CLUT: a word redrawn there (qol/labels.odin) shows that cleaned
+// picture round its letters instead of a plate.
+pack_covers :: proc(tex_x, tex_y: i32, tp: u32, clut_x, clut_y, u0, v0, u1, v1: i32) -> bool {
+	for c in tex_pack.checks {
+		if c.active && c.tex_x == tex_x && c.tex_y == tex_y && c.tp == tp && tex_pack.words[c.rec + 2] == u32(clut_x) | u32(clut_y) << 16 && c.u0 <= u0 && c.v0 <= v0 && c.u1 >= u1 && c.v1 >= v1 {
+			return true
+		}
+	}
+	return false
+}
