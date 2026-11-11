@@ -1,0 +1,53 @@
+# Changes from upstream bof4-recomp
+
+This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-armor/bof4-recomp) (forked at `019605d`). What the upstream port already changes from the PS1 game is in [docs/port-changes.md](docs/port-changes.md); this file lists what this fork adds on top. The full catalogue with status and notes (in Portuguese) is [docs/projeto/melhorias.md](docs/projeto/melhorias.md), and the decisions behind it are in [docs/projeto/adr/](docs/projeto/adr/).
+
+## Install and launch
+
+- Borderless launcher and installer (`Install.bat`, or the one-file `BoF4-Installer.exe` that downloads the source): picks the disc image, the GOG folder and the install folder, gets Visual Studio Build Tools (winget) and Odin `dev-2026-10`, recompiles on the player's machine, copies the game and makes shortcuts. Installed, it is the game's launcher: quick settings and Play. Its background is the game's key art fetched from the Steam store page (never shipped), or an original one.
+- Executable icon (original art).
+- README in English.
+
+## Options panel (F1 or hold Select+Start)
+
+- Overlay with tabs (Graphics, Game, Battle, Controls, Guide), mouse and keyboard, reset to defaults, Portuguese or English, Inter font.
+- Presets: Original, Recommended, Custom (picture options are left out of presets).
+- Guide tab: bestiary and achievements.
+
+## Text and translation
+
+- Brazilian Portuguese translation from the PT-BR fan translation's texts (not its patch), item, skill and enemy names included; game language chosen in the panel.
+- Game text in a TrueType font (Mulish), title words in Crimson Pro, picture-words (menus, battle labels, HP/AP digits) redrawn in TrueType with the game's colours; labels only apply over their own art (hash-checked).
+
+## Widescreen
+
+- Aspect (4:3 to 32:9 or the monitor's) and window size; the 3D view widens, 2D keeps its shape.
+- Field and battles widened, their HUD narrowed back (rectangles stay rectangles so their TrueType text holds); menus and title stay 4:3 with their own backdrop on the sides, or a plain colour when the edge is plain.
+
+## Picture
+
+- FidelityFX CAS sharpening; brightness, contrast, saturation, temperature.
+- HD-2D style: tilt-shift, scene glow, dust motes, warm grade, vignette; Focus under the fixed cameras (tilt-shift); colour grade under every camera.
+- CRT scanlines and aperture mask; FXAA; pixel-art scaler (EPX with a diagonal cut); sprites lit by the ground around them.
+- Defaults: detail 4x with the smooth filter.
+
+## Upscaling
+
+- Texture packs: upscaled PNGs in `port/upscale/carregar/` drawn in full colour on the GPU, rectangles and polygons, sub-texel precise, only while VRAM holds the art they were made from.
+- Texture dumps as whole sheets (page + CLUT) named with the art's hash; automatic collection over every map, dungeon fight, boss, spell and menu (`tools/assets/collect_textures.py`); every disc texture block extracted for reference (`tools/assets/extract_textures.py`).
+- Opening movie: frames extracted (`tools/assets/extract_video.py`), upscaled frames loaded from `port/upscale/video/hd/`.
+
+## Audio
+
+- The PC release's soundtrack (GOG MP3s) in place of the PS1 sequences.
+
+## Convenience and accessibility
+
+- Turbo (F / R3), scene skip (hold Start), FPS counter, photo mode (F10, F12 saves), pause when unfocused exposed.
+- Battle: R2 repeats last round's spell or skill.
+- 33 local achievements (masters, combos, damage, dragons, fishing, faeries, level, Zenny, ending, platinum).
+- Text size, colour-blind correction, reduced flashes; minimap off by default.
+
+## Fixes
+
+- Title words drawn clean (no grain), "Attack" no longer drawn as "Memory Card", "slot 1" no longer clipped, "?" no longer doubled, Memory Card label's black box, side lines on the title in widescreen.
