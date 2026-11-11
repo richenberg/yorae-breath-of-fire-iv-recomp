@@ -15,6 +15,7 @@ package qol
 
 import "core:fmt"
 import "core:os"
+import "core:slice"
 import "core:strconv"
 import "core:strings"
 import stbtt "vendor:stb/truetype"
@@ -309,6 +310,60 @@ label_map :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	entry :: proc(u, v: i32, c: u8) -> u32 {
 		return u32(u) | u32(v) << 8 | u32(c) << 16 | 1 << 24
 	}
+	// The title's words are grained (dithered silver): a pixel taking its
+	// nearest ink texel comes out speckled. Each row takes instead one ink
+	// texel, the row's median in brightness, so the word keeps the old
+	// one's top-to-bottom shading, smooth; rows without ink take the
+	// nearest row's.
+	row_u := make([]i32, l.h, context.temp_allocator)
+	row_v := make([]i32, l.h, context.temp_allocator)
+	if l.title {
+		// Each row's median brightness, smoothed over its neighbours (the
+		// grain alternates light and dark rows), then the word's ink texel
+		// closest to it.
+		med := make([]f32, l.h, context.temp_allocator)
+		has := make([]bool, l.h, context.temp_allocator)
+		lumas := make([dynamic]f32, 0, l.w, context.temp_allocator)
+		for ty in i32(0) ..< l.h {
+			clear(&lumas)
+			for tx in i32(0) ..< l.w {
+				if class[ty * l.w + tx] == 1 {
+					append(&lumas, luma(l, idx[ty * l.w + tx]))
+				}
+			}
+			if len(lumas) > 0 {
+				slice.sort(lumas[:])
+				med[ty], has[ty] = lumas[len(lumas) / 2], true
+			}
+		}
+		for ty in i32(0) ..< l.h {
+			row_u[ty] = -1
+			sum, n: f32
+			for d in i32(-2) ..= 2 {
+				r := ty + d
+				if r >= 0 && r < l.h && has[r] {
+					sum += med[r]
+					n += 1
+				}
+			}
+			if n == 0 {
+				continue
+			}
+			want := sum / n
+			best := f32(1e9)
+			for k in i32(0) ..< l.w * l.h {
+				if class[k] != 1 {
+					continue
+				}
+				// Closest in brightness, then nearest in row.
+				dist := abs(luma(l, idx[k]) - want) * 8 + f32(abs(k / l.w - ty))
+				if dist < best {
+					best = dist
+					row_u[ty], row_v[ty] = l.u + k % l.w, l.v + k / l.w
+				}
+			}
+		}
+	}
 	for y in i32(0) ..< mh {
 		for x in i32(0) ..< mw {
 			tx, ty := x / S, y / S
@@ -326,6 +381,8 @@ label_map :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 			}
 			e: u32 = 0
 			switch {
+			case l.title && c > 0 && row_u[ty] >= 0:
+				e = entry(row_u[ty], row_v[ty], c)
 			case c >= 128 || (c > 0 && !has_plate):
 				if u, v := nearest(l, class, tx, ty, 1); u >= 0 {
 					e = entry(u, v, has_plate || ring > 0 && c >= 128 ? 255 : c)
