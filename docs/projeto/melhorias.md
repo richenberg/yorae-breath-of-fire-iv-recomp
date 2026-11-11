@@ -42,7 +42,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Slider de taxa de encontros (0%–200%) | Feito | Opção "Encontros" (0 desliga). |
 | Repetir última ação na batalha | Feito (magias e habilidades) | R2 no menu de comandos repete a magia ou habilidade da rodada anterior. Se o alvo caiu, passa para o próximo inimigo. Ataque simples, itens e defesa ainda não. Opção "Repetir (R2)" na aba Batalha. |
 | Informação na batalha: HP e fraquezas do inimigo, log de dano | Novo | Desligado por padrão. Só aparece para inimigos já vistos ou analisados com Observe (ligado ao Bestiário). |
-| Modo foto | Novo | Pausa, esconde a interface, câmera livre e zoom, captura em alta resolução. |
+| Modo foto | Feito (sem câmera livre) | F10 congela o jogo sem escurecer a tela e esconde minimapa, FPS e avisos. F12 salva a foto, no tamanho real da janela e com todos os efeitos, em `port/fotos/`. Funciona também fora do modo foto, e a foto nunca sai com o minimapa nem o FPS. O Painel (F1) abre por cima, para ajustar os efeitos antes. Falta: girar e aproximar a câmera com o jogo congelado. |
 | Timer na tela (IGT) e autosplitter do LiveSplit | Novo | |
 
 ## 3. Guia (aba do Painel)

@@ -286,6 +286,10 @@ osd_expire :: proc() {
 // Draw the label and toasts over the canvas; called by draw().
 @(private)
 osd_draw :: proc() {
+	if photo_mode {
+		menu_layer_draw()
+		return
+	}
 	inset_draw()
 	overlay_draw()
 	defer menu_layer_draw()

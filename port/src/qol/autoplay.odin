@@ -36,6 +36,7 @@
 //                     '/' stairs, '@' the leader), to plan routes, then
 //                     the raw attributes of the cells around the leader
 //   snap              take a snapshot (BOF4_DEBUG_DIR)
+//   photo on|off|take photo mode (F10) on or off, or save a photo (F12)
 //   edit              start or leave the map editor, as F4 (map_editor.odin)
 //   boss N            the next battle loads BWORLD/BOSS<N>.EMI (1..32) in
 //                     place of its area's enemies (BATTLE_AREA, BATTLE_BOSS),
@@ -189,6 +190,7 @@ Op :: enum u8 {
 	Point,
 	Grid,
 	Snap,
+	Photo,
 	Edit,
 	Quit,
 	Timeout,
@@ -533,6 +535,17 @@ parse_step :: proc(line: string) -> (s: Step, ok: bool) {
 		s.op = .Grid
 	case "snap":
 		s.op = .Snap
+	case "photo":
+		s.op = .Photo
+		if len(words) < 2 {
+			return
+		}
+		switch words[1] {
+		case "on": s.a = 1
+		case "off": s.a = 0
+		case "take": s.a = 2
+		case: return
+		}
 	case "edit":
 		s.op = .Edit
 	case "fight":
@@ -747,6 +760,13 @@ run_step :: proc(s: ^Step) -> bool {
 		return true
 	case .Snap:
 		host.snapshot_now()
+		return true
+	case .Photo:
+		if s.a == 2 {
+			host.photo_request()
+		} else {
+			host.photo_set(s.a == 1)
+		}
 		return true
 	case .Edit:
 		map_editor.toggle = true

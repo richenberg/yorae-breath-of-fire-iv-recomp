@@ -15,6 +15,7 @@ package psx_host
 
 import "base:runtime"
 import "core:fmt"
+import "core:os"
 import "core:time"
 import sdl "vendor:sdl2"
 
@@ -233,6 +234,19 @@ set_fullscreen :: proc(on: bool) -> bool {
 	return true
 }
 
+// Photo mode (F10): the game holds without the pause's dimming, and the
+// on-screen display (inset, counters, notices) is left out; F12 saves the
+// window's picture, at its own size, under PHOTO_DIR (the debug snapshot
+// instead while a debug folder is set). The notice of a photo saved in photo
+// mode waits for its end.
+photo_mode := false
+@(private)
+photo: struct {
+	due:  bool,
+	said: [dynamic]string,
+}
+PHOTO_DIR :: "fotos"
+
 // A feature's keys (the game's map editor), tried before the window's;
 // reports whether the key was used.
 key_hook: proc(k: sdl.KeyboardEvent) -> bool
@@ -263,6 +277,58 @@ menu_set :: proc(on: bool) {
 	set_paused(on, false)
 }
 
+// Save a photo at the next draw, as F12 does outside debug runs.
+photo_request :: proc() {
+	photo.due = true
+}
+
+// Enter or leave photo mode.
+photo_set :: proc(on: bool) {
+	if on == photo_mode {
+		return
+	}
+	photo_mode = on
+	set_paused(on, false)
+	if !on {
+		for s in photo.said {
+			osd_toast(s)
+			delete(s)
+		}
+		clear(&photo.said)
+	}
+}
+
+// The composed picture, before the on-screen display, into a PNG.
+@(private)
+photo_take :: proc() {
+	if !photo.due {
+		return
+	}
+	photo.due = false
+	pix, w, h, ok := window_pixels()
+	if !ok {
+		return
+	}
+	if !os.exists(PHOTO_DIR) {
+		os.make_directory_all(PHOTO_DIR)
+	}
+	now := time.now()
+	y, mo, d := time.date(now)
+	hh, mm, ss := time.clock(now)
+	path := fmt.tprintf("%s/BoF4_%04d%02d%02d_%02d%02d%02d_%03d.png", PHOTO_DIR, y, int(mo), d, hh, mm, ss, int(now._nsec % 1e9 / 1e6))
+	if !core.png_write(path, pix, int(w), int(h), 3) {
+		fmt.eprintln("photo: png write failed:", path)
+		return
+	}
+	said := fmt.aprintf("Foto salva: %s (%dx%d)", path, w, h)
+	if photo_mode {
+		append(&photo.said, said)
+	} else {
+		osd_toast(said)
+		delete(said)
+	}
+}
+
 // Window keys: fullscreen, pause and the debug snapshot. Reports whether the
 // key was used.
 @(private)
@@ -278,7 +344,15 @@ window_key :: proc(k: sdl.KeyboardEvent) -> bool {
 		return true
 	}
 	if sc == .F12 && core.input.keys[sc] == {} {
-		snapshot_request()
+		if core.env("DEBUG_DIR", context.temp_allocator) != "" {
+			snapshot_request()
+		} else {
+			photo.due = true
+		}
+		return true
+	}
+	if sc == .F10 && core.input.keys[sc] == {} && !menu_open {
+		photo_set(!photo_mode)
 		return true
 	}
 	if (sc == .PAUSE || sc == .P) && core.input.keys[sc] == {} && !menu_open {
@@ -357,6 +431,7 @@ pause_wait :: proc() {
 @(private)
 draw :: proc() {
 	compose()
+	photo_take()
 	osd_draw()
 	if host.dump_window && !window.paused && core.dump_due(cpu.presents) {
 		dump_window_picture("window")
@@ -496,7 +571,7 @@ compose :: proc() {
 			sdl.RenderCopy(host.renderer, host.held, &host.held_area, &dst)
 		}
 	}
-	if window.paused {
+	if window.paused && !photo_mode {
 		sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, PAUSE_DIM)
 		sdl.RenderFillRect(host.renderer, nil)
 	}
