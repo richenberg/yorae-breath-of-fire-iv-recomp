@@ -108,6 +108,9 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 			if !r.art_ok {
 				continue
 			}
+			if sprites_on() {
+				sprite_word_seen(&r, m.clut_x, m.clut_y)
+			}
 			return &r, true
 		}
 	}

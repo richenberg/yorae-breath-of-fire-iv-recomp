@@ -35,6 +35,7 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 
 - Texture packs: upscaled PNGs in `port/upscale/carregar/` drawn in full colour on the GPU, rectangles and polygons, sub-texel precise, only while VRAM holds the art they were made from.
 - Texture dumps as whole sheets (page + CLUT) named with the art's hash; automatic collection over every map, dungeon fight, boss, spell and menu (`tools/assets/collect_textures.py`); every disc texture block extracted for reference (`tools/assets/extract_textures.py`).
+- Interface sheets with redrawn words, for cleaning by hand: `tools/assets/ui_guide.py` lists each sheet's words (TEXTOS.txt) and frames them (guia/). The dump records which words the game really drew with each sheet's art (`_palavras/`), so a page that shows other art with the same CLUT on another screen is not listed with words it does not hold.
 - Opening movie: frames extracted (`tools/assets/extract_video.py`), upscaled frames loaded from `port/upscale/video/hd/`.
 
 ## Audio

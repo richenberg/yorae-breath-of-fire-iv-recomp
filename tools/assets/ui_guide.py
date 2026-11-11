@@ -7,6 +7,11 @@ names them: page, CLUT, box, depth, hash), lists the words of
 port/assets/labels.tsv that lie in it with their place in the picture, into
 TEXTOS.txt, and writes guia/<name>.png: the picture 4x on magenta with a red
 frame round each word to erase.
+
+The words a picture holds come from _palavras/<name>.txt, written by the
+texture dump beside each sheet: the boxes of the words the game drew with
+that very art (a page holds other art with the same CLUT on other screens).
+Without it, every word whose box the picture draws is listed.
 """
 import glob
 import os
@@ -25,8 +30,8 @@ def labels():
         f = line.rstrip("\n").split("\t")
         if line.startswith("#") or len(f) < 10:
             continue
-        px, py, bpp, _, _, u, v, w, h = map(int, f[:9])
-        out.append((px, py, bpp, u, v, w, h, f[9].replace("|", " ")))
+        px, py, bpp, cx, cy, u, v, w, h = map(int, f[:9])
+        out.append((px, py, bpp, cx, cy, u, v, w, h, f[9].replace("|", " ")))
     return out
 
 
@@ -48,20 +53,32 @@ def main():
         p = name[:-4].split("_")
         if len(p) < 8:
             continue
-        tx, ty, _, _, u0, v0 = map(int, p[:6])
+        tx, ty, cx0, cy0, u0, v0 = map(int, p[:6])
         w, h = map(int, p[6].split("x"))
         bpp = 4 if p[7] == "t0" else 8
-        found = [(t, u - u0, v - v0, lw, lh) for (px, py, b, u, v, lw, lh, t) in words
+        found = [(t, u - u0, v - v0, lw, lh, (cx, cy)) for (px, py, b, cx, cy, u, v, lw, lh, t) in words
                  if px == tx and py == ty and b == bpp and u < u0 + w and v < v0 + h and u + lw > u0 and v + lh > v0]
         im = Image.open(path).convert("RGBA")
         alpha = im.getchannel("A")
 
         def drawn(x, y, lw, lh):
             box = alpha.crop((max(x, 0), max(y, 0), min(x + lw, im.width), min(y + lh, im.height)))
-            return box.width > 0 and box.height > 0 and box.getbbox() is not None
+            # Mostly drawn: the page holds other art at other times, and a
+            # word's box only grazing this picture is not in it.
+            if x < 0 or y < 0 or x + lw > im.width or y + lh > im.height:
+                return False
+            hist = box.histogram()
+            return sum(hist[1:]) >= box.width * box.height * 0.6
 
         # Only words this picture holds drawn (its CLUT's screens drew them).
-        found = [e for e in found if drawn(e[1], e[2], e[3], e[4])]
+        side = os.path.join(folder, "_palavras", name[:-4] + ".txt")
+        if os.path.exists(side):
+            boxes = {tuple(map(int, l.split())) for l in open(side) if l.strip()}
+            found = [e for e in found if (e[1] + u0, e[2] + v0, e[3], e[4]) in boxes and
+                     e[1] >= 0 and e[2] >= 0 and e[1] + e[3] <= w and e[2] + e[4] <= h]
+        else:
+            # The label's own CLUT then (other CLUTs draw other screens).
+            found = [e for e in found if e[5] == (cx0, cy0) and drawn(e[1], e[2], e[3], e[4])]
         if not found:
             continue
         count += 1
@@ -70,7 +87,7 @@ def main():
         big = bg.resize((im.width * 4, im.height * 4), Image.NEAREST)
         d = ImageDraw.Draw(big)
         lines.append(name)
-        for t, x, y, lw, lh in sorted(found, key=lambda e: (e[2], e[1])):
+        for t, x, y, lw, lh, _ in sorted(found, key=lambda e: (e[2], e[1])):
             d.rectangle((x * 4, y * 4, (x + lw) * 4 - 1, (y + lh) * 4 - 1), outline=(255, 0, 0, 255), width=2)
             lines.append("  %-14s x %3d  y %3d  %3d x %2d" % (t, x, y, lw, lh))
         lines.append("")

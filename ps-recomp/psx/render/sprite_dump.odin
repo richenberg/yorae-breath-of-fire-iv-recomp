@@ -20,6 +20,7 @@ package psx_render
 
 import "core:fmt"
 import "core:os"
+import "core:sync"
 
 import "ps:core"
 
@@ -47,6 +48,34 @@ sprites: struct {
 	dir:    string,
 	sheets: map[u64]^Sheet,
 	tick:   int,
+	// The words drawn as their own rectangle (a replaced region's hit, not a
+	// frame drawn round it): page, CLUT, box and its texels' hash then, so a
+	// sheet names only the words its art really holds (the same place shows
+	// other art on other screens).
+	words:  map[u64]bool,
+	lock:   sync.Mutex,
+}
+
+sprites_on :: #force_inline proc() -> bool {
+	return sprites.dir != ""
+}
+
+@(private = "file")
+word_key :: proc(tex_x, tex_y: i32, tp: u32, clut_x, clut_y, u0, v0, w, h: i32, art: u64) -> u64 {
+	k := art
+	for n in ([9]i64{i64(tex_x), i64(tex_y), i64(tp), i64(clut_x), i64(clut_y), i64(u0), i64(v0), i64(w), i64(h)}) {
+		k = (k ~ u64(n)) * 0x100000001b3
+	}
+	return k
+}
+
+// A replaced region drawn as itself with this CLUT (replace_find).
+sprite_word_seen :: proc(r: ^Replace_Region, clut_x, clut_y: i32) {
+	art := tex_hash_vram(r.tex_x, r.tex_y, r.tp, r.u0, r.v0, r.u0 + r.w - 1, r.v0 + r.h - 1)
+	k := word_key(r.tex_x, r.tex_y, r.tp, clut_x, clut_y, r.u0, r.v0, r.w, r.h, art)
+	sync.mutex_lock(&sprites.lock)
+	sprites.words[k] = true
+	sync.mutex_unlock(&sprites.lock)
 }
 
 sprite_dump_init :: proc() {
@@ -228,6 +257,8 @@ sheet_write :: proc(s: ^Sheet) {
 	path := fmt.tprintf("%s/%d_%d_%d_%d_%d_%d_%dx%d_t%d_%016x.png", dir, s.tex_x, s.tex_y, s.clut_x, s.clut_y, s.u0, s.v0, w, h, s.tp, hsh)
 	if s.written != "" && s.written != path {
 		os.remove(s.written)
+		old := s.written[len(dir) + 1:]
+		os.remove(fmt.tprintf("%s/_palavras/%s.txt", dir, old[:len(old) - 4]))
 	}
 	if !core.png_write(path, rgba, int(w), int(h), 4) {
 		fmt.eprintln(core.ENV_PREFIX + "SPRITES: png write failed:", path)
@@ -235,6 +266,39 @@ sheet_write :: proc(s: ^Sheet) {
 	}
 	delete(s.written)
 	s.written = fmt.aprintf("%s", path)
+	sheet_words(s, dir, path)
+}
+
+// Beside the sheet, in _palavras/<name>.txt: the boxes (u v w h) of the
+// words drawn with this art, for tools/assets/ui_guide.py.
+@(private = "file")
+sheet_words :: proc(s: ^Sheet, dir, path: string) {
+	pw := page_w(s.tp)
+	out: [dynamic]u8
+	out.allocator = context.temp_allocator
+	sync.mutex_lock(&sprites.lock)
+	for &r in replace.regions {
+		if r.tex_x != s.tex_x || r.tex_y != s.tex_y || r.tp != s.tp || r.v0 + r.h > PAGE_H {
+			continue
+		}
+		art := tex_hash_rows(s.page[:], pw, tex_hx(s.tp, r.u0), tex_hx(s.tp, r.u0 + r.w - 1), r.v0, r.v0 + r.h - 1)
+		if word_key(r.tex_x, r.tex_y, r.tp, s.clut_x, s.clut_y, r.u0, r.v0, r.w, r.h, art) in sprites.words {
+			line := fmt.tprintf("%d %d %d %d\n", r.u0, r.v0, r.w, r.h)
+			append(&out, ..transmute([]u8)line)
+		}
+	}
+	sync.mutex_unlock(&sprites.lock)
+	wdir := fmt.tprintf("%s/_palavras", dir)
+	name := path[len(dir) + 1:]
+	txt := fmt.tprintf("%s/%s.txt", wdir, name[:len(name) - 4])
+	if len(out) == 0 {
+		os.remove(txt)
+		return
+	}
+	if !os.exists(wdir) {
+		os.make_directory_all(wdir)
+	}
+	_ = os.write_entire_file(txt, out[:])
 }
 
 // The halfword column of texel u at depth tp.
