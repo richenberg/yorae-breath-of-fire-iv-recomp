@@ -4,8 +4,8 @@
 # 0004): este instalador usa a imagem de disco do próprio jogador, obtém as
 # ferramentas (Visual Studio Build Tools e Odin), recompila e compila o port
 # nesta pasta e cria os atalhos com ícone. Rodado por Instalar.bat.
-# Sem janela (testes, scripts): -Cue <arquivo .cue> [-Gog <pasta>] [-NoShortcuts].
-param([string]$Cue = '', [string]$Gog = '', [switch]$NoShortcuts)
+# Sem janela (testes, scripts): -Disc <arquivo .cue> [-GogDir <pasta>] [-NoShortcuts].
+param([string]$Disc = '', [string]$GogDir = '', [switch]$NoShortcuts)
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -97,7 +97,7 @@ $log.Font = New-Object Drawing.Font('Consolas', 9)
 $form.Controls.Add($log)
 
 function Say($text) {
-    if ($Cue) { Write-Host $text }
+    if ($Disc) { Write-Host $text }
     $log.AppendText($text + "`r`n")
     [Windows.Forms.Application]::DoEvents()
 }
@@ -292,13 +292,13 @@ $install = {
         $status.Text = 'Pronto!'
         Say ''
         Say 'Instalação concluída. Abra o jogo pelo atalho "Breath of Fire IV". F1 abre o Painel de opções.'
-        if (-not $Cue) { [Windows.Forms.MessageBox]::Show('Instalação concluída! Abra o jogo pelo atalho "Breath of Fire IV".', 'Pronto') | Out-Null }
+        if (-not $Disc) { [Windows.Forms.MessageBox]::Show('Instalação concluída! Abra o jogo pelo atalho "Breath of Fire IV".', 'Pronto') | Out-Null }
         $script:failed = $false
     } catch {
         $status.Text = 'Erro'
         Say ''
         Say "ERRO: $($_.Exception.Message)"
-        if (-not $Cue) { [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Erro', 'OK', 'Error') | Out-Null }
+        if (-not $Disc) { [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Erro', 'OK', 'Error') | Out-Null }
         $script:failed = $true
     } finally {
         $go.Enabled = $true
@@ -306,9 +306,9 @@ $install = {
 }
 $go.Add_Click($install)
 
-if ($Cue) {
-    $cue.Text = $Cue
-    $gog.Text = $Gog
+if ($Disc) {
+    $cue.Text = $Disc
+    $gog.Text = $GogDir
     $short.Checked = -not $NoShortcuts
     & $install
     if ($script:failed) { exit 1 }
