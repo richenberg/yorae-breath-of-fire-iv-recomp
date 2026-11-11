@@ -109,15 +109,21 @@ minigame_resident :: proc() -> bool {
 	return false
 }
 
-// Widescreen only where the picture is the field's 3D: the field and its
-// events (FLD_MAIN in the engine slot). Logos, the title, menus, movies,
-// battles and the world map stay 4:3 for now.
+// Widescreen where the port knows the screen: the field and its events
+// (FLD_MAIN in the engine slot) see wider, with their text boxes narrowed
+// back. Logos, the title, movies, battles and the world map stay 4:3, their sides
+// filled from the picture's edges (host edges_fill).
 @(private)
 wide_follow_mode :: proc() {
 	mode := cpu.lhu(GAME_MODE)
-	field := cpu.lw(SLOT_ENGINE) == FLD_MAIN && (mode == GAME_MODE_FIELD || mode == 4 || mode == 6)
-	host.wide_set(field)
+	engine := cpu.lw(SLOT_ENGINE)
+	field := engine == FLD_MAIN && (mode == GAME_MODE_FIELD || mode == 4 || mode == 6)
+	// The camp menu redraws only what changed and reuses what VRAM holds, so
+	// narrowing its windows in the hi-res target leaves stale pieces: it stays
+	// 4:3 with filled sides until its windows can be told apart reliably.
+	host.wide_set(field, field)
 }
+
 
 @(private = "file")
 FLD_MAIN :: 0x0f // FLD_MAIN.EMI's overlay id, as the engine slot's first word

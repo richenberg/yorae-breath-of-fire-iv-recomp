@@ -11,6 +11,11 @@ package psx_render
 
 import gte "../gte"
 
+// Widescreen narrowing of 2D primitives in the hi-res target (gpu.odin
+// narrow_wanted): the factor (1 = off) and a backdrop CLUT word kept wide.
+narrow_k: f32 = 1
+narrow_keep: i32 = -1
+
 @(private)
 DEPTH_SLOT_BITS :: 17
 @(private)

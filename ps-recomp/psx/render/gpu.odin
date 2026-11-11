@@ -2060,6 +2060,43 @@ fan_convex :: proc(fan: []Vertex) -> bool {
 	return flips.x <= 2 && flips.y <= 2
 }
 
+// Widescreen: the window stretches the frame across a wider canvas, so in the
+// hi-res target 2D primitives (screen-space: menus, text, windows, faces)
+// are narrowed about the frame's centre by narrow_k to keep their shape.
+// Primitives spanning (nearly) the whole width stay, as fades and backdrops
+// should fill the wide picture, and so do those with the CLUT narrow_keep (a
+// menu's backdrop pieces, packed as the packet's CLUT word). 1 = off. VRAM is
+// never narrowed, so what the game reads back is the PS1's.
+
+// Spans this wide (VRAM pixels) or more fill the screen and are not narrowed.
+@(private = "file")
+NARROW_FULL :: 288
+
+@(private = "file")
+narrow_centre :: #force_inline proc() -> i32 {
+	return (gpu.off_x + 160) * gte.SUB_PIXEL
+}
+
+@(private = "file")
+narrow_wanted :: proc(m: ^Prim_Mode, x0, x1: i32) -> bool {
+	if narrow_k == 1 || x1 - x0 >= NARROW_FULL {
+		return false
+	}
+	if narrow_keep >= 0 && m.textured && m.clut_x == (narrow_keep & 0x3f) * 16 && m.clut_y == (narrow_keep >> 6) & 0x1ff {
+		return false
+	}
+	return true
+}
+
+@(private = "file")
+narrow_vertex :: #force_inline proc(v: Vertex) -> Vertex {
+	v := v
+	c := narrow_centre()
+	v.sx = c + i32(f32(v.sx - c) * narrow_k)
+	v.x = v.sx / gte.SUB_PIXEL
+	return v
+}
+
 @(private)
 exec_polygon :: proc(words: []u32) {
 	op := words[0] >> 24
@@ -2170,7 +2207,26 @@ exec_polygon :: proc(words: []u32) {
 		}
 	}
 	e := plot_env()
+	narrow := false
+	if shape.kind == .Screen && known == 0 {
+		x0, x1 := vs[0].x, vs[0].x
+		for v in vs[1:verts] {
+			x0, x1 = min(x0, v.x), max(x1, v.x)
+		}
+		narrow = narrow_wanted(&m, x0, x1)
+	}
 	for &t in drawn_targets() {
+		if narrow && t.shift > 0 {
+			n: [4]Vertex
+			for k in 0 ..< verts {
+				n[k] = narrow_vertex(vs[k])
+			}
+			draw_triangle(&t, &e, &m, n[0], n[1], n[2])
+			if verts == 4 {
+				draw_triangle(&t, &e, &m, n[1], n[2], n[3])
+			}
+			continue
+		}
 		if shape.kind == .World {
 			// A fan over a convex polygon: its triangles cover distinct
 			// pixels. Over any other, two of them can cover one pixel,
@@ -2234,7 +2290,22 @@ exec_rect :: proc(words: []u32) {
 	}
 	sprite_rect(u, v, w, h, &m)
 	e := plot_env()
+	narrow := narrow_wanted(&m, x, x + w)
 	for &t in drawn_targets() {
+		if narrow && t.shift > 0 {
+			// As a quad of two triangles, narrowed; texels map one per pixel
+			// across the rectangle as the rectangle draws them.
+			corner :: proc(x, y, u, v, r, g, b: i32) -> Vertex {
+				return {x = x, y = y, sx = x * gte.SUB_PIXEL, sy = y * gte.SUB_PIXEL, r = r, g = g, b = b, u = u, v = v}
+			}
+			a := narrow_vertex(corner(x, y, u, v, r, g, b))
+			bb := narrow_vertex(corner(x + w, y, u + w, v, r, g, b))
+			c := narrow_vertex(corner(x, y + h, u, v + h, r, g, b))
+			d := narrow_vertex(corner(x + w, y + h, u + w, v + h, r, g, b))
+			draw_triangle(&t, &e, &m, a, bb, c)
+			draw_triangle(&t, &e, &m, bb, c, d)
+			continue
+		}
 		rect_issue(&t, &e, &m, x, y, w, h, r, g, b, u, v)
 	}
 }

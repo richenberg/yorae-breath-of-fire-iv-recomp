@@ -23,6 +23,8 @@ import io "../io"
 import gpu "../gpu"
 import cpu "../cpu"
 import gte "../gte"
+import mdec "../mdec"
+import render "../render"
 
 Scale_Mode :: enum u8 {
 	Fit,     // largest 4:3 picture the window holds
@@ -91,15 +93,28 @@ game_rect :: proc() -> sdl.Rect {
 widescreen := false
 widescreen_allowed := false
 
-// Turn widescreen on or off for the screen shown now.
-wide_set :: proc(on: bool) {
-	widescreen = on && widescreen_allowed
-	gte.wide_k = widescreen ? f64(WINDOW_W) / f64(canvas_w) : 1
+// Set widescreen for the frame the game draws now: picture stretches it
+// over the canvas, with 2D primitives narrowed back (render.narrow_k); lens
+// also squeezes the 3D projection (a 3D screen sees wider). keep names a
+// backdrop's CLUT that stretches with the picture (-1 none).
+wide_set :: proc(picture, lens: bool, keep: i32 = -1) {
+	// The picture on screen was drawn a frame ago (the game draws into one
+	// buffer while the other shows), with the lens set then.
+	wide_shown = widescreen
+	widescreen = picture && widescreen_allowed
+	k := f64(WINDOW_W) / f64(canvas_w)
+	gte.wide_k = widescreen && lens ? k : 1
+	render.narrow_k = widescreen ? f32(k) : 1
+	render.narrow_keep = keep
 }
+
+// Whether the picture now shown was drawn widened (one frame behind wide_set).
+@(private)
+wide_shown := false
 
 // Where the game's picture is drawn.
 picture_rect :: proc() -> sdl.Rect {
-	return widescreen ? sdl.Rect{0, 0, canvas_w, WINDOW_H} : game_rect()
+	return wide_shown ? sdl.Rect{0, 0, canvas_w, WINDOW_H} : game_rect()
 }
 
 @(private)
@@ -169,7 +184,9 @@ window_apply :: proc(o: Window_Options) -> bool {
 	}
 	canvas_w = max(WINDOW_W, i32(f64(WINDOW_H) * aspect_ratio(o.aspect) + 0.5))
 	widescreen_allowed = o.widescreen && canvas_w > WINDOW_W
-	wide_set(widescreen)
+	if !widescreen_allowed {
+		wide_set(false, false)
+	}
 	if sdl.RenderSetLogicalSize(host.renderer, canvas_w, WINDOW_H) != 0 {
 		fmt.eprintln("SDL_RenderSetLogicalSize:", sdl.GetError())
 		return false
@@ -365,7 +382,7 @@ draw :: proc() {
 // leaving bars, and the window keeps its shape from screen to screen.
 @(private)
 edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
-	if !widescreen_allowed || widescreen || src.w <= 0 {
+	if !widescreen_allowed || wide_shown || src.w <= 0 || mdec.movie_playing() {
 		return
 	}
 	g := game_rect()
