@@ -563,7 +563,11 @@ compose :: proc() {
 		src := sdl.Rect{0, 0, fw, fh}
 		sdl.SetTextureAlphaMod(host.texture, 255)
 		edges_fill(host.texture, src)
-		sdl.RenderCopy(host.renderer, host.texture, &src, &dst)
+		if hd := movie_hd_texture(); hd != nil {
+			sdl.RenderCopy(host.renderer, hd, nil, &dst)
+		} else {
+			sdl.RenderCopy(host.renderer, host.texture, &src, &dst)
+		}
 		if host.fade > 0 {
 			// Eased both ends (smoothstep), so neither picture pops.
 			t := f32(host.fade) / (HOLD_FADE + 1)

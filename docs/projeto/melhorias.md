@@ -104,6 +104,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 | Melhoria | Status | Notas |
 |---|---|---|
 | Extrator de texturas e sprites (PNG com as cores certas) | Feito | Painel › Sistema › "Gravar texturas": tudo o que é desenhado vai para `port/upscale/texturas/`, em `campo/mapa_XXXX`, `batalha`, `menus` e `outros`, sem repetir. Jogue pelas áreas que quer coletar. |
+| Vídeo de abertura em alta | Feito (carregador) | Faça o upscale dos quadros de `port/upscale/video/frames/` (qualquer tamanho) e coloque-os, com os mesmos nomes (`ZBOF4_00001.png`…), em `port/upscale/video/hd/`. Durante o filme, cada quadro encontrado substitui o original. Quadro faltando mostra o original. |
 | Extrator de vídeos (o filme de abertura) | Feito | `tools/assets/extract_video.py`: `port/upscale/video/ZBOF4.mp4` e `frames/` (1379 PNG). |
 | Carregar os upscales no jogo | Feito | Coloque os PNGs ampliados (2x, 4x… até 16x), com o mesmo nome do dump, em `port/upscale/carregar/` (pode usar subpastas). São desenhados em cores próprias no lugar das originais, tanto em retângulos (2D) quanto em polígonos (3D), com precisão abaixo do texel. Só no desenho pela GPU. Painel › GRÁFICOS › Imagem › Carregar upscales. Nomes do dump: `paginaX_paginaY_clutX_clutY_u_v_LxA_tN.png`. |
 
