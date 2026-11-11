@@ -11,7 +11,13 @@ drawn lands once in port/upscale/texturas/, named so the texture loader
 finds the upscaled copy (port/upscale/carregar/). A map whose event never
 gives control back is left at its timeout; what it drew is kept.
 
-Without flags it does both maps and battles. Progress is kept in
+Spells: every skill id cast in turn (autoplay's `cast`) on a boss kept
+standing, the party unhurt, so each spell's and dragon form's art is drawn.
+Menus: each camp menu command opened and closed. The more the save has
+(party members, dragon forms, items), the more is drawn: a late save gives
+the most.
+
+Without flags it does all of them. Progress is kept in
 port/upscale/texturas/coleta.txt, so a stopped run picks up where it was.
 The files come from the player's own disc: they stay out of git.
 """
@@ -68,6 +74,31 @@ wait 900
 quit
 """
 
+# Skills cast one per command menu (autoplay's cast queue), on a sturdy boss
+# whose HP the cast refills; the party takes no damage (BOF4_CHEAT=hp).
+SPELLS = LOAD_SAVE + """until field
+boss 2
+{casts}fight start
+wait {wait}
+quit
+"""
+SKILLS = range(1, 256)
+SPELLS_PER_RUN = 12
+
+# The camp menu's commands, each opened and backed out of.
+MENU_COMMANDS = 9
+
+
+def menus_script():
+    steps = []
+    for i in range(MENU_COMMANDS):
+        steps.append("press start 6\nwait 240\n")
+        steps.append("press down 6\nwait 45\n" * i)
+        steps.append("press cross 6\nwait 120\npress cross 6\nwait 90\n")
+        steps.append("press triangle 6\nwait 40\npress circle 6\nwait 40\n" * 3)
+    return LOAD_SAVE + "until field\nwait 60\n" + "".join(steps) + "quit\n"
+
+
 INI = """[assets]
 dump = true
 [audio]
@@ -101,7 +132,7 @@ def mark_done(key):
             f.write(key + "\n")
 
 
-def run(key, script, warp, timeout_s):
+def run(key, script, warp, timeout_s, cheat=False):
     """One port run in its own temp folder (config, memory cards, script)."""
     tmp = tempfile.mkdtemp(prefix="bof4_collect_")
     try:
@@ -123,6 +154,8 @@ def run(key, script, warp, timeout_s):
             "BOF4_MCD2": os.path.join(tmp, "c2.mcd"),
             "BOF4_AUTO": os.path.join(tmp, "auto.txt"),
         })
+        if cheat:
+            env["BOF4_CHEAT"] = "hp"
         try:
             subprocess.run([EXE], cwd=PORT, env=env, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=timeout_s)
@@ -145,6 +178,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=2, help="games run at once (default 2)")
     ap.add_argument("--maps", action="store_true", help="field maps only")
     ap.add_argument("--battles", action="store_true", help="battles only")
+    ap.add_argument("--spells", action="store_true", help="spells, skills and dragon forms only")
+    ap.add_argument("--menus", action="store_true", help="camp menu screens only")
     ap.add_argument("--only", default="", help="comma-separated map ids (hex), for a test")
     a = ap.parse_args()
     if not os.path.exists(EXE):
@@ -157,27 +192,36 @@ def main():
         with open(DONE, encoding="utf-8") as f:
             done = {l.strip() for l in f if l.strip()}
 
-    both = not a.maps and not a.battles
+    both = not (a.maps or a.battles or a.spells or a.menus)
     maps = [int(x, 16) for x in a.only.split(",")] if a.only else field_maps()
     jobs = []
     if a.maps or both:
         for m in maps:
-            jobs.append(("map %04x" % m, FIELD.format(timeout=4000), m, 240))
+            jobs.append(("map %04x" % m, FIELD.format(timeout=4000), m, 240, False))
     if a.battles or both:
         for m in maps:
             if m & 0xFF00 == 0x0400:  # dungeons and routes: their enemies
-                jobs.append(("fight %04x" % m, FIGHT.format(timeout=5000, boss=""), m, 300))
+                jobs.append(("fight %04x" % m, FIGHT.format(timeout=5000, boss=""), m, 300, True))
         if not a.only:
             for b in range(1, BOSSES + 1):
-                jobs.append(("boss %d" % b, FIGHT.format(timeout=5000, boss="boss %d\n" % b), BOSS_MAP, 300))
+                jobs.append(("boss %d" % b, FIGHT.format(timeout=5000, boss="boss %d\n" % b), BOSS_MAP, 300, True))
+    if (a.spells or both) and not a.only:
+        skills = list(SKILLS)
+        for i in range(0, len(skills), SPELLS_PER_RUN):
+            batch = skills[i:i + SPELLS_PER_RUN]
+            casts = "".join("cast %d\n" % k for k in batch)
+            script = SPELLS.format(timeout=30000, casts=casts, wait=1100 * len(batch))
+            jobs.append(("spells %d-%d" % (batch[0], batch[-1]), script, BOSS_MAP, 900, True))
+    if (a.menus or both) and not a.only:
+        jobs.append(("menus", menus_script(), BOSS_MAP, 600, False))
     jobs = [j for j in jobs if j[0] not in done]
     total = len(jobs)
     print("%d runs to go (%d done before), %d at a time; textures now: %d" % (total, len(done), a.jobs, count_files()))
     finished = [0]
 
     def one(job):
-        key, script, warp, timeout_s = job
-        run(key, script, warp, timeout_s)
+        key, script, warp, timeout_s, cheat = job
+        run(key, script, warp, timeout_s, cheat)
         with lock:
             finished[0] += 1
             print("[%d/%d] %s  (%d textures)" % (finished[0], total, key, count_files()), flush=True)

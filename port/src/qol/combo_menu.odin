@@ -306,6 +306,10 @@ combo_menu: struct {
 	repeating: bool,
 }
 
+// Autoplay's `cast N` (texture collection): skills queued, each used by the
+// next member at the command menu, in order.
+cast_next: [dynamic]u16
+
 @(private)
 combo_menu_init :: proc() -> bool {
 	ok: bool
@@ -607,6 +611,23 @@ combo_menu_buttons :: proc(held: u16) -> u16 {
 		return 0
 	}
 	if !combo_menu.shown {
+		if len(cast_next) > 0 && combo_menu.repeat < 0 && !combo_menu.repeating && at_command_menu() && combo_menu.plan.auto < 0 {
+			actor := int(i8(cpu.lbu(BATTLE_STATE + INPUT_ACTOR)))
+			skill := cast_next[0]
+			ordered_remove(&cast_next, 0)
+			target, _ := skill_target(skill, next_enemy(-1, 1))
+			combo_menu.last_act[actor] = {TYPE_MAGIC, target, skill, true}
+			combo_menu.repeat = actor
+			// AP for any cost, and the enemies kept standing.
+			cpu.sh(party_combatant(u32(actor)) + 0xb4, 999)
+			for e in u32(0) ..< ENEMY_COUNT {
+				p := enemy_combatant(e)
+				if cpu.lw(p + COMBATANT_HP) > 0 {
+					cpu.sw(p + COMBATANT_HP, cpu.lw(p + COMBATANT_HP_MAX))
+				}
+			}
+			return 0
+		}
 		if config.battle_repeat && down & host.PAD_R2 != 0 && at_command_menu() && combo_menu.plan.auto < 0 {
 			actor := int(i8(cpu.lbu(BATTLE_STATE + INPUT_ACTOR)))
 			if l := combo_menu.last_act[actor]; l.set && l.type == TYPE_MAGIC {
@@ -748,7 +769,11 @@ main_menu :: proc() {
 		cpu.sb(BATTLE_STATE + INPUT_MENU, MENU_CHOSEN)
 		return
 	}
-	combo_menu.repeat = -1
+	// A repeat asked for another member, or one this member cannot take
+	// yet (the menu busy), waits; only another member's is dropped.
+	if combo_menu.repeat >= 0 && u8(combo_menu.repeat) != actor {
+		combo_menu.repeat = -1
+	}
 	for k in 0 ..< 2 {
 		if !plan.active || plan.members[k] != actor {
 			continue
