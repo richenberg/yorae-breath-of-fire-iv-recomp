@@ -97,7 +97,7 @@ sprite_rect :: proc(u0, v0, w, h: i32, m: ^Prim_Mode) {
 			os.make_directory_all(dir)
 		}
 	}
-	path := fmt.tprintf("%s/%d_%d_%d_%d_%d_%d_%dx%d.png", dir, gpu.tex_x, gpu.tex_y, m.clut_x, m.clut_y, u0, v0, w, h)
+	path := fmt.tprintf("%s/%d_%d_%d_%d_%d_%d_%dx%d_t%d.png", dir, gpu.tex_x, gpu.tex_y, m.clut_x, m.clut_y, u0, v0, w, h, gpu.tp)
 	if !core.png_write(path, rgba, int(w), int(h), 4) {
 		fmt.eprintln(core.ENV_PREFIX + "SPRITES: png write failed:", path)
 	}

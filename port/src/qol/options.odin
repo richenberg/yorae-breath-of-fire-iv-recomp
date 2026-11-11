@@ -102,7 +102,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 94
+OPTION_COUNT :: 95
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -138,6 +138,7 @@ options_init :: proc() {
 		{page = .Balance, section = "battle", key = "timed_attacks", label = "Timed attacks", help = "Press as an attack lands for bonus damage", value = &config.battle_timed_attacks},
 		{page = .Balance, section = "battle", key = "timed_parry", label = "Parry", help = "Press as an enemy attack lands to block it", value = &config.battle_timed_parry},
 		{page = .Balance, section = "battle", key = "balance", label = "Rebalance", help = "Tougher enemies, magic pays, less late cash", value = &config.battle_balance},
+		{page = .Picture, section = "assets", key = "load", label = "Upscales", help = "Draw the upscaled textures in upscale/carregar/ (GPU)", value = &config.assets_load, apply = texture_pack_load},
 		{page = .Picture, section = "window", key = "hd2d", label = "HD-2D style", help = "Miniature blur, glow, warm grade and dust motes at once", value = &config.window_hd2d, apply = apply_hd2d},
 		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scene_glow", label = "Scene glow", help = "Soft light around the bright parts of the scene", value = &config.window_scene_glow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},

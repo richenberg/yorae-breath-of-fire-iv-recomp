@@ -70,6 +70,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "assets":
 		switch key {
+		case "load": return "Carregar upscales", "Desenha as texturas em upscale/carregar/ no lugar das originais (GPU)", true
 		case "dump": return "Gravar texturas", "Grava as texturas desenhadas em upscale/texturas/ para upscale", true
 		}
 	case "ui":

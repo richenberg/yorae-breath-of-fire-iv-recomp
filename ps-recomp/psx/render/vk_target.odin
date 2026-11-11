@@ -51,6 +51,8 @@ gpu_vk: struct {
 	ports:       core.Vk_Buf,
 	order:       core.Vk_Buf,
 	vram:        core.Vk_Buf,
+	pack:        core.Vk_Buf, // texture packs (pack.odin)
+	pack_cap:    int,
 	uni:         core.Vk_Buf,
 	// VRAM as last uploaded to vram (vk_vram_sync).
 	shadow:      ^[VRAM_W * VRAM_H]u16,
@@ -143,6 +145,7 @@ Vk_Frame_Push :: struct {
 Vk_Draw_Push :: struct {
 	prims, ports, order, vram:              vk.DeviceAddress,
 	ghost_rgb, ghost_a, ghost_z, zbuf, uni: vk.DeviceAddress,
+	pack:                                   vk.DeviceAddress,
 	zpass, tags:                            i32,
 }
 
@@ -237,6 +240,9 @@ vk_init :: proc() -> bool {
 	// VRAM, then the replacement maps (replace.odin).
 	g.vram = core.vk_buf_create(size_of(vram) + REPLACE_WORDS * 4, {.STORAGE_BUFFER}, HOST)
 	g.uni = core.vk_buf_create(size_of(Vk_Draw_Uni), {.STORAGE_BUFFER}, HOST)
+	g.pack = core.vk_buf_create(16, {.STORAGE_BUFFER}, HOST)
+	g.pack_cap = 4
+	([^]u32)(g.pack.ptr)[0] = 0
 	g.shadow = new([VRAM_W * VRAM_H]u16)
 	g.shadow^ = vram
 	mem.copy(g.vram.ptr, &vram[0], size_of(vram))
@@ -429,6 +435,22 @@ vk_copy :: proc(t: ^Target, x0, y0, x1, y1: i32, to: bool) {
 vk_vram_sync :: proc() #no_bounds_check {
 	g := &gpu_vk
 	gpu := ([^]u16)(g.vram.ptr)
+	if tex_pack.dirty {
+		n := max(len(tex_pack.words), 1)
+		if n > g.pack_cap {
+			core.vk_check(vk.DeviceWaitIdle(core.vkc.device), "vkDeviceWaitIdle")
+			vk_buf_free(&g.pack)
+			g.pack = core.vk_buf_create(n * 4, {.STORAGE_BUFFER}, HOST)
+			g.pack_cap = n
+		}
+		dst := ([^]u32)(g.pack.ptr)
+		if len(tex_pack.words) == 0 {
+			dst[0] = 0
+		} else {
+			copy(dst[:n], tex_pack.words[:])
+		}
+		tex_pack.dirty = false
+	}
 	if replace.dirty {
 		maps := ([^]u32)(g.vram.ptr)[VRAM_W * VRAM_H / 2:]
 		copy(maps[:len(replace.map_)], replace.map_[:])
@@ -507,6 +529,7 @@ vk_target_submit :: proc() #no_bounds_check {
 		ghost_z   = g.bufs[2].addr,
 		zbuf      = g.bufs[3].addr,
 		uni       = g.uni.addr,
+		pack      = g.pack.addr,
 	}
 	cmd := g.cmd
 	passing := vk_passing(t)

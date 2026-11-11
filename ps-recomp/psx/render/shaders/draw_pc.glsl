@@ -28,6 +28,8 @@ layout(push_constant) uniform Push {
 	Plane ghost_z;
 	Plane z;
 	Uni u;
+	// Texture packs (pack.odin): upscaled textures in full colour.
+	Vram pack;
 	// 1 while a level lays down its depths (vk_target_submit).
 	int zpass;
 #ifdef INTERLOCK

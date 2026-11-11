@@ -170,6 +170,43 @@ uint blend(int abr, uint back, uint front) {
 	return uint(o.r) | uint(o.g) << 8 | uint(o.b) << 16 | (front & HI_MASK);
 }
 
+// A texture pack's entry (pack.odin) for texel u, v of P's page at 16ths
+// fu, fv within it: ARGB, alpha 0 a hole. False when no image covers it.
+bool pack_find(Prim P, int u, int v, int fu, int fv, out uint e) {
+	e = 0u;
+	if (pc.pack.v[0] == 0u) {
+		return false;
+	}
+	int tp = P.m.x & 3;
+	int hx = (P.t.x + (tp == 0 ? u >> 2 : tp == 1 ? u >> 1 : u)) & 1023;
+	int hy = (P.t.y + v) & 511;
+	uint list = pc.pack.v[1 + (hy >> 4) * 64 + (hx >> 4)];
+	if (list == 0u) {
+		return false;
+	}
+	uint n = min(pc.pack.v[list], 32u);
+	for (uint i = 0u; i < n; i++) {
+		uint r = pc.pack.v[list + 1u + i];
+		if (pc.pack.v[r] != uint(P.t.x | P.t.y << 16) || pc.pack.v[r + 1u] != uint(tp) ||
+			(tp < 2 && pc.pack.v[r + 2u] != uint(P.t.z | P.t.w << 16))) {
+			continue;
+		}
+		uint rect = pc.pack.v[r + 3u];
+		int du = u - int(rect & 255u), dv = v - int(rect >> 8 & 255u);
+		int w = int(rect >> 16 & 255u) + 1, h = int(rect >> 24) + 1;
+		// A polygon's last texel past the bounds its vertices give (the dump's
+		// rectangle) takes the image's edge.
+		if (du < 0 || dv < 0 || du > w || dv > h) {
+			continue;
+		}
+		int s = int(pc.pack.v[r + 5u]);
+		int mu = min((du << s) + (fu >> (4 - s)), (w << s) - 1), mv = min((dv << s) + (fv >> (4 - s)), (h << s) - 1);
+		e = pc.pack.v[pc.pack.v[r + 4u] + uint(mv * (w << s) + mu)];
+		return true;
+	}
+	return false;
+}
+
 uint texel(Prim P, int u_in, int v_in) {
 	uint tw = uint(P.m.y);
 	uint mx = tw & 31u, my = (tw >> 5) & 31u, ox = (tw >> 10) & 31u, oy = (tw >> 15) & 31u;
@@ -221,6 +258,8 @@ void main() {
 	ivec4 su;
 	ivec2 sf;
 	ivec2 sp = ivec2(0);
+	// The pixel's place within its texel in 16ths (pack_find).
+	int fu = 8, fv = 8;
 	// A replaced region's coverage of this pixel (replace.odin); 1 if none.
 	float rep_cov = 1.0;
 	// Blend over the region's back texel (rep_back) rather than the picture.
@@ -279,6 +318,15 @@ void main() {
 				v = clamp((sp.y + 128) >> 8, min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
 			}
 		}
+		if ((fl & F_TEXTURED) != 0 && pc.pack.v[0] != 0u && zpass == 0) {
+			if ((fl & (F_DEPTH | F_PERSP)) == (F_DEPTH | F_PERSP)) {
+				fu = clamp((sp.x - (u << 8) + 128) >> 4, 0, 15);
+				fv = clamp((sp.y - (v << 8) + 128) >> 4, 0, 15);
+			} else {
+				fu = clamp(attr(a0, a1, a2, us.x << 4, us.y << 4, us.z << 4, area) - (u << 4) + 8, 0, 15);
+				fv = clamp(attr(a0, a1, a2, vs.x << 4, vs.y << 4, vs.z << 4, area) - (v << 4) + 8, 0, 15);
+			}
+		}
 		if ((fl & F_READ_OK) != 0) {
 			u = clamp(u, (P.m.z << 16) >> 16, P.m.z >> 16);
 			v = clamp(v, (P.m.w << 16) >> 16, P.m.w >> 16);
@@ -309,6 +357,10 @@ void main() {
 		int dv = (fl & F_FLIP_Y) != 0 ? -1 : 1;
 		u = P.a.z + ((x >> k) - P.a.x) * du;
 		v = P.a.w + ((y >> k) - P.a.y) * dv;
+		fu = (((x & ((1 << k) - 1)) << 4) + 8) >> k;
+		fv = (((y & ((1 << k) - 1)) << 4) + 8) >> k;
+		fu = du < 0 ? 15 - fu : fu;
+		fv = dv < 0 ? 15 - fv : fv;
 		// A replaced region: the map entry under the pixel's centre names the
 		// texel whose colour it takes and how much it covers.
 		if (P.c.w != 0) {
@@ -423,7 +475,18 @@ void main() {
 	uint c;
 	if ((fl & F_TEXTURED) != 0) {
 		uint tx = texel(P, u, v);
-		if (tx == 0u) {
+		// A texture pack's colour in place of the texel's (pack.odin).
+		uint pe;
+		bool packed = rep_cov >= 1.0 && pack_find(P, u, v, fu, fv, pe);
+		if (packed) {
+			uint pa = pe >> 24;
+			if (pa == 0u) {
+				discard;
+			}
+			if (pa < 255u) {
+				rep_cov = float(pa) / 255.0;
+			}
+		} else if (tx == 0u) {
 			discard;
 		}
 		semi = semi && (tx & 0x8000u) != 0u;
@@ -439,7 +502,9 @@ void main() {
 		}
 #endif
 		uint t8;
-		if (soft && (semi || (fl & F_SMOOTH_ALL) != 0)) {
+		if (packed) {
+			t8 = pe & 0xffffffu | hi(tx) & ~0xffffffu;
+		} else if (soft && (semi || (fl & F_SMOOTH_ALL) != 0)) {
 			int sk = int(P.e.w);
 			if (sk > 0) {
 				sk <<= k;
