@@ -65,7 +65,11 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Bloom, profundidade de campo, vinheta, névoa | Upstream | |
 | Widescreen 16:9 / ultrawide (expande só o 3D, sem esticar os sprites) | Experimental | Proporção (4:3 a 32:9, ou a do monitor), tamanho da janela, e projeção comprimida no GTE + imagem esticada. Sprites e minimapa já corrigidos. Faltam: HUD e menus do próprio jogo (esticam), batalha e mapa-múndi não testados. |
 | Remover bordas pretas | Novo | Verificar onde elas aparecem. |
-| Filtro CRT global: Aperture Grille e Shadow Mask, curvatura, slider de intensidade, compensação de brilho, sem cintilação | Novo | |
+| Filtro CRT global: linhas de TV e máscara de abertura (aperture grille), com compensação de brilho | Feito | GRÁFICOS › Imagem: "Linhas de TV" e "Máscara CRT", de 0 a 100%. Sem curvatura por enquanto. As linhas só aparecem com Detalhe 2x ou 4x. |
+| Nitidez FidelityFX CAS (a parte de nitidez do FSR 1) | Feito | GRÁFICOS › Imagem › Nitidez (padrão 50%). Aplicada na imagem em alta resolução, antes da ampliação para a janela. |
+| Ajustes de imagem: brilho, contraste, saturação, temperatura | Feito | GRÁFICOS › Imagem. Uma matriz de cor única, aplicada em todas as telas. Sem gama. |
+| Antisserrilhado (FXAA) | Feito | GRÁFICOS › Imagem › Antisserrilhado. |
+| Estilo HD-2D (parecido com o Octopath Traveler) | Feito | GRÁFICOS › Imagem › "Estilo HD-2D" liga de uma vez: Miniatura (desfoque do alto e do baixo da tela), Brilho da cena, Partículas (só na GPU), cor mais quente e saturada, e vinheta. Cada efeito também pode ser ajustado sozinho. A miniatura e as partículas só aparecem no campo e na batalha. Problema conhecido: a miniatura também desfoca o minimapa. |
 | CRT seletivo (só nos sprites 2D e na interface) | Futuro | Depende do renderer conseguir separar sprites do 3D. |
 | Acessibilidade: tamanho de texto ajustável, filtros para daltonismo, reduzir flashes | Novo | Na aba Vídeo. |
 
@@ -97,7 +101,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 |---|---|---|
 | Extrator de texturas e sprites (PNG com as cores certas) | Feito | Painel › Sistema › "Gravar texturas": tudo o que é desenhado vai para `port/upscale/texturas/`, em `campo/mapa_XXXX`, `batalha`, `menus` e `outros`, sem repetir. Jogue pelas áreas que quer coletar. |
 | Extrator de vídeos (o filme de abertura) | Feito | `tools/assets/extract_video.py`: `port/upscale/video/ZBOF4.mp4` e `frames/` (1379 PNG). |
-| Carregar os upscales no jogo | Novo | Via substituição em alta resolução (ADR 0006). |
+| Carregar os upscales no jogo | Feito | Coloque os PNGs ampliados (2x, 4x… até 16x), com o mesmo nome do dump, em `port/upscale/carregar/` (pode usar subpastas). São desenhados em cores próprias no lugar das originais, tanto em retângulos (2D) quanto em polígonos (3D), com precisão abaixo do texel. Só no desenho pela GPU. Painel › GRÁFICOS › Imagem › Carregar upscales. Nomes do dump: `paginaX_paginaY_clutX_clutY_u_v_LxA_tN.png`. |
 
 ## 7. Trapaças/Debug (aba escondida por padrão)
 
