@@ -33,13 +33,13 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Save States | Futuro | Num recomp, a posição dentro do código nativo não pode ser gravada como num emulador. O "salvar em qualquer lugar" e o autosave do upstream cobrem boa parte. |
 | Salvar em qualquer lugar pelo menu do acampamento | Upstream | |
 | Portas instantâneas, carregamento instantâneo, minimapa, quest tracker | Upstream | |
-| Multiplicador de EXP e dinheiro | Upstream/Novo | O upstream já ajusta EXP. Falta expor no Painel. |
+| Multiplicador de EXP e dinheiro | Feito | No Painel (aba Batalha: EXP e Zenny). |
 | Correr por padrão | Pausado | Decisão adiada. |
 | Pular cena | Feito (a testar) | Segurar Start por 0,5 s durante uma cena: acelera tudo sem som até a cena acabar, e os textos avançam sozinhos. Escolhas esperam o jogador. Apertar outro botão para. |
-| Não pausar quando a janela perde o foco | Upstream | A opção já existe; falta expor no Painel. |
+| Não pausar quando a janela perde o foco | Feito | GRÁFICOS › "Pausa automática". |
 | Contador de FPS | Feito | GRÁFICOS › Visual. |
 | Trilha MP3 da versão GOG (PC 2003) | Feito | Cada `BGMnnn.DAT` guarda, em MP3, as mesmas sequências do pacote SEP do PS1, uma por trecho. `SsSepPlay(pacote, n)` toca o trecho n, em loop ou uma vez, conforme o bit 0 do registro. O sequenciador do PS1 continua rodando com volume zero, e o volume e os fades pedidos pelo jogo vão para o MP3. Lido da instalação do usuário (`[audio] pc_dir`). Verificado por correlação com o MP3 (0,92). |
-| Slider de taxa de encontros (0%–200%) | Novo | 0% desliga os encontros aleatórios. |
+| Slider de taxa de encontros (0%–200%) | Feito | Opção "Encontros" (0 desliga). |
 | Repetir última ação na batalha | Novo | Repete os comandos do turno anterior. |
 | Informação na batalha: HP e fraquezas do inimigo, log de dano | Novo | Desligado por padrão. Só aparece para inimigos já vistos ou analisados com Observe (ligado ao Bestiário). |
 | Modo foto | Novo | Pausa, esconde a interface, câmera livre e zoom, captura em alta resolução. |
@@ -54,6 +54,8 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Bestiário (inclui o que dá para aprender via Observe) | Feito | Registra cada inimigo na primeira batalha (`bestiary.txt`). Inimigos ainda não encontrados não aparecem. |
 | Galeria de recordes da pesca | Novo | |
 | Conquistas locais (todos os Mestres, todos os peixes, todas as transformações de dragão…) | Novo | Só locais, sem Steam. |
+| Conquistas nativas, com RetroAchievements opcional | Novo | Pedido do usuário: desafios próprios (pescar todos os peixes lendários, um combo de 10.000+ de dano), com integração opcional ao RetroAchievements. Ponto em aberto: o RetroAchievements reconhece o jogo pelo hash do disco e lê a memória do PS1. Num recomp a RAM do PS1 existe, mas é preciso confirmar se o rcheevos aceita o port. |
+| Áudio posicional 3D / estéreo moderno | Novo | Pan e volume dos efeitos seguem a câmera 360° conforme ela gira pelo cenário. Depende de saber a posição de quem emite cada som no SPU. |
 
 ## 4. Visual
 
@@ -89,7 +91,7 @@ O port carrega os pacotes; o projeto não produz nem distribui o conteúdo deles
 |---|---|---|
 | Sistema de carregamento de pacotes (texturas, ícones, fonte, áudio) | Novo | |
 | Fonte nova (TrueType) | Feito | Mulish por padrão (`[text] font`), desenhada no lugar da fonte do jogo no alvo em alta resolução, mantendo as cores da paleta (ADR 0006). Cada letra cabe na largura que o jogo dá a ela. |
-| Pacotes de texto (traduções da comunidade, como PT-BR) | Novo | O port carrega o texto; a tradução em si fica fora do escopo. |
+| Pacotes de texto (traduções da comunidade, como PT-BR) | Feito | `port/translations/*.tsv` (extract.py), escolhidos em "Idioma do jogo". |
 | Ícones de itens e habilidades em alta resolução | Novo | Via pacote. |
 | Trilha sonora HD / arranjada | Novo | Via pacote. |
 
@@ -120,3 +122,13 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 - Nomes de itens e magias editáveis (hoje vêm do bloco do tradutor, que juntou palavras como "ErvaMédica" para caber): virar tabela editável e remontar o bloco, respeitando o espaço de 7940 bytes e a largura das janelas.
 - Logo da Capcom em alta resolução no lugar do original (pedido do usuário, referência: logos-world.net/wp-content/uploads/2022/06/Capcom-Logo.png). Via substituição de texturas (ADR 0006). A imagem é marca registrada: fica como arquivo local do jogador, fora do git.
 - Pesca: opção de melhorar o tempo de resposta da linha (desligada por padrão, porque altera a dificuldade).
+
+## 9. Modding e iluminação (pedidos do usuário, depois do roteiro principal)
+
+| Melhoria | Status | Notas |
+|---|---|---|
+| Arquitetura aberta para mods (scripts Lua / dados em JSON) | Novo | Ganchos do port (eventos, menus, batalha) expostos a scripts. Os dados (itens, inimigos, textos) em JSON editável. |
+| Luzes dinâmicas nos cenários 3D | Novo | Fontes de luz em tempo real (tochas, magias, sol entre árvores) com sombras. O renderer já tem profundidade por pixel, o que permite luz em espaço de tela. Sombras projetadas exigem a geometria da cena. |
+| Sprites que reagem à luz do ambiente (tinting) | Novo | O Ryu fica alaranjado perto de uma fogueira e azulado em cavernas. Pode usar a cor da cena (color grade por mapa) e as luzes dinâmicas. |
+| Normal maps nos sprites (sombreamento de pixel art) | Novo | Mapas de normais gerados para os sprites, para a luz do cenário dar relevo e brilho à arte 2D. Usa o mesmo mecanismo dos pacotes de textura (uma imagem a mais por sprite). |
+
