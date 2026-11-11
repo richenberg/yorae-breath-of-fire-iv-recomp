@@ -570,14 +570,46 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	at_cover :: proc(cover: []u8, mw, mh, x, y: i32) -> u8 {
 		return x >= 0 && y >= 0 && x < mw && y < mh ? cover[y * mw + x] : 0
 	}
+	// The new word's box, the plate drawn only round it (a tab as wide as the
+	// new word, not the old one's): PLATE_PAD entries each side.
+	bx0, by0, bx1, by1 := mw, mh, i32(-1), i32(-1)
+	for y in i32(0) ..< mh {
+		for x in i32(0) ..< mw {
+			if cover[y * mw + x] > 0 {
+				bx0, by0 = min(bx0, x), min(by0, y)
+				bx1, by1 = max(bx1, x), max(by1, y)
+			}
+		}
+	}
+	PLATE_PAD :: S + S / 2
+	bx0, by0, bx1, by1 = bx0 - PLATE_PAD, by0 - PLATE_PAD / 2, bx1 + PLATE_PAD, by1 + PLATE_PAD / 2
+	// A loose word's box keeps the colours its surroundings show too (the
+	// gauge's frame and bar); the old word's other colours (its ink, outline
+	// and their shades) go.
+	keep: [256]bool
+	if l.loose {
+		for x in l.u - 1 ..= l.u + l.w {
+			keep[index_at(l, x, l.v - 1)] = true
+			keep[index_at(l, x, l.v + l.h)] = true
+		}
+		for y in l.v - 1 ..= l.v + l.h {
+			keep[index_at(l, l.u - 1, y)] = true
+			keep[index_at(l, l.u + l.w, y)] = true
+		}
+		keep[0] = false
+	}
 	for y in i32(0) ..< mh {
 		for x in i32(0) ..< mw {
 			c := cover[y * mw + x]
 			ring: u8 = 0
 			if outlined {
+				// A round outline (a square one reads as a box round each
+				// letter, cut where the cell ends).
 				for dy in i32(-S) ..= S {
 					for dx in i32(-S) ..= S {
-						ring = max(ring, at_cover(cover, mw, mh, x + dx, y + dy))
+						if dx * dx + dy * dy <= S * S {
+							ring = max(ring, at_cover(cover, mw, mh, x + dx, y + dy))
+						}
 					}
 				}
 			}
@@ -589,7 +621,7 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 				e = entry(at[ink], c, 1)
 			case ring > 0:
 				e = entry(at[out], ring, 1)
-			case has_plate:
+			case has_plate && x >= bx0 && x <= bx1 && y >= by0 && y <= by1:
 				e = entry(at[plate], 255, 1)
 			}
 			// A word drawn over part of a larger box (loose): what of the box
@@ -597,7 +629,7 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 			// its own texel; only the old word's ink and outline go.
 			if e == 0 && l.loose {
 				tx, ty := l.u + x / S, l.v + y / S
-				if i := index_at(l, tx, ty); i != 0 && i != ink && i != out {
+				if i := index_at(l, tx, ty); i != 0 && i != ink && i != out && keep[i] {
 					e = entry({tx, ty}, 255, 1)
 				}
 			}
