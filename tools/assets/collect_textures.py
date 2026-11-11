@@ -1,0 +1,191 @@
+r"""Collect the game's textures for upscaling without playing through it.
+
+    python tools/assets/collect_textures.py [--jobs N] [--maps] [--battles] [--only 0400,1000]
+
+Runs the built port (port/bof4.exe) once per field map with BOF4_WARP, the
+texture dump on ([assets] dump), loading the first save on memory card 1
+(a copy of port/bof4_slot1.mcd: the game never writes the real one), waits
+for the map to draw, turns the camera both ways and quits. Battles: a fight
+on every dungeon map (its area's enemies) and the 32 bosses. Every texture
+drawn lands once in port/upscale/texturas/, named so the texture loader
+finds the upscaled copy (port/upscale/carregar/). A map whose event never
+gives control back is left at its timeout; what it drew is kept.
+
+Without flags it does both maps and battles. Progress is kept in
+port/upscale/texturas/coleta.txt, so a stopped run picks up where it was.
+The files come from the player's own disc: they stay out of git.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+PORT = os.path.join(ROOT, "port")
+EXE = os.path.join(PORT, "bof4.exe")
+TABLE = os.path.join(ROOT, "tools", "file_table.tsv")
+OUT = os.path.join(PORT, "upscale", "texturas")
+DONE = os.path.join(OUT, "coleta.txt")
+
+AREA_BITS = {"M": 0x1000, "S": 0x0200, "D": 0x0400, "E": 0x0800}
+BOSSES = 32
+# A map with random encounters to stage the boss fights on (Caps' forest).
+BOSS_MAP = 0x080C
+
+# Title screen, the save list, the first save (autoplay.odin commands).
+LOAD_SAVE = """timeout {timeout}
+wait 700
+press start 6
+wait 300
+press start 6
+wait 300
+press cross 6
+wait 300
+press cross 6
+wait 300
+press cross 6
+wait 300
+press cross 6
+"""
+
+FIELD = LOAD_SAVE + """until field
+wait 90
+press l1 40
+wait 60
+press r1 80
+wait 60
+quit
+"""
+
+FIGHT = LOAD_SAVE + """until field
+{boss}fight start
+wait 900
+quit
+"""
+
+INI = """[assets]
+dump = true
+[audio]
+pc_music = false
+[window]
+fullscreen = false
+"""
+
+
+def field_maps():
+    """Every field map id, from the file table's WORLD/AREA<letter><nnn>.EMI."""
+    ids = []
+    with open(TABLE, encoding="utf-8") as f:
+        for line in f:
+            path = line.rstrip("\n").split("\t")[-1]
+            name = os.path.basename(path).upper()
+            if not name.startswith("AREA") or not name.endswith(".EMI") or len(name) < 12:
+                continue
+            letter, num = name[4], name[5:8]
+            if letter in AREA_BITS and num.isdigit():
+                ids.append(AREA_BITS[letter] | int(num))
+    return sorted(set(ids))
+
+
+lock = threading.Lock()
+
+
+def mark_done(key):
+    with lock:
+        with open(DONE, "a", encoding="utf-8") as f:
+            f.write(key + "\n")
+
+
+def run(key, script, warp, timeout_s):
+    """One port run in its own temp folder (config, memory cards, script)."""
+    tmp = tempfile.mkdtemp(prefix="bof4_collect_")
+    try:
+        for slot in (1, 2):
+            src = os.path.join(PORT, "bof4_slot%d.mcd" % slot)
+            if os.path.exists(src):
+                shutil.copy(src, os.path.join(tmp, "c%d.mcd" % slot))
+        with open(os.path.join(tmp, "auto.txt"), "w") as f:
+            f.write(script)
+        with open(os.path.join(tmp, "collect.ini"), "w") as f:
+            f.write(INI)
+        env = dict(os.environ)
+        env.update({
+            "SDL_AUDIODRIVER": "dummy",
+            "BOF4_FAST": "1",
+            "BOF4_WARP": "%04x" % warp,
+            "BOF4_CONFIG": os.path.join(tmp, "collect.ini"),
+            "BOF4_MCD": os.path.join(tmp, "c1.mcd"),
+            "BOF4_MCD2": os.path.join(tmp, "c2.mcd"),
+            "BOF4_AUTO": os.path.join(tmp, "auto.txt"),
+        })
+        try:
+            subprocess.run([EXE], cwd=PORT, env=env, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            pass
+        mark_done(key)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def count_files():
+    n = 0
+    for _, _, files in os.walk(OUT):
+        n += sum(1 for f in files if f.endswith(".png"))
+    return n
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--jobs", type=int, default=2, help="games run at once (default 2)")
+    ap.add_argument("--maps", action="store_true", help="field maps only")
+    ap.add_argument("--battles", action="store_true", help="battles only")
+    ap.add_argument("--only", default="", help="comma-separated map ids (hex), for a test")
+    a = ap.parse_args()
+    if not os.path.exists(EXE):
+        sys.exit("port/bof4.exe missing: install or build the port first")
+    if not os.path.exists(os.path.join(PORT, "bof4_slot1.mcd")):
+        sys.exit("no save: play until the first save and save on memory card 1 (port/bof4_slot1.mcd)")
+    os.makedirs(OUT, exist_ok=True)
+    done = set()
+    if os.path.exists(DONE):
+        with open(DONE, encoding="utf-8") as f:
+            done = {l.strip() for l in f if l.strip()}
+
+    both = not a.maps and not a.battles
+    maps = [int(x, 16) for x in a.only.split(",")] if a.only else field_maps()
+    jobs = []
+    if a.maps or both:
+        for m in maps:
+            jobs.append(("map %04x" % m, FIELD.format(timeout=4000), m, 240))
+    if a.battles or both:
+        for m in maps:
+            if m & 0xFF00 == 0x0400:  # dungeons and routes: their enemies
+                jobs.append(("fight %04x" % m, FIGHT.format(timeout=5000, boss=""), m, 300))
+        if not a.only:
+            for b in range(1, BOSSES + 1):
+                jobs.append(("boss %d" % b, FIGHT.format(timeout=5000, boss="boss %d\n" % b), BOSS_MAP, 300))
+    jobs = [j for j in jobs if j[0] not in done]
+    total = len(jobs)
+    print("%d runs to go (%d done before), %d at a time; textures now: %d" % (total, len(done), a.jobs, count_files()))
+    finished = [0]
+
+    def one(job):
+        key, script, warp, timeout_s = job
+        run(key, script, warp, timeout_s)
+        with lock:
+            finished[0] += 1
+            print("[%d/%d] %s  (%d textures)" % (finished[0], total, key, count_files()), flush=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
+        list(pool.map(one, jobs))
+    print("done: %d textures in %s" % (count_files(), OUT))
+
+
+if __name__ == "__main__":
+    main()
