@@ -4,7 +4,7 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 
 ## Install and launch
 
-- Borderless launcher and installer (`Install.bat`, or the one-file `BoF4-Installer.exe` that downloads the source): picks the disc image, the GOG folder and the install folder, gets Visual Studio Build Tools (winget) and Odin `dev-2026-10`, recompiles on the player's machine, copies the game and makes shortcuts. Installed, it is the game's launcher: quick settings and Play. Its background is the game's key art fetched from the Steam store page (never shipped), or an original one.
+- Borderless launcher and installer (`Install.bat`, or the one-file `BoF4-Installer.exe` that downloads the source): picks the disc image, the GOG folder and the install folder, gets Visual Studio Build Tools (winget) and Odin `dev-2026-10`, recompiles on the player's machine, copies the game and makes shortcuts. Installed, it is the game's launcher: quick settings, Play, and Import saves (the Windows/GOG release's BOF4-NN.DAT converted into card 1, or an emulator's card image; the old card kept as a backup). Its background is the game's key art fetched from the Steam store page (never shipped), or an original one.
 - Executable icon (original art).
 - README in English.
 

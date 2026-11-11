@@ -354,11 +354,55 @@ function Show-Launcher {
         $y += 52
     }
     New-Label (T 'Todas as outras opções ficam no Painel do jogo: aperte F1.' 'Every other option is in the game''s panel: press F1.') 42 494 $F_Body $C_Dim | Out-Null
+    $import = New-Flat (T 'Importar saves (GOG ou emulador)' 'Import saves (GOG or emulator)') 40 524 300 32 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text
+    $import.Add_Click({ Import-Saves })
     $play = New-BigButton (T 'Jogar' 'Play') ($W - 340) ($H - 110)
     $play.Add_Click({
         Start-Process -FilePath (Join-Path $Port 'bof4.exe') -WorkingDirectory $Port
         $form.Close()
     })
+}
+
+# Saves from the Windows (GOG) release or a PS1 emulator into the game's
+# memory card 1, the card as it was kept as bof4_slot1.mcd.bak-<time>: a
+# Windows save (BOF4-NN.DAT) is the PS1 game's raw save and goes in as save
+# NN + 1 (bof4tools save-to-mcd); an emulator's card image (128 KB .mcd,
+# .mcr, .mc, .srm) is the card itself.
+function Import-Saves {
+    $d = New-Object Windows.Forms.OpenFileDialog
+    $d.Multiselect = $true
+    $d.Title = (T 'Saves do Breath of Fire IV' 'Breath of Fire IV saves')
+    $d.Filter = (T 'Saves (GOG .dat, cartões .mcd .mcr .mc .srm)|*.dat;*.mcd;*.mcr;*.mc;*.srm' 'Saves (GOG .dat, cards .mcd .mcr .mc .srm)|*.dat;*.mcd;*.mcr;*.mc;*.srm')
+    $gogDir = Get-Ini 'audio' 'pc_dir' ''
+    if ($gogDir -and (Test-Path (Join-Path $gogDir 'SAV'))) { $d.InitialDirectory = (Join-Path $gogDir 'SAV').Replace('/', '\') }
+    if ($d.ShowDialog() -ne 'OK') { return }
+    $card = Join-Path $Port 'bof4_slot1.mcd'
+    if (Test-Path $card) {
+        Copy-Item -LiteralPath $card -Destination ($card + '.bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
+    }
+    $tools = Join-Path $Port 'bof4tools.exe'
+    $done = 0
+    $failed = @()
+    $next = 1
+    foreach ($f in $d.FileNames) {
+        $ext = [IO.Path]::GetExtension($f).ToLower()
+        if ($ext -ne '.dat') {
+            if ((Get-Item -LiteralPath $f).Length -ne 131072) { $failed += (Split-Path -Leaf $f); continue }
+            Copy-Item -LiteralPath $f -Destination $card -Force
+            $done += 1
+            continue
+        }
+        $n = $next
+        $m = [regex]::Match((Split-Path -Leaf $f), '(\d+)')
+        if ($m.Success) { $n = [int]$m.Groups[1].Value + 1 }
+        $next = $n + 1
+        if (-not (Test-Path $tools)) { $failed += (Split-Path -Leaf $f); continue }
+        $p = Start-Process -FilePath $tools -ArgumentList @('save-to-mcd', "`"$f`"", "`"$card`"", $n) -WorkingDirectory $Port -NoNewWindow -Wait -PassThru
+        if ($p.ExitCode -eq 0) { $done += 1 } else { $failed += (Split-Path -Leaf $f) }
+    }
+    $msg = (T "$done save(s) importado(s) para o cartão de memória 1." "$done save(s) imported to memory card 1.")
+    if ($failed.Count -gt 0) { $msg += "`n" + (T 'Não importados: ' 'Not imported: ') + ($failed -join ', ') }
+    [Windows.Forms.MessageBox]::Show($msg, 'Breath of Fire IV') | Out-Null
 }
 
 # --- The installer --------------------------------------------------------
@@ -540,6 +584,9 @@ function Copy-Game($to) {
         Say "copy: $item"
         Copy-Item -LiteralPath (Join-Path $Port $item) -Destination $to -Recurse -Force
     }
+    # The save converter (the launcher's Import saves).
+    $tools = Join-Path $Root 'tools\bof4tools.exe'
+    if (Test-Path $tools) { Copy-Item -LiteralPath $tools -Destination $to -Force }
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $to 'launcher.ps1') -Force
     foreach ($bg in @('background.jpg', 'background.png')) {
         $p = Join-Path $Here $bg
