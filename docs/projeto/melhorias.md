@@ -137,5 +137,4 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 
 ## Bugs anotados
 
-- O rótulo "Attack" no menu de comandos da batalha aparece quebrado (a troca do rótulo por fonte falha nele).
-- "Slot 1" na tela de carregar o save aparece cortado ("lot 1").
+- (Corrigido) O rótulo "Attack" aparecia como "Memory", e "Slot 1" aparecia como "lot 1".
