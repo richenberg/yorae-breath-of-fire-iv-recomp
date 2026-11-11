@@ -181,6 +181,9 @@ painel_init :: proc() -> bool {
 // Which tab an option goes on, and the heading of its section there.
 @(private = "file")
 place :: proc(o: Option) -> (Tab, string) {
+	if o.page == .Picture {
+		return .Graphics, "Imagem"
+	}
 	if o.section == "window" && o.page != .Display && o.page != .Look {
 		return .Graphics, "Visual"
 	}
@@ -216,6 +219,7 @@ PAGE_HEADS := [Options_Page]string {
 	.Look    = "Visual",
 	.Display = "Tela",
 	.Options = "Opções",
+	.Picture = "Imagem",
 }
 
 // Lay the option table out in tabs, in table order, with a heading wherever
@@ -793,6 +797,7 @@ head_text :: proc(head: string) -> string {
 	case "Sistema": return "System"
 	case "Tela": return "Display"
 	case "Opções": return "Options"
+	case "Imagem": return "Picture"
 	}
 	return head
 }

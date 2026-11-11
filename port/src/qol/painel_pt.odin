@@ -89,6 +89,13 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "window":
 		switch key {
+		case "hd2d": return "Estilo HD-2D", "Desfoque de miniatura, brilho, cor quente e partículas de uma vez", true
+		case "tilt_shift": return "Miniatura", "Desfoca o alto e o baixo da tela (campo e batalha)", true
+		case "scene_glow": return "Brilho da cena", "Luz suave ao redor das partes claras", true
+		case "dust_motes": return "Partículas", "Pontos de luz flutuando (campo e batalha; GPU)", true
+		case "anti_alias": return "Antisserrilhado", "Suaviza bordas serrilhadas (FXAA)", true
+		case "scanlines": return "Linhas de TV", "Linhas escuras de TV de tubo (CRT)", true
+		case "crt_mask": return "Máscara CRT", "Colunas vermelha, verde e azul de TV de tubo", true
 		case "brightness": return "Brilho", "Brilho da imagem", true
 		case "contrast": return "Contraste", "Contraste da imagem", true
 		case "saturation": return "Saturação", "Intensidade das cores", true

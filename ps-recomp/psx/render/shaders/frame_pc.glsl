@@ -15,6 +15,10 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	ivec4 dof;
 	ivec4 vig;
 	ivec4 grade[4];
+	// The picture effects (post.odin Post): tilt, glow, motes, time in
+	// 60ths; scanlines, mask, anti-aliasing.
+	ivec4 hd;
+	ivec4 crt;
 };
 layout(push_constant) uniform Push {
 	Buf rgb;

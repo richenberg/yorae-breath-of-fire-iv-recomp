@@ -29,6 +29,11 @@ ivec3 bilerp(Buf b, int w, ivec3 sx, ivec3 sy) {
 	return (top * (256 - sy.z) + bottom * sy.z + 32768) >> 16;
 }
 
+int luma(uint c) {
+	ivec3 v = lanes(c);
+	return (v.x * 77 + v.y * 150 + v.z * 29) >> 8;
+}
+
 void main() {
 	if (gl_LocalInvocationIndex == 0u) {
 		lit = false;
@@ -40,6 +45,25 @@ void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	if (p.x < area.z && p.y < area.w) {
 		uint c = rgb_at(area.xy + p);
+		// FXAA-lite (post.odin fxaa_pixel), crt.z on.
+		if (pc.u.crt.z != 0) {
+			ivec2 q = area.xy + p;
+			uint un = rgb_at(q + ivec2(0, -1)), us = rgb_at(q + ivec2(0, 1));
+			uint uw = rgb_at(q + ivec2(-1, 0)), ue = rgb_at(q + ivec2(1, 0));
+			int lc = luma(c), ln = luma(un), ls = luma(us);
+			int lw = luma(uw), le = luma(ue);
+			int mn = min(lc, min(min(ln, ls), min(lw, le)));
+			int mx = max(lc, max(max(ln, ls), max(lw, le)));
+			int rng = mx - mn;
+			if (rng >= max(8, mx >> 3)) {
+				int avg = (ln + ls + lw + le) >> 2;
+				int sub = min(abs(avg - lc) * 256 / rng, 256);
+				sub = (sub * sub >> 8) * 3 / 4;
+				bool across = abs(ln + ls - 2 * lc) < abs(lw + le - 2 * lc);
+				ivec3 pair = across ? (lanes(uw) + lanes(ue)) >> 1 : (lanes(un) + lanes(us)) >> 1;
+				c = c & 0xff000000u | pack((lanes(c) * (256 - sub) + pair * sub + 128) >> 8);
+			}
+		}
 		// Contrast-adaptive sharpening (post.odin cas_pixel), vig.w its strength.
 		if (pc.u.vig.w > 0) {
 			ivec2 q = area.xy + p;
@@ -59,6 +83,21 @@ void main() {
 		if (w > 0) {
 			c = pack((lanes(c) * (256 - w) + bilerp(pc.blur, n.x, sx, sy) * w + 128) >> 8);
 		}
+		// Tilt-shift and the scene's glow (post.odin picture_blur).
+		ivec4 hd = pc.u.hd;
+		if (hd.x > 0 || hd.y > 0) {
+			ivec3 b = bilerp(pc.blur, n.x, sx, sy);
+			ivec3 o = lanes(c);
+			if (hd.x > 0) {
+				int ty = abs(2 * p.y + 1 - area.w) * 256 / area.w;
+				int tw = clamp((ty - 72) * hd.x / (256 - 72), 0, hd.x);
+				o = (o * (256 - tw) + b * tw + 128) >> 8;
+			}
+			if (hd.y > 0) {
+				o = min(o + ((max(b, ivec3(150)) - 150) * hd.y * 2 >> 8), ivec3(255));
+			}
+			c = pack(o);
+		}
 		if (pc.u.fx.x > 0) {
 			c = pack(min(lanes(c) + ((bilerp(pc.glow, n.x, sx, sy) * pc.u.fx.y + 128) >> 8), ivec3(255)));
 		}
@@ -67,12 +106,57 @@ void main() {
 			ivec3 v = pc.u.grade[0].xyz * l.x + pc.u.grade[1].xyz * l.y + pc.u.grade[2].xyz * l.z + pc.u.grade[3].xyz + 128;
 			c = pack(clamp(v, 0, 255 * 256 + 255) >> 8);
 		}
+		// Dust motes drifting up through the scene's light (GPU only).
+		if (hd.z > 0) {
+			float t = float(hd.w) / 60.0;
+			vec2 f = vec2(p) / float(1 << k);
+			float cell = 40.0;
+			vec2 q = f + vec2(0.0, t * 7.0);
+			float lit = 0.0;
+			for (int j = -1; j <= 1; j++) {
+				for (int i = -1; i <= 1; i++) {
+					vec2 id = floor(q / cell) + vec2(i, j);
+					vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
+					if (h.z > 0.45) continue;
+					vec2 m = (id + 0.2 + 0.6 * h.xy) * cell;
+					m.x += sin(t * 0.7 + h.z * 40.0) * 6.0;
+					float r = 0.8 + 1.4 * h.y;
+					float d = length(q - m);
+					float a = clamp(1.0 - d / r, 0.0, 1.0);
+					float tw = 0.55 + 0.45 * sin(t * 2.3 + h.x * 30.0);
+					lit += a * a * tw;
+				}
+			}
+			if (lit > 0.0) {
+				vec3 col = vec3(255.0, 236.0, 190.0) * min(lit, 1.0) * float(hd.z) / 256.0 * 0.8;
+				c = pack(min(lanes(c) + ivec3(col), ivec3(255)));
+			}
+		}
 		if (vig.x != 0) {
 			int nx = abs(2 * p.x + 1 - area.z) * 256 / area.z;
 			int ny = abs(2 * p.y + 1 - area.w) * 256 / area.w;
 			int r2 = (nx * nx + ny * ny) >> 8;
 			int dark = clamp((r2 - vig.y) * vig.z / (512 - vig.y), 0, vig.z);
 			c = pack((lanes(c) * (256 - dark) + 128) >> 8);
+		}
+		// Scanlines and aperture grille (post.odin crt_apply).
+		ivec4 crt = pc.u.crt;
+		if (crt.x > 0 || crt.y > 0) {
+			int dark = 0;
+			if (k > 0) {
+				int nn = 1 << k;
+				int fy = (p.y & (nn - 1)) * 256 / nn;
+				if (fy >= 128) {
+					dark = (fy - 128 + 256 / nn) * crt.x / 128 * 3 / 4;
+				}
+			}
+			int m = crt.y * 3 / 8;
+			ivec3 mk = ivec3(256 - m);
+			mk[2 - p.x % 3] = 256;
+			int lift = 256 + crt.x / 5 + crt.y / 6;
+			ivec3 v = (lanes(c) * mk) >> 8;
+			v = (v * (256 - min(dark, 256))) >> 8;
+			c = pack(min((v * lift) >> 8, ivec3(255)));
 		}
 		c &= 0xffffffu;
 		pc.px.v[p.y * area.z + p.x] = c;

@@ -20,6 +20,7 @@ import "core:fmt"
 import "core:mem"
 import vk "vendor:vulkan"
 import "ps:core"
+import cpu "../cpu"
 
 // Conversions whose black flags are kept (gpu_frame_bright): more than
 // convert in the presents an extra picture waits to be shown.
@@ -127,6 +128,7 @@ Vk_Draw_Uni :: struct {
 Vk_Frame_Uni :: struct {
 	area, size_k, fx, dof, vig: [4]i32,
 	grade:                      [4][4]i32,
+	hd, crt:                    [4]i32,
 }
 
 // frame.comp's and bloom.comp's push constants (shaders/frame_pc.glsl).
@@ -642,6 +644,8 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 		dof    = {post.focus, DOF_BAND, DOF_RAMP, 0},
 		vig    = {i32(post.vignette), VIGNETTE_FROM, VIGNETTE_MOST, sharpen},
 		grade  = cols,
+		hd     = {post.tilt, post.glow, post.motes, i32(cpu.vblanks() & 0x3fffffff)},
+		crt    = {post.scan, post.mask, i32(post.aa), 0},
 	}
 	intrinsics.volatile_store((^u32)(g.frame_lit.ptr), 0)
 	// The area's rows to the device, each in two runs where it wraps; a
@@ -681,7 +685,7 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 	if bloom_effects {
 		vk_blur(&push, g.glow, false, w, h, t.shift)
 	}
-	if post.focus > 0 {
+	if post_blurs(&post) {
 		vk_blur(&push, g.blur, true, w, h, t.shift)
 	}
 	vk.CmdBindPipeline(cmd, .COMPUTE, g.frame_pipe)

@@ -534,10 +534,10 @@ convert_area :: proc(x, y, w, h: i32, depth24: bool, dst: []u32, extra_step := -
 	if !depth24 {
 		c.post = render.post_now()
 	}
-	if c.post.focus > 0 {
+	if render.post_blurs(&c.post) {
 		render.dof_prepare(x, y, w, h)
 	}
-	c.fx = c.bloom || c.post.focus > 0 || c.post.vignette || c.post.grade.on || render.sharpen > 0
+	c.fx = c.bloom || c.post.focus > 0 || c.post.vignette || c.post.grade.on || render.sharpen > 0 || c.post.tilt > 0 || c.post.glow > 0 || c.post.scan > 0 || c.post.mask > 0 || c.post.aa
 	// A finer target's rows are converted on the raster threads.
 	render.raster_parallel(proc(band, bands: i32, data: rawptr) {
 			c := (^Convert)(data)
@@ -591,6 +591,9 @@ convert_rows :: proc(c: ^Convert, r0, r1: i32) #no_bounds_check {
 				for px in 0 ..< fw {
 					at := (x << k + px) & (t.w - 1)
 					p := line[at]
+					if c.post.aa {
+						p = render.fxaa_pixel(p, up[at], down[at], line[(at - 1) & (t.w - 1)], line[(at + 1) & (t.w - 1)])
+					}
 					if render.sharpen > 0 {
 						p = render.cas_pixel(p, up[at], down[at], line[(at - 1) & (t.w - 1)], line[(at + 1) & (t.w - 1)])
 					}

@@ -108,11 +108,41 @@ Post :: struct {
 	focus:    i32,
 	vignette: bool,
 	grade:    Grade,
+	// The picture effects (not the field's): tilt-shift blur and the
+	// scene's glow (both off the blur, 256ths), dust motes (GPU only),
+	// scanlines and the aperture mask (256ths), anti-aliasing.
+	tilt:      i32,
+	glow:      i32,
+	motes:     i32,
+	scan:      i32,
+	mask:      i32,
+	aa:        bool,
+	k:         i32,
+}
+
+// The picture effects, set from the config: tilt-shift and motes only while
+// scene_3d (the field or a battle, set by the port), the rest everywhere.
+tilt_shift: i32 = 0
+scene_glow: i32 = 0
+dust_motes: i32 = 0
+crt_scan: i32 = 0
+crt_mask: i32 = 0
+anti_alias := false
+scene_3d := false
+
+// Whether p needs the blurred picture (dof_prepare).
+post_blurs :: proc(p: ^Post) -> bool {
+	return p.focus > 0 || p.tilt > 0 || p.glow > 0
 }
 
 // The effects due now: only under the host camera.
 post_now :: proc() -> Post {
 	p := post_field()
+	if scene_3d {
+		p.tilt, p.motes = tilt_shift, dust_motes
+	}
+	p.glow, p.scan, p.mask, p.aa = scene_glow, crt_scan, crt_mask, anti_alias
+	p.k = i32(shown_target().shift)
 	if adjust.on {
 		if !p.grade.on {
 			p.grade = {on = true, m = {{256, 0, 0}, {0, 256, 0}, {0, 0, 256}}}
@@ -246,6 +276,9 @@ post_pixel :: #force_inline proc(c: u32, p: ^Post, bloom: bool, px, row, fw, fh:
 	if p.focus > 0 {
 		out = dof_mix(out, p.focus, px, row)
 	}
+	if p.tilt > 0 || p.glow > 0 {
+		out = picture_blur(out, p, px, row, fh)
+	}
 	if bloom {
 		out = bloom_add(out, px, row)
 	}
@@ -254,6 +287,9 @@ post_pixel :: #force_inline proc(c: u32, p: ^Post, bloom: bool, px, row, fw, fh:
 	}
 	if p.vignette {
 		out = vignette_apply(out, px, row, fw, fh)
+	}
+	if p.scan > 0 || p.mask > 0 {
+		out = crt_apply(out, p, px, row)
 	}
 	return out & 0xffffff
 }
@@ -283,4 +319,76 @@ cas_pixel :: proc(c, n, s, w, e: u32) -> u32 {
 		out |= u32(clamp(v + 0.5, 0, 255)) << sh
 	}
 	return out | c & 0xff000000
+}
+
+// Tilt-shift (the top and bottom of the picture blurred, a miniature's
+// look) and the scene's glow (the blur's bright parts added back), as
+// frame.comp does them.
+@(private)
+picture_blur :: #force_inline proc(c: u32, p: ^Post, px, row, fh: i32) -> u32 {
+	b := bloom_sample(dof.down[:], dof.w, dof.h, dof.k, px, row)
+	out := lanes(c)
+	if p.tilt > 0 {
+		ty := abs(2 * row + 1 - fh) * 256 / fh
+		w := u32(clamp((ty - TILT_FROM) * p.tilt / (256 - TILT_FROM), 0, p.tilt))
+		out = simd.shr(out * Lanes(256 - w) + b * Lanes(w) + 128, Lanes(8))
+	}
+	if p.glow > 0 {
+		hi := simd.max(b, Lanes(GLOW_FROM)) - Lanes(GLOW_FROM)
+		out = simd.min(out + simd.shr(hi * Lanes(u32(p.glow)) * 2, Lanes(8)), Lanes(255))
+	}
+	return pack(out)
+}
+
+// Where the tilt-shift starts (256ths of the half height from the middle)
+// and the blur's level the glow starts from.
+TILT_FROM :: 72
+GLOW_FROM :: 150
+
+// Scanlines (the lower half of each PS1 line darkened, at k > 0) and an
+// aperture grille (columns of red, green, blue), brightened back.
+@(private)
+crt_apply :: #force_inline proc(c: u32, p: ^Post, px, row: i32) -> u32 {
+	v := lanes(c)
+	dark: u32 = 0
+	if p.k > 0 {
+		n := i32(1) << u32(p.k)
+		fy := (row & (n - 1)) * 256 / n // 0 .. 256 down the line
+		if fy >= 128 {
+			dark = u32((fy - 128 + 256 / n) * p.scan / 128) * 3 / 4
+		}
+	}
+	m := u32(p.mask) * 3 / 8
+	ma := [4]u32{256 - m, 256 - m, 256 - m, 0}
+	ma[2 - px % 3] = 256
+	mk := transmute(Lanes)ma
+	lift := 256 + u32(p.scan) / 5 + u32(p.mask) / 6
+	v = simd.shr(v * mk, Lanes(8))
+	v = simd.shr(v * Lanes(256 - min(dark, 256)), Lanes(8))
+	return pack(simd.min(simd.shr(v * Lanes(lift), Lanes(8)), Lanes(255)))
+}
+
+// FXAA-lite: a pixel on an edge (by its luma against the four around it)
+// mixed with its neighbours across the edge.
+fxaa_pixel :: proc(c, n, s, w, e: u32) -> u32 {
+	luma :: #force_inline proc(c: u32) -> i32 {
+		return i32(c >> 16 & 255) * 77 + i32(c >> 8 & 255) * 150 + i32(c & 255) * 29 >> 8
+	}
+	lc, ln, ls, lw, le := luma(c), luma(n), luma(s), luma(w), luma(e)
+	mn := min(lc, ln, ls, lw, le)
+	mx := max(lc, ln, ls, lw, le)
+	rng := mx - mn
+	if rng < max(8, mx >> 3) {
+		return c
+	}
+	avg := (ln + ls + lw + le) >> 2
+	sub := min(abs(avg - lc) * 256 / rng, 256)
+	sub = sub * sub >> 8 * 3 / 4
+	a, b := n, s
+	if abs(ln + ls - 2 * lc) < abs(lw + le - 2 * lc) {
+		a, b = w, e
+	}
+	pair := simd.shr(lanes(a) + lanes(b), Lanes(1))
+	f := u32(sub)
+	return c & 0xff000000 | pack(simd.shr(lanes(c) * Lanes(256 - f) + pair * Lanes(f) + 128, Lanes(8)))
 }

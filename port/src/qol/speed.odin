@@ -140,6 +140,7 @@ wide_follow_mode :: proc() {
 	// keeps what it drew, so a narrowed piece would stay.
 	narrow := mode == GAME_MODE_FIELD || mode == 4 || mode == 6
 	host.wide_set(field, field, narrow)
+	render.scene_3d = field || mode == MODE_BATTLE
 }
 
 

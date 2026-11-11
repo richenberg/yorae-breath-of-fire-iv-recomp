@@ -289,6 +289,13 @@ Config :: struct {
 	text_font_scale:       f64,
 	window_sharpen:        f64,
 	window_brightness:     f64,
+	window_hd2d:           bool,
+	window_tilt_shift:     f64,
+	window_scene_glow:     f64,
+	window_dust_motes:     f64,
+	window_scanlines:      f64,
+	window_crt_mask:       f64,
+	window_anti_alias:     bool,
 	window_contrast:       f64,
 	window_saturation:     f64,
 	window_temperature:    f64,
@@ -412,6 +419,7 @@ init :: proc() -> bool {
 	host.fps_shown = config.fps_counter
 	render.sharpen = i32(config.window_sharpen * 256)
 	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature)
+	picture_effects_apply()
 	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && font_replace_init() && labels_init() && painel_init()
 }
 
@@ -691,6 +699,20 @@ apply_window_setting :: proc(key, value: string) -> bool {
 	switch key {
 	case "sharpen":
 		return parse_range(value, 0, 1, &config.window_sharpen)
+	case "hd2d":
+		return parse_bool(value, &config.window_hd2d)
+	case "tilt_shift":
+		return parse_range(value, 0, 1, &config.window_tilt_shift)
+	case "scene_glow":
+		return parse_range(value, 0, 1, &config.window_scene_glow)
+	case "dust_motes":
+		return parse_range(value, 0, 1, &config.window_dust_motes)
+	case "scanlines":
+		return parse_range(value, 0, 1, &config.window_scanlines)
+	case "crt_mask":
+		return parse_range(value, 0, 1, &config.window_crt_mask)
+	case "anti_alias":
+		return parse_bool(value, &config.window_anti_alias)
 	case "brightness":
 		return parse_range(value, -0.5, 0.5, &config.window_brightness)
 	case "contrast":

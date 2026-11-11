@@ -40,6 +40,8 @@ Options_Page :: enum u8 {
 	Display,
 	// Rows of the game's own Options screen (options_screen.odin).
 	Options,
+	// The picture's effects, shown only in the Painel.
+	Picture,
 }
 
 // Extras lists the pages up to this one.
@@ -59,6 +61,7 @@ OPTIONS_PAGE_NAMES := [Options_Page]string {
 	.Look    = "Look",
 	.Display = "Display",
 	.Options = "Options",
+	.Picture = "Picture",
 }
 
 @(private)
@@ -99,7 +102,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 87
+OPTION_COUNT :: 94
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -135,11 +138,18 @@ options_init :: proc() {
 		{page = .Balance, section = "battle", key = "timed_attacks", label = "Timed attacks", help = "Press as an attack lands for bonus damage", value = &config.battle_timed_attacks},
 		{page = .Balance, section = "battle", key = "timed_parry", label = "Parry", help = "Press as an enemy attack lands to block it", value = &config.battle_timed_parry},
 		{page = .Balance, section = "battle", key = "balance", label = "Rebalance", help = "Tougher enemies, magic pays, less late cash", value = &config.battle_balance},
-		{page = .Enemies, section = "window", key = "sharpen", label = "Sharpen", help = "Edge sharpening (FidelityFX CAS) before the upscale to the window", value = &config.window_sharpen, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_sharpen},
-		{page = .Enemies, section = "window", key = "brightness", label = "Brightness", help = "Picture brightness", value = &config.window_brightness, lo = -0.5, hi = 0.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
-		{page = .Enemies, section = "window", key = "contrast", label = "Contrast", help = "Picture contrast", value = &config.window_contrast, lo = 0.5, hi = 1.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
-		{page = .Enemies, section = "window", key = "saturation", label = "Saturation", help = "Colour strength", value = &config.window_saturation, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
-		{page = .Enemies, section = "window", key = "temperature", label = "Temperature", help = "Cooler (bluer) or warmer (yellower)", value = &config.window_temperature, lo = -1, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Picture, section = "window", key = "hd2d", label = "HD-2D style", help = "Miniature blur, glow, warm grade and dust motes at once", value = &config.window_hd2d, apply = apply_hd2d},
+		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "scene_glow", label = "Scene glow", help = "Soft light around the bright parts of the scene", value = &config.window_scene_glow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "dust_motes", label = "Dust motes", help = "Specks of light drifting up (field, battle; GPU)", value = &config.window_dust_motes, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "anti_alias", label = "Anti-aliasing", help = "Smooths jagged edges (FXAA)", value = &config.window_anti_alias, apply = apply_picture},
+		{page = .Picture, section = "window", key = "scanlines", label = "Scanlines", help = "A CRT TV's dark lines between the picture's lines", value = &config.window_scanlines, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "crt_mask", label = "CRT mask", help = "A CRT TV's red, green and blue columns", value = &config.window_crt_mask, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "sharpen", label = "Sharpen", help = "Edge sharpening (FidelityFX CAS) before the upscale to the window", value = &config.window_sharpen, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_sharpen},
+		{page = .Picture, section = "window", key = "brightness", label = "Brightness", help = "Picture brightness", value = &config.window_brightness, lo = -0.5, hi = 0.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Picture, section = "window", key = "contrast", label = "Contrast", help = "Picture contrast", value = &config.window_contrast, lo = 0.5, hi = 1.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Picture, section = "window", key = "saturation", label = "Saturation", help = "Colour strength", value = &config.window_saturation, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Picture, section = "window", key = "temperature", label = "Temperature", help = "Cooler (bluer) or warmer (yellower)", value = &config.window_temperature, lo = -1, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Enemies, section = "battle", key = "enemy_ai", label = "Enemy AI", help = "Enemy smarts: targets, heals, elements, buffs", value = &config.battle_enemy_ai},
 		{page = .Enemies, section = "battle", key = "ai_by_strength", label = "By strength", help = "Tougher enemies think harder, up to Enemy AI", value = &config.battle_ai_by_strength},
 		{page = .Enemies, section = "battle", key = "ai_moods", label = "Moods", help = "Enemy personalities react to how the fight goes", value = &config.battle_ai_moods},
@@ -220,7 +230,7 @@ options_on :: proc(page: Options_Page) -> (first, count: int) {
 	}
 	// The Options page is the game's scrolling Options screen, not a list.
 	assert(first >= 0, "options page empty")
-	assert(page == .Options || count <= OPTIONS_PAGE_MAX, "options page too long")
+	assert(page == .Options || page == .Picture || count <= OPTIONS_PAGE_MAX, "options page too long")
 	return first, count
 }
 
@@ -424,6 +434,27 @@ apply_fps :: proc() {
 }
 
 @(private = "file")
+apply_picture :: proc() {
+	picture_effects_apply()
+}
+
+// HD-2D on sets its look's values, off puts them back to the defaults.
+@(private = "file")
+apply_hd2d :: proc() {
+	on := config.window_hd2d
+	config.window_tilt_shift = on ? 0.6 : 0
+	config.window_scene_glow = on ? 0.5 : 0
+	config.window_dust_motes = on ? 0.5 : 0
+	config.window_contrast = on ? 1.1 : 1
+	config.window_saturation = on ? 1.2 : 1
+	config.window_temperature = on ? 0.3 : 0
+	config.window_vignette = on
+	render.vignette = on
+	apply_adjust()
+	picture_effects_apply()
+}
+
+@(private = "file")
 apply_adjust :: proc() {
 	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature)
 }
@@ -586,4 +617,14 @@ ini_replace :: proc(path, text: string) -> bool {
 		return false
 	}
 	return true
+}
+
+// The picture effects of the config into render.
+picture_effects_apply :: proc() {
+	render.tilt_shift = i32(config.window_tilt_shift * 256)
+	render.scene_glow = i32(config.window_scene_glow * 256)
+	render.dust_motes = i32(config.window_dust_motes * 256)
+	render.crt_scan = i32(config.window_scanlines * 256)
+	render.crt_mask = i32(config.window_crt_mask * 256)
+	render.anti_alias = config.window_anti_alias
 }
