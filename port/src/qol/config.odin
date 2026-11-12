@@ -12,7 +12,7 @@
 //   filter = nearest       ; nearest (sharp pixels) or linear (smoothed)
 //   detail = 2             ; draw the scene at 1, 2 or 4 times the PS1's
 //                          ; resolution
-//   pause_unfocused = true ; pause while another window has focus
+//   pause_unfocused = false ; pause while another window has focus
 //   smooth_motion = false  ; draw an in-between picture for each repeated
 //                          ; frame (30 fps logic shown at 60): field maps
 //                          ; and battles redraw the scene, other screens
@@ -310,7 +310,7 @@ Config :: struct {
 }
 
 config := Config {
-	window                 = {pause_unfocused = true, detail = .X4, filter = .Linear, size = .S1280x960},
+	window                 = {pause_unfocused = false, detail = .X4, filter = .Linear, size = .S1280x960},
 	window_hardware        = true,
 	audio_latency_ms       = 50,
 	disc_instant_loading   = true,

@@ -543,6 +543,12 @@ void main() {
 		if (packed && (pe >> 24) == 0u) {
 			packed = false;
 		}
+		// Where the game's texel is clear the picture is too: the game draws
+		// clear parts of a sheet as spacers over other art (a cleaned picture
+		// painted there would cover the text under them).
+		if (packed && tx == 0u) {
+			packed = false;
+		}
 		if (rep_none && !packed) {
 			discard;
 		}
@@ -554,7 +560,11 @@ void main() {
 		} else if (tx == 0u) {
 			discard;
 		}
-		semi = semi && (tx & 0x8000u) != 0u;
+		// Under a redrawn word the cleaned picture shows where the old letters
+		// were (where it differs from the game's texel): their texels lack the
+		// see-through bit the box round them has, so it blends as the box does.
+		bool erased = packed && rep_none && ((pe >> 3) & 0x1f1f1fu) != ((hi(tx) >> 3) & 0x1f1f1fu);
+		semi = semi && ((tx & 0x8000u) != 0u || erased);
 		if (zpass != 0) {
 			if (!semi && zw != 0u) {
 				z_min(xy, zw);
