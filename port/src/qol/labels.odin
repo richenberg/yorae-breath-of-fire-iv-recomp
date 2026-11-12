@@ -464,7 +464,11 @@ word_cover :: proc(l: ^Label, f: ^Font, text: string, pad: i32, px_scale: f32) -
 		}
 		sx := min(f32(mw - 2 * pad - 1) / max(width, 1), 1)
 		pen := (f32(mw) - width * sx) / 2 + l.dx * S
-		base := i32(n) * line_h + (line_h + i32(f32(ascent + descent) * scale)) / 2 + i32(l.dy * S)
+		// Lines a little over the letters' height apart, centred together (a
+		// smaller size draws them closer, not each in its half of the box).
+		pitch := min(line_h, i32(px * 1.25 + f32(2 * pad)))
+		top := (mh - pitch * i32(len(lines))) / 2
+		base := top + i32(n) * pitch + (pitch + i32(f32(ascent + descent) * scale)) / 2 + i32(l.dy * S)
 		for r in line {
 			w, h, xo, yo: i32
 			bmp := stbtt.GetCodepointBitmap(&f.info, scale * sx, scale, r, &w, &h, &xo, &yo)
