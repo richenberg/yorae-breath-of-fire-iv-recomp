@@ -133,12 +133,13 @@ sprite_dump :: proc(vs: []Vertex, m: ^Prim_Mode, kind: Dump_Kind) {
 }
 
 // What a sheet is drawn as, for its folder: a map's 3D scenery (what an
-// upscaler is for), the scene's sprites (characters, enemies, effects: pixel
-// art) or the interface (menus, HUD, portraits).
+// upscaler is for), the scene's sprites (characters, enemies: pixel art),
+// effects (see-through: spells, glows) or the interface (menus, HUD, portraits).
 Dump_Kind :: enum {
 	Ui,
 	Sprite,
 	Scenery,
+	Effect,
 }
 
 // Halfwords a sheet's page is wide at colour depth tp.
@@ -294,7 +295,7 @@ sheet_write :: proc(s: ^Sheet) {
 			most = k
 		}
 	}
-	names := [Dump_Kind]string{.Ui = "ui", .Sprite = "sprites", .Scenery = "cenario"}
+	names := [Dump_Kind]string{.Ui = "ui", .Sprite = "sprites", .Scenery = "cenario", .Effect = "efeitos"}
 	kind := names[most]
 	dir := fmt.tprintf("%s/%s", sprites.dir, kind)
 	if s.dir != "" {

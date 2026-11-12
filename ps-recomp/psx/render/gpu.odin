@@ -2200,6 +2200,8 @@ exec_polygon :: proc(words: []u32) {
 			depth ||= v.z > 0
 		}
 		switch {
+		case m.semi && shape.kind != .Screen:
+			kind = .Effect
 		case shape.kind == .World || depth && shape.kind != .Sprite:
 			kind = .Scenery
 		case shape.kind == .Sprite || shape.kind == .Packet:
