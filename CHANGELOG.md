@@ -15,6 +15,8 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - Guide tab: bestiary and achievements.
 
 ## Text and translation
+- Battle HUD in TrueType: command buttons (Attack, Special, Use Item, Guard), Enter Command, Menu, Enemy(s), HP./AP. on the portrait and the turn order (1st); the save screen's play-time digits. Words drawn as flat screen polygons can be redrawn too.
+- A redrawn word whose cleaned picture is in the texture pack shows that picture round its letters (no plate); otherwise its plate covers the old word and the rest of the game's art (a button's body) stays. Multi-line words are stacked by the font's height.
 
 - Brazilian Portuguese translation from the PT-BR fan translation's texts (not its patch), item, skill and enemy names included; game language chosen in the panel.
 - Game text in a TrueType font (Mulish), title words in Crimson Pro, picture-words (menus, battle labels, HP/AP digits) redrawn in TrueType with the game's colours; labels only apply over their own art (hash-checked). Words drawn inside a larger box (the battle gauge's Hp and Ap) are marked `loose` in `labels.tsv`, and a rectangle over several of them is drawn in pieces, each with its own word. The slash between numbers (301/301) is TrueType too. A word's plate is drawn only round the new word (as wide as it, not the old one); outlines are round, so a letter's outline is not cut where its cell ends. A loose word keeps the box parts showing through its cell (the colours its surroundings show too); where a redrawn word has no letter, a cleaned picture of the box from a texture pack shows (erase the old words in an image editor, keep the name).
@@ -32,6 +34,8 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - Defaults: detail 4x with the smooth filter.
 
 ## Upscaling
+- Texture collection sorted by kind: cenario/ (3D scenery, for an upscaler), efeitos/ (see-through effects), sprites/ (characters, enemies: pixel art) and ui/ (interface, portraits); streamed animation slots skipped; one copy of each picture across maps (same name or same pixels, listed in _copias.txt) and tools/assets/copy_upscaled.py to give every name its upscale; faster (half the cores, low internal detail), --redo and --dedupe.
+- Texture pack: follows the texture window; never draws where the game's texel is clear; under an erased word it blends as the box round it does.
 
 - Texture packs: upscaled PNGs in `port/upscale/carregar/` drawn in full colour on the GPU, rectangles and polygons, sub-texel precise, only while VRAM holds the art they were made from.
 - Texture dumps as whole sheets (page + CLUT) named with the art's hash; automatic collection over every map, dungeon fight, boss, spell and menu (`tools/assets/collect_textures.py`); every disc texture block extracted for reference (`tools/assets/extract_textures.py`).
@@ -58,5 +62,6 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - `tools/uncensor.py <patcher folder>` restores the scenes the US release censored from the player's copy of the "Breath of Fire IV Uncensored" patcher (GPLv2; not shipped here): its patches go into the player's own disc image in place (a grown map moved to the track's end, the game's file table pointed there), then setup recompiles. With `--jp <Japanese Track 1 .bin>` the third scene too (Emperor Soniel, AREAD145), built from the Japanese release exactly as the patcher's transfer1 does (output checked byte for byte), with the patcher's GAME2 pointer fix in GAME.EMI. Only the moved files' table entries change in the executable; the patcher's own executable deltas only re-lay its rebuilt image and are not applied.
 
 ## Fixes
+- The game keeps running when its window loses focus (pause when unfocused is off by default).
 
 - Title words drawn clean (no grain), "Attack" no longer drawn as "Memory Card", "slot 1" no longer clipped, "?" no longer doubled, Memory Card label's black box, side lines on the title in widescreen.
