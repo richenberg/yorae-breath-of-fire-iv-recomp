@@ -213,7 +213,15 @@ def dedupe():
                         files.append((os.path.getmtime(p), p))
                     except OSError:
                         pass
-        for _, p in sorted(files):
+        # Of copies, the one in the most particular folder stays (an effect
+        # first seen on a map, before effects had their own folder, goes to
+        # efeitos/), then the oldest.
+        def rank(p):
+            parts = os.path.relpath(p, OUT).replace("\\", "/").split("/")
+            return ["efeitos", "sprites", "ui", "cenario"].index(parts[0]) if parts[0] in ("efeitos", "sprites", "ui", "cenario") else 4
+
+        files = [(rank(p), t, p) for t, p in files]
+        for _, _, p in sorted(files):
             n = os.path.basename(p)
             if n in seen:
                 drop(p)
