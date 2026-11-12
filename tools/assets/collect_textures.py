@@ -1,6 +1,6 @@
 r"""Collect the game's textures for upscaling without playing through it.
 
-    python tools/assets/collect_textures.py [--jobs N] [--maps] [--battles] [--only 0400,1000] [--dedupe]
+    python tools/assets/collect_textures.py [--jobs N] [--maps] [--battles] [--only 0400,1000] [--redo] [--dedupe]
 
 Runs the built port (port/bof4.exe) once per field map with BOF4_WARP, the
 texture dump on ([assets] dump), loading the first save on memory card 1
@@ -249,6 +249,7 @@ def main():
     ap.add_argument("--spells", action="store_true", help="spells, skills and dragon forms only")
     ap.add_argument("--menus", action="store_true", help="camp menu screens only")
     ap.add_argument("--only", default="", help="comma-separated map ids (hex), for a test")
+    ap.add_argument("--redo", action="store_true", help="run the chosen kinds again even if done (with --battles, --spells...)")
     ap.add_argument("--dedupe", action="store_true", help="only remove repeated pictures (see dedupe) and stop")
     a = ap.parse_args()
     if a.dedupe:
@@ -287,7 +288,8 @@ def main():
             jobs.append(("spells %d-%d" % (batch[0], batch[-1]), script, BOSS_MAP, 900, True))
     if (a.menus or both) and not a.only:
         jobs.append(("menus", menus_script(), BOSS_MAP, 600, False))
-    jobs = [j for j in jobs if j[0] not in done]
+    if not a.redo:
+        jobs = [j for j in jobs if j[0] not in done]
     total = len(jobs)
     print("%d runs to go (%d done before), %d at a time; textures now: %d" % (total, len(done), a.jobs, count_files()))
     finished = [0]
