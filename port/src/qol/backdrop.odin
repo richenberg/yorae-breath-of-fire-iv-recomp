@@ -79,7 +79,7 @@ backdrop_init :: proc() {
 }
 
 @(private = "file")
-backdrop :: proc(x, y, w, h: i32, shift: u32, rows: []u32) -> bool {
+backdrop :: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool {
 	if interior_pass || w < 256 || third_person_state().t == 0 {
 		return false
 	}
@@ -103,7 +103,7 @@ backdrop :: proc(x, y, w, h: i32, shift: u32, rows: []u32) -> bool {
 	m1 := f32(i16(cpu.lhu(CAM_MATRIX + 2 * 4))) / 4096 // row 1, column 1
 	m2 := f32(i16(cpu.lhu(CAM_MATRIX + 2 * 7))) / 4096 // row 2, column 1
 	hz := f32(lens)
-	step := 1 / f32(i32(1) << shift)
+	step := 1 / f32(scale)
 	for &c, r in rows {
 		ys := (f32(r) + 0.5) * step - of.y
 		e := (m1 * ys + m2 * hz) / math.sqrt(ys * ys + hz * hz)

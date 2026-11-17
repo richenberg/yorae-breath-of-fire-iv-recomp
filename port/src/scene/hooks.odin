@@ -26,6 +26,7 @@ hooks_init :: proc "contextless" () {
 walk_end :: proc() {
 	portal_walk_end()
 	world_walk_end()
+	see_walk_end()
 }
 
 @(private)
@@ -65,8 +66,13 @@ prim_shape :: proc(vs: ^[4]render.Vertex, verts: ^int, shape: ^render.Prim_Shape
 	case screen:
 		shape.kind = .Screen
 	case filed:
-		shape.kind = .Sprite
-		shape.z, shape.at, shape.sub, shape.front, shape.clear = f.z, f.at, f.sub, f.front, f.clear
+		// With its anchor alone it stays a packet, as before the anchor was
+		// filed.
+		shape.anchor, shape.span = f.anchor, f.span
+		if !flat_anchor_only(f) {
+			shape.kind = .Sprite
+			shape.z, shape.at, shape.sub, shape.front, shape.clear = f.z, f.at, f.sub, f.front, f.clear
+		}
 	}
 }
 

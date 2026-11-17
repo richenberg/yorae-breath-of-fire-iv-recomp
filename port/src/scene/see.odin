@@ -39,7 +39,13 @@ MAX_SCREENS :: 4
 // `at` (its depth 0 for none), whose plane the depth buffer takes; a front
 // one (the party walking in through an instant door) a waiting door cover
 // does not lay over; `clear` is the share of it faded out regardless; `sub`
-// its anchor's sub-pixel part (gte.state anchor_sub), which its corners take.
+// its anchor's sub-pixel part (gte.state anchor_sub), which its corners take;
+// `anchor` the packet pixel its anchor (the ground under it) was projected to
+// and the view depth there (0 for none), for the lighting, `span` the packet
+// rows of its top and bottom. A run with the
+// anchor alone is no sprite to see-through (prim_shape) and is spent by the
+// walk that draws it (`drawn`, see_walk_end): the packet pool is reused, and
+// a later frame's text there must not take it.
 @(private)
 Flat :: struct {
 	lo, hi: u32,
@@ -49,6 +55,9 @@ Flat :: struct {
 	front:  bool,
 	clear:  f32,
 	sub:    [2]i8,
+	anchor: [3]f32,
+	span:   [2]f32,
+	drawn:  bool,
 }
 
 flats: struct {
@@ -92,9 +101,11 @@ see_through_set :: proc(target, up: [3]f32, feet_z, rise: f32, in_room: bool) {
 }
 
 // File the packets lo..<hi as a sprite standing at view depth z (0 for
-// none) and view-space point `at`, for the frame drawn next (Flat).
-see_flat_add :: proc(lo, hi: u32, z: f32, at: [3]f32, sub: [2]i8, front := false, clear: f32 = 0) {
-	if hi <= lo || (z <= 0 && at.z <= 0 && sub == {}) {
+// none) and view-space point `at`, for the frame drawn next (Flat); `anchor`
+// its anchor's packet pixel and view depth (0 for none), `span` the packet
+// rows of its top and bottom.
+see_flat_add :: proc(lo, hi: u32, z: f32, at: [3]f32, sub: [2]i8, front := false, clear: f32 = 0, anchor := [3]f32{}, span := [2]f32{}) {
+	if hi <= lo || (z <= 0 && at.z <= 0 && sub == {} && anchor.z <= 0) {
 		return
 	}
 	f := Flat {
@@ -106,6 +117,8 @@ see_flat_add :: proc(lo, hi: u32, z: f32, at: [3]f32, sub: [2]i8, front := false
 		front = front,
 		clear = clear,
 		sub   = sub,
+		anchor = anchor,
+		span  = span,
 	}
 	now := f.stamp
 	kept := 0
@@ -182,12 +195,32 @@ on_screen :: proc(a: u32) -> bool {
 @(private)
 see_flat :: proc(a: u32) -> (Flat, bool) {
 	now := cpu.vblanks()
-	for f in flats.list[:flats.n] {
+	for &f in flats.list[:flats.n] {
 		if a >= f.lo && a < f.hi && now - f.stamp <= PORTAL_VBLANKS {
+			f.drawn = true
 			return f, true
 		}
 	}
 	return {}, false
+}
+
+// Whether run f holds a sprite's anchor alone (Flat).
+@(private)
+flat_anchor_only :: proc(f: Flat) -> bool {
+	return f.z <= 0 && f.at.z <= 0 && f.sub == {}
+}
+
+// End a walk: the anchor-only runs it drew are spent.
+@(private)
+see_walk_end :: proc() {
+	kept := 0
+	for f in flats.list[:flats.n] {
+		if !(f.drawn && flat_anchor_only(f)) {
+			flats.list[kept] = f
+			kept += 1
+		}
+	}
+	flats.n = kept
 }
 
 // How the polygon through `corners` (packet screen x, y and view depth z, 3

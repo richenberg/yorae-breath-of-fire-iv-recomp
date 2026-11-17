@@ -303,6 +303,11 @@ tp: struct {
 	copy_at:       [3]f32,
 	// Its anchor's sub-pixel part (gte.anchor_sub), for the copy too.
 	copy_sub:      [2]i8,
+	// The view depth at its anchor, for the lighting (sprite_anchor), and
+	// the vblank it was drawn at: what is drawn after it that frame with no
+	// object of its own (its shadow, its copies) stands with it.
+	copy_anchor:   f32,
+	copy_stamp:    u64,
 	// The share of that object faded out (fade_solid), or -1 for none, and
 	// its sprite's flags and colour before: the copy's are the same (not
 	// so the dust its feet kick up, drawn here too).
@@ -903,7 +908,19 @@ sprite_draw :: proc() {
 			cpu.sw(sprite + SPRITE_SCALE_X, sx)
 			cpu.sw(sprite + SPRITE_SCALE_Y, sy)
 		}
-		scene.see_flat_add(lo, cpu.lw(SPRITE_PACKETS), tp.copy_depth, tp.copy_at, tp.copy_sub, tp.copy_party, max(clear, 0))
+		// Under the game's camera too a sprite is filed with its anchor's
+		// depth, for the lighting; one with no object takes the last
+		// object's, with no place on screen.
+		anchor: [3]f32
+		span: [2]f32
+		if render.sprite_depth() {
+			if cpu.state.r[31] == SPRITE_LIST_RA {
+				anchor, span = sprite_anchor(sprite, lo)
+			} else if cpu.vblanks() - tp.copy_stamp <= 1 {
+				anchor = {0, render.ANCHOR_NOWHERE, tp.copy_anchor}
+			}
+		}
+		scene.see_flat_add(lo, cpu.lw(SPRITE_PACKETS), tp.copy_depth, tp.copy_at, tp.copy_sub, tp.copy_party, max(clear, 0), anchor, span)
 		tp.copy_depth, tp.copy_at, tp.copy_sub, tp.copy_clear, tp.copy_scale = 0, {}, {}, -1, {}
 		return
 	}
@@ -947,10 +964,44 @@ sprite_draw :: proc() {
 	if !party || clear >= 0 || door_out() > 0 || door_cover() > 0 {
 		tp.copy_depth, tp.copy_party = f32(depth), party
 	}
-	scene.see_flat_add(lo, cpu.lw(SPRITE_PACKETS), tp.copy_depth, tp.copy_at, tp.copy_sub, tp.copy_party, max(clear, 0))
+	lit: [3]f32
+	span: [2]f32
+	if render.sprite_depth() {
+		lit, span = sprite_anchor(sprite, lo)
+	}
+	scene.see_flat_add(lo, cpu.lw(SPRITE_PACKETS), tp.copy_depth, tp.copy_at, tp.copy_sub, tp.copy_party, max(clear, 0), lit, span)
 	cpu.sb(sprite + SPRITE_SCALED, scaled)
 	cpu.sw(sprite + SPRITE_SCALE_X, sx)
 	cpu.sw(sprite + SPRITE_SCALE_Y, sy)
+}
+
+// Where the sprite of an object (in the sprite list) just drawn stands, for
+// the lighting (render.sprite_depth): the packet pixel the game projected
+// the object to and the view depth there, as its ordering-table depth has
+// it (0x8014a1ac: the same projection), and the rows of the top and bottom
+// of its quads (0x2c, built from `lo` on). Kept for what is drawn with it.
+@(private = "file")
+sprite_anchor :: proc(sprite, lo: u32) -> (anchor: [3]f32, span: [2]f32) {
+	z := view_depth(sprite - SPRITE_OBJ + OBJ_POS)
+	if z <= 0 {
+		tp.copy_anchor = 0
+		return
+	}
+	tp.copy_anchor, tp.copy_stamp = f32(z), cpu.vblanks()
+	anchor = {f32(i16(cpu.lhu(sprite + SPRITE_AT))), f32(i16(cpu.lhu(sprite + SPRITE_AT + 2))), f32(z)}
+	top, bottom := max(i32), min(i32)
+	for p, hi := lo, cpu.lw(SPRITE_PACKETS); p + 40 <= hi && hi - lo < 0x4000; {
+		words := cpu.lbu(p + 3)
+		if words == 9 && cpu.lbu(p + 7) & 0xfc == 0x2c {
+			for k in u32(0) ..< 4 {
+				y := i32(i16(cpu.lhu(p + 10 + 8 * k)))
+				top, bottom = min(top, y), max(bottom, y)
+			}
+		}
+		p += 4 + 4 * u32(words)
+	}
+	span = top <= bottom ? {f32(top), f32(bottom)} : {anchor.y, anchor.y}
+	return
 }
 
 // The game fades a follower in as it steps off the leader (interiors.odin's

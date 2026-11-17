@@ -132,6 +132,7 @@ camera_init :: proc() -> bool {
 	camera.field = hook_game_mode(MODE_FIELD, field_tick) or_return
 	camera.compass = hook_field(COMPASS_TASK, compass_task) or_return
 	backdrop_init()
+	sun_init()
 	return third_person_init()
 }
 
