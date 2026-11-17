@@ -14,7 +14,9 @@ instance at a time: two share the memory card files.
 | `BOF4_DEVICE=keyboard\|ps\|xbox\|switch` | fix the button prompt family |
 | `BOF4_FAST=1` | run unpaced (as fast as the host can) |
 | `BOF4_NATIVE_FILE=<file>` | run the game's functions as machine code from this file instead of the recompiled Odin; build it by adding `native_arch` (`x64_sysv`, `x64_win` or `arm64`) and `native_out` (the file) to `tools/recomp.tsv` and running `tools/bof4tools setup`. The file is generated from the game: keep it out of git. `BOF4_NATIVE=0` keeps the Odin functions |
+| `BOF4_PAINEL=<tab>[:<present>]` | open the Painel on tab n (1-6) at that present (default 120); the menu holds the game, so only a `pause_*` window dump is written and the run must be killed (e.g. `timeout`) |
 | `BOF4_OSD_PANEL=<n>` | start with the debug panel shown on page n |
+| `BOF4_INSPECT_AT=<present>` | at that present, as the F9 key: save the picture with a numbered box round each texture-pack image drawn, and a list of their files, to `upscale/inspecao/` (`host/pack_inspect.odin`, `render/pack_inspect.odin`) |
 | `BOF4_WARP=map[.section][:x,z]` | every save loaded resumes on that map (hex id, see [story-and-maps.md](story-and-maps.md)), section (decimal) and tile; a section the map lacks hangs the game |
 | `BOF4_FLAGLOG=1` | log every story flag change with the last message shown |
 | `BOF4_NPC_SPRITE=<from>:<to>[:<x>,<z>]` | every NPC spawned with sprite `<from>` (hex) gets sprite `<to>`, standing at tile x,z (decimal) when given; every spawn is printed as `npc sprite S at x,z script N`, so `0:0` lists a map's NPCs. For looking at sprites a map's sprite table lists but no NPC shows (field.md NPCs) |

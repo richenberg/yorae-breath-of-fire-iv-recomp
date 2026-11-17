@@ -21,7 +21,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 |---|---|---|
 | Painel em overlay que pausa o jogo | Feito | Abre segurando Select+Start por cerca de 0,5 s, ou com F1 na hora. Os dois atalhos podem ser remapeados. |
 | Mesmas opções no Painel e na tela Extras | Feito | Um único registro de opções ([ADR 0002](adr/0002-painel-e-extras-compartilham-opcoes.md)). |
-| Abas: Gráficos, Jogo, Batalha, Controles, Guia | Feito | Teclado, controle e mouse. Fonte Inter, em português ou inglês (opção Idioma). Cada opção avisa quando exige reiniciar, e há Restaurar opção/aba. |
+| Abas: Gráficos, Jogo, Batalha, Controles, Acessibilidade, Guia | Feito | Teclado, controle e mouse. Fonte Inter, em português ou inglês (opção Idioma). Cada opção avisa quando exige reiniciar, e há Restaurar opção/aba. |
 | Presets Original / Recomendado / Personalizado | Feito | Primeira linha da aba Jogo. |
 
 ## 2. QoL
@@ -73,9 +73,9 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Filtro de pixel art (EPX com corte diagonal) | Feito | GRÁFICOS › Imagem › Pixel art: Desligado, Sprites e 2D, ou Tudo. Arredonda as diagonais da arte ao ampliar. Só na GPU. Com Detalhe 2x o efeito é sutil (2x2 pixels por texel); com 4x desenha diagonais de 45°. |
 | "Cor da cena" com a câmera normal | Feito | A gradação por mapa também vale fora da câmera 3ª pessoa. |
 | Antisserrilhado (FXAA) | Feito | GRÁFICOS › Imagem › Antisserrilhado. |
-| Estilo HD-2D (parecido com o Octopath Traveler) | Feito | GRÁFICOS › Imagem › "Estilo HD-2D" liga de uma vez: Miniatura (desfoque do alto e do baixo da tela), Brilho da cena, Partículas (só na GPU), cor mais quente e saturada, e vinheta. Cada efeito também pode ser ajustado sozinho. A miniatura e as partículas só aparecem no campo e na batalha. |
+| Estilo HD-2D (parecido com o Octopath Traveler) | Feito | GRÁFICOS › Imagem › Predefinição "HD-2D" (as outras: Original, CRT, Nítido; Personalizado quando nada bate) liga de uma vez: Miniatura (desfoque do alto e do baixo da tela), Brilho da cena, Partículas (só na GPU), cor mais quente e saturada, e vinheta. Cada efeito também pode ser ajustado sozinho. A miniatura e as partículas só aparecem no campo e na batalha. |
 | CRT seletivo (só nos sprites 2D e na interface) | Futuro | Depende do renderer conseguir separar sprites do 3D. |
-| Acessibilidade: tamanho de texto ajustável, filtros para daltonismo, reduzir flashes | Feito | GRÁFICOS › Imagem. "Tamanho do texto" (70–160%, com a Fonte TrueType ligada). "Daltonismo": correção (daltonização) para protanopia, deuteranopia e tritanopia. "Reduzir flashes": clarões semitransparentes que cobrem 70% ou mais da tela são desenhados a 30% da cor. O efeito dos flashes não foi verificado numa magia que tenha flash. |
+| Acessibilidade: tamanho de texto ajustável, filtros para daltonismo, reduzir flashes | Feito | Aba ACESSIBILIDADE (com o Tremor da câmera). "Tamanho do texto" (70–160%, com a Fonte TrueType ligada). "Daltonismo": correção (daltonização) para protanopia, deuteranopia e tritanopia. "Reduzir flashes": clarões semitransparentes que cobrem 70% ou mais da tela são desenhados a 30% da cor. O efeito dos flashes não foi verificado numa magia que tenha flash. |
 
 ## 5. Controles
 
@@ -132,7 +132,8 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 |---|---|---|
 | Arquitetura aberta para mods (scripts Lua / dados em JSON) | Novo | Ganchos do port (eventos, menus, batalha) expostos a scripts. Os dados (itens, inimigos, textos) em JSON editável. |
 | Luzes dinâmicas nos cenários 3D | Novo | Fontes de luz em tempo real (tochas, magias, sol entre árvores) com sombras. O renderer já tem profundidade por pixel, o que permite luz em espaço de tela. Sombras projetadas exigem a geometria da cena. |
-| Sprites que reagem à luz do ambiente (tinting) | Feito | GRÁFICOS › Imagem › "Luz nos sprites" (o Estilo HD-2D liga a 60%). Os personagens pegam um pouco da cor e da luz do chão ao redor dos pés, medida no quadro anterior: escurecem em lugares escuros e puxam o tom de fogueiras e cavernas. Funciona na GPU e na CPU, com qualquer câmera. Pode também tingir um pouco algum elemento do HUD desenhado como sprite. |
+| Sprites que reagem à luz do ambiente (tinting) | Feito | GRÁFICOS › Imagem › "Luz nos sprites" (a predefinição HD-2D liga a 60%). Os personagens pegam um pouco da cor e da luz do chão ao redor dos pés, medida no quadro anterior: escurecem em lugares escuros e puxam o tom de fogueiras e cavernas. Funciona na GPU e na CPU, com qualquer câmera. Pode também tingir um pouco algum elemento do HUD desenhado como sprite. |
+| Iluminação HD-2D do cenário + contorno nos sprites | Protótipo feito | GRÁFICOS › Imagem › "Iluminação" e "Contorno nos sprites" (HD-2D: 60% e 50%; só renderer Vulkan). Sem normal maps: a normal de cada polígono do mundo sai dos cantos desprojetados com a projeção do GTE (`render/light.odin`), e o shader sombreia a cor texturizada com um sol fixo no mundo (55° de altura, alto à esquerda da câmera habitual do campo), levado ao espaço da câmera a cada desenho pela rotação da câmera do jogo (`CAM_MATRIX`, também na batalha; `qol/sun.odin`), mantendo o brilho médio. Os sprites ganham uma borda clara fina do lado da luz (texel vizinho transparente). Luzes pontuais automáticas feitas ("Luzes automáticas", `[window] point_lights`, HD-2D 70%): os desenhos aditivos brilhantes do próprio jogo (tochas, fogueiras, magias na batalha) viram luzes que iluminam chão/faces próximas e tingem os sprites, com piscar suave no fogo e respeito a "Reduzir flashes". Próximos passos: luzes pintadas na textura (janelas, lampiões) ainda precisam ser marcadas à mão por mapa no editor de mapas (F4); luz por mapa. |
 | Normal maps nos sprites (sombreamento de pixel art) | Novo | Mapas de normais gerados para os sprites, para a luz do cenário dar relevo e brilho à arte 2D. Usa o mesmo mecanismo dos pacotes de textura (uma imagem a mais por sprite). |
 
 ## Bugs anotados
@@ -150,7 +151,7 @@ Pedido do usuário: extrair **todas** as texturas, sprites e vídeos do jogo par
 | Procurar mais conteúdo cortado | Pesquisa | Já restaurados: loja Dengeki, Noritake's Town, itens das lojas, Identify, falas do filme. Procurar textos sem uso no disco, mapas sem entrada, inimigos e itens que nada usa. |
 | A barra "/" entre números em TrueType | Feito | Célula u126 v224 da página da fonte, em `labels.tsv`. |
 | HUD da batalha em TrueType (Hp, Ap, números da caixa pequena) | Feito (falta Enter Command) | Hp e Ap marcados `loose` em `labels.tsv`; os números já eram TrueType. "Enter Command" é desenhado como polígono, e a troca de rótulos só vale para retângulos. |
-| Renderizar direto na resolução do monitor (6x, 8x, 9x) | Em andamento | Hoje o quadro vai da GPU para a memória da CPU e volta, e a 8x isso custa 134 MB por quadro (13 fps). Mostrar o quadro direto da GPU e aceitar escalas que não sejam potência de 2. |
+| Renderizar direto na resolução do monitor (6x, 8x, 9x) | Em andamento | Etapas: (1) planos na GPU, só os blocos (16×16 da VRAM) que mudam de lado são copiados: **feito** (no título a 4x, de ~22 GB para 1,8 GB por 1000 quadros, nada volta); (2) preenchimentos (GP0 02) na GPU: **feito** (no título, o que volta da GPU agora é só o quadro a apresentar); passadas de movimento suave desenhando direto na GPU: **feito** (no campo e na batalha a 4x, de ~45 GB para ~5 GB por 1000 quadros, tudo quadro a apresentar); (3) apresentar direto da GPU (swapchain): **feito** (compositor próprio em `host/canvas.odin`; sem limite, a 8x campo de ~53 para ~93 quadros/s e batalha de ~51 para ~75; falta: as telas 2D com laterais de widescreen ainda leem o quadro de volta para achar a cor da borda, ); (4) escala inteira: 8x **feito** (é potência de 2, entrou como `detail = 8`; no campo/batalha ~44 quadros/s sem limite, com a etapa 3, ~93 no campo e ~75 na batalha, sem limite); 6x **feito** (o `shift` virou `scale` inteiro; 1920×1440, o encaixe do 1440p); 9x falta só a opção e testar a memória (o alvo da VRAM inteira a 9x passa de 1 GB); (5) alvo só do tamanho necessário, não a VRAM inteira (a 8x os planos somam ~800 MB). Medir com `BOF4_TRACE=perf` (linha `vk:`). |
 
 ## 11. Conteúdo censurado na versão americana (pedido do usuário)
 
@@ -164,3 +165,32 @@ Diferente do conteúdo cortado (seção 6/10): cenas e textos que a localizaçã
 
 Fontes: [TCRF](https://tcrf.net/Breath_of_Fire_IV), [Giant Bomb](https://wiki-origin.giantbomb.com/wiki/Games/Breath%5Fof%5FFire%5FIV), [Wikipedia: lista de jogos censurados](https://en.wikipedia.org/wiki/List_of_regionally_censored_video_games).
 
+
+## Relatos do teste de 13/11/2026
+
+| Item | Situação | Notas |
+|---|---|---|
+| Queda para ~15–17 quadros/s com as texturas upscale ligadas | **Feito** (a confirmar jogando) | O pacote (~900 MB) era lido pela GPU da memória do PC a cada texel; agora fica na memória da placa. Sem limite, com o pacote: 6x campo ~105 e batalha ~86 quadros/s. |
+| Ligar/desligar as texturas upscale trava o jogo um instante | **Feito** | Carga em segundo plano, em vários núcleos (~4 s para 1531 imagens, antes ~1 min com o jogo parado). Resta uma pausa curta ao enviar os ~900 MB à placa. |
+| Achar qual textura upscale ficou ruim | **Feito** | F9: salva a tela em `upscale/inspecao/` com um retângulo numerado em cada lugar onde uma imagem do pacote foi desenhada, e um .txt com o arquivo de cada número. |
+| Tela de copyright (CAPCOM...) ainda em bitmap | **Feito** | As três linhas (página 896,256 8bpp) redesenhadas em `labels.tsv` com a fonte do texto; texto legal igual nos dois idiomas. |
+| Mapa-múndi: vários textos ainda em bitmap | **Feito** (nomes de lugares a confirmar jogando) | Faixa da região, nomes de lugares (atlas de imagens, uma célula por nome, páginas 768/512/576), palavras das legendas e abas Menu em `labels.tsv`. Falta a aba Menu do painel Mapa/Menu (montada de dois pedaços da textura). |
+| Mouse impreciso no jogo e no painel | **Feito** (a confirmar jogando) | Com a janela Vulkan as posições vinham em pixels da janela; agora são convertidas para a tela lógica (tarjas, escala inteira e escala do Windows), como o SDL fazia. |
+| Painel: barra de rolagem | A fazer | |
+| Painel: acessibilidade numa categoria própria | A fazer | Daltonismo, reduzir flashes, tamanho do texto etc. |
+| Painel: "Estilo HD-2D" vira "Presets" (HD-2D, Original, ...) | Feito | Predefinição em GRÁFICOS › Imagem: Original, HD-2D, CRT, Nítido (Personalizado quando nada bate). |
+
+Ideias de conteúdo novo (campanha paralela, arena de desafios, novos mestres, Vila das Fadas): [ideias-dlc.md](ideias-dlc.md).
+
+## Efeitos no estilo HD-2D (ideias de 13/11/2026)
+
+| Item | Situação | Notas |
+|---|---|---|
+| Coordenadas de mundo por pixel (matriz da câmera) | A fazer (base) | Sol já preso ao mundo pela rotação da câmera (`CAM_MATRIX`, campo e batalha): faces iluminadas, contorno e sombras dos personagens ficam do mesmo lado do mundo quando a câmera gira. Falta a posição de mundo por pixel, que destrava sombra de nuvens, tom por mapa e dia/noite. Levantamento da profundidade por cena: [profundidade.md](profundidade.md). |
+| Sombra dos personagens (silhueta projetada) | Protótipo (Vulkan, `[window] sprite_shadows`; HD-2D 60%) | Cópia achatada e inclinada do sprite, oposta à luz, escura e desfocada, presa ao chão: parte da linha da âncora do sprite (o ponto que o jogo projeta; fase 1 de [profundidade.md](profundidade.md)), igual para todas as partes do sprite, então quem pula ou voa na batalha tem a sombra no chão e as tiras de um personagem formam uma sombra só; sem âncora, usa a "bolinha" do jogo embaixo dele ou a borda inferior. A "bolinha" do jogo fica como sombra de contato. Comprimento fixo (0,6 da altura do sprite na tela), direção do sol do mundo mas presa entre 35% e 50% para cima na tela (no máximo 80% para baixo): nunca um risco horizontal longo nem escondida atrás do sprite. Só no chão: o buffer de profundidade tem de ficar mais perto alguns pixels abaixo (parede ou objeto em pé não), então a sombra não sobe paredes. No pulo do campo, fica na "bolinha" do jogo (no chão) em vez de subir com a âncora (não testado num pulo real). Com luzes pontuais, sombra extra para o lado oposto da tocha. Cuidado com a ordem de desenho (sobre o chão, sob o personagem). |
+| Sombra de contato / oclusão ambiente na tela | A fazer | Escurece cantos e bases usando a profundidade por pixel que o alvo já guarda. Barato. |
+| Sombra de nuvens passando | A fazer | Ruído que escurece o chão, preso ao mundo, só em mapas abertos (precisa da lista de mapas externos). |
+| God rays | A fazer | 1º automático na tela (raios a partir das áreas claras na direção da luz); depois raios posicionados à mão no editor (janelas, clareiras, cavernas). |
+| Tremor de calor (desertos) | A fazer | Ondulação leve do ar. Barato. |
+| Tom por mapa e hora (tarde, noite, caverna) | A fazer | Depende da lista de mapas e das coordenadas de mundo. |
+| Reflexo na água | Futuro | Mais difícil. |
