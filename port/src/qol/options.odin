@@ -104,7 +104,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 105
+OPTION_COUNT :: 107
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -149,6 +149,8 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "sprite_rim", label = "Sprite rim", help = "A thin bright edge on the characters' lit side (GPU)", value = &config.window_sprite_rim, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "point_lights", label = "Automatic lights", help = "Torches, fires and magic light the walls and characters near them (needs Lighting, GPU)", value = &config.window_point_lights, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "sprite_shadows", label = "Character shadows", help = "Characters cast a soft shadow on the ground, away from the light (GPU)", value = &config.window_sprite_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "blob_shadow", label = "Original shadow", help = "The game's round shadow under the characters while Character shadows is on (0% hides it; GPU)", value = &config.window_blob_shadow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "contact_shadows", label = "Contact shadows", help = "Soft darkening where walls meet the floor and at the feet of things (field, battle; GPU)", value = &config.window_contact_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "pixel_art", label = "Pixel art", help = "Round the pixel art's diagonals as it is enlarged (GPU)", value = &config.window_pixel_art, apply = apply_picture},
 		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scene_glow", label = "Scene glow", help = "Soft light around the bright parts of the scene", value = &config.window_scene_glow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
@@ -505,6 +507,7 @@ PICTURE_PRESET_TEXT := [Picture_Preset][2]string {
 Picture_Values :: struct {
 	tilt_shift, scene_glow, dust_motes, light_sprites: f64,
 	lighting, sprite_rim, point_lights, sprite_shadows: f64,
+	contact_shadows, blob_shadow:                       f64,
 	contrast, saturation, temperature, brightness:     f64,
 	scanlines, crt_mask, sharpen:                      f64,
 	vignette, anti_alias:                              bool,
@@ -514,8 +517,9 @@ Picture_Values :: struct {
 @(private = "file")
 picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 	v := Picture_Values {
-		contrast   = 1,
-		saturation = 1,
+		contrast    = 1,
+		saturation  = 1,
+		blob_shadow = 1,
 	}
 	#partial switch p {
 	case .HD2D:
@@ -527,6 +531,8 @@ picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 		v.sprite_rim = 0.5
 		v.sprite_shadows = 0.6
 		v.point_lights = 0.7
+		v.contact_shadows = 0.5
+		v.blob_shadow = 0.4
 		v.contrast = 1.1
 		v.saturation = 1.2
 		v.temperature = 0.3
@@ -553,6 +559,8 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 		sprite_rim    = c.window_sprite_rim,
 		sprite_shadows = c.window_sprite_shadows,
 		point_lights  = c.window_point_lights,
+		contact_shadows = c.window_contact_shadows,
+		blob_shadow   = c.window_blob_shadow,
 		contrast      = c.window_contrast,
 		saturation    = c.window_saturation,
 		temperature   = c.window_temperature,
@@ -569,7 +577,7 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 @(private = "file")
 picture_values_equal :: proc(a, b: Picture_Values) -> bool {
 	near :: proc(x, y: f64) -> bool {return abs(x - y) < 0.001}
-	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.pixel_art == b.pixel_art
+	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.contact_shadows, b.contact_shadows) && near(a.blob_shadow, b.blob_shadow) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.pixel_art == b.pixel_art
 }
 
 // The picture preset the config now matches.
@@ -598,6 +606,8 @@ picture_preset_apply :: proc(p: Picture_Preset, changed: []bool, defaults: ^Conf
 	config.window_sprite_rim = v.sprite_rim
 	config.window_sprite_shadows = v.sprite_shadows
 	config.window_point_lights = v.point_lights
+	config.window_contact_shadows = v.contact_shadows
+	config.window_blob_shadow = v.blob_shadow
 	config.window_contrast = v.contrast
 	config.window_saturation = v.saturation
 	config.window_temperature = v.temperature
@@ -805,6 +815,7 @@ picture_effects_apply :: proc() {
 	render.tilt_shift = i32(config.window_tilt_shift * 256)
 	render.scene_glow = i32(config.window_scene_glow * 256)
 	render.dust_motes = i32(config.window_dust_motes * 256)
+	render.contact_shadows = i32(config.window_contact_shadows * 256)
 	render.crt_scan = i32(config.window_scanlines * 256)
 	render.crt_mask = i32(config.window_crt_mask * 256)
 	render.anti_alias = config.window_anti_alias
@@ -814,6 +825,7 @@ picture_effects_apply :: proc() {
 	render.scene_light = f32(config.window_lighting)
 	render.sprite_rim = f32(config.window_sprite_rim)
 	render.sprite_shadows = f32(config.window_sprite_shadows)
+	render.blob_shadow = f32(config.window_blob_shadow)
 	render.point_lights = f32(config.window_point_lights)
 }
 

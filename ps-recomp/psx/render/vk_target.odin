@@ -570,6 +570,24 @@ vk_pull :: proc(m: ^Vk_Tiles) {
 	core.vk_check(vk.WaitForFences(core.vkc.device, 1, &fence, true, max(u64)), "vkWaitForFences")
 }
 
+// Empty the device's depth buffer (depth_buffer.odin z_walk_begin, when
+// the walk keys wrap): the frame pass reads it where nothing has gone up
+// from the stage since, and a word left there by a walk 0xffff walks ago
+// would match a key again.
+vk_zbuf_clear :: proc() {
+	g := &gpu_vk
+	if target_count != 2 || !targets[1].vk || g.bufs[3].buf == 0 {
+		return
+	}
+	core.vk_begin(g.cmd, g.fence)
+	vk.CmdFillBuffer(g.cmd, g.bufs[3].buf, 0, vk.DeviceSize(vk.WHOLE_SIZE), Z_EMPTY)
+	core.vk_barrier(g.cmd)
+	g.submits += 1
+	core.vk_submit(g.cmd, g.fence, 0, 0)
+	fence := g.fence
+	core.vk_check(vk.WaitForFences(core.vkc.device, 1, &fence, true, max(u64)), "vkWaitForFences")
+}
+
 // The bytes copied to and from the device and the submits since the last
 // call.
 vk_traffic_take :: proc() -> (up, down, submits: int) {
@@ -636,7 +654,9 @@ Vk_Draw_Uni :: struct {
 	pl_h:   f32,
 	pl_of:  [2]f32,
 	pl_wide: f32,
-	pl_pad: [3]f32,
+	// Contact shadows' walk key in the depth buffer (0 none).
+	ao_key: u32,
+	pl_pad: [2]f32,
 	pl_pos: [POINT_LIGHTS][4]f32,
 	pl_col: [POINT_LIGHTS][4]f32,
 	pl_scr: [POINT_LIGHTS][4]f32,
@@ -656,6 +676,8 @@ Vk_Frame_Uni :: struct {
 @(private = "file")
 Vk_Frame_Push :: struct {
 	rgb, src, dst, glow, blur, px, bright, uni: vk.DeviceAddress,
+	// The depth buffer (contact shadows' depths, ao_key).
+	zbuf:                                       vk.DeviceAddress,
 	stage, every:                               i32,
 }
 
@@ -1070,6 +1092,7 @@ vk_target_submit :: proc() #no_bounds_check {
 		light = scene_light,
 		rim = sprite_rim,
 		light_dir = light_dir(),
+		ao_key = ao_key,
 	}
 	if pn, pp, pcol, pscr := point_lights_now(); pn > 0 {
 		u := (^Vk_Draw_Uni)(g.uni.ptr)
@@ -1256,13 +1279,13 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 	cols[3] = {post.grade.add[0], post.grade.add[1], post.grade.add[2], 0}
 	(^Vk_Frame_Uni)(g.frame_uni.ptr)^ = {
 		area   = {x, y, w, h},
-		size_k = {t.w, t.h, t.scale, 0},
+		size_k = {t.w, t.h, t.scale, post.ao > 0 ? i32(ao_key >> 16) : 0},
 		fx     = {i32(bloom_effects), BLOOM_GAIN, i32(post.grade.on), 0},
 		dof    = {post.focus, DOF_BAND, DOF_RAMP, 0},
 		vig    = {i32(post.vignette), VIGNETTE_FROM, VIGNETTE_MOST, sharpen},
 		grade  = cols,
 		hd     = {post.tilt, post.glow, post.motes, i32(cpu.vblanks() & 0x3fffffff)},
-		crt    = {post.scan, post.mask, i32(post.aa), 0},
+		crt    = {post.scan, post.mask, i32(post.aa), post.ao},
 	}
 	intrinsics.volatile_store((^u32)(g.frame_lit.ptr), 0)
 	cmd := g.cmd
@@ -1321,6 +1344,7 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 		px     = frames_on_device ? f.dev.addr : f.buf.addr,
 		bright = g.frame_lit.addr,
 		uni    = g.frame_uni.addr,
+		zbuf   = g.bufs[3].addr,
 	}
 	if bloom_effects {
 		vk_blur(&push, g.glow, false, w, h, t.scale)

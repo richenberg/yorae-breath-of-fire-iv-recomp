@@ -29,19 +29,25 @@ sprite_rim: f32 = 0
 // screen direction). Strength 0 ..= 1, 0 off (nothing queued: the picture
 // as before).
 sprite_shadows: f32 = 0
-SHADOW_FLAT :: 0.42
+SHADOW_FLAT :: 0.58
 SHADOW_SKEW :: 0.9
+// Its width, a multiple of the sprite's round the middle of its feet: a
+// soft patch the body's shape, not a thin streak.
+SHADOW_WIDE :: 1.3
 // Its length, a share of the sprite's height on screen, and its way kept
 // between SHADOW_RISE and SHADOW_UP of it up the screen (SHADOW_DOWN down).
 SHADOW_LEN :: 0.6
-SHADOW_RISE :: 0.35
+SHADOW_RISE :: 0.45
 SHADOW_UP :: 0.5
 SHADOW_DOWN :: 0.8
 // The darkening at full strength, at the feet.
 SHADOW_ALPHA :: 0.8
-// The game's own blob shadow kept under the silhouettes as a contact shadow,
-// its strength (1 as the game draws it).
-SHADOW_BLOB_KEEP :: 1.0
+// The game's own blob shadow kept under the silhouettes as a contact shadow
+// while they are on: its strength, 0 ..= 1 (1 as the game draws it, 0 not
+// drawn; its place still lays a jumping sprite's shadow), and drawn below 1
+// at SHADOW_BLOB_SCALE of its size round its middle.
+blob_shadow: f32 = 1
+SHADOW_BLOB_SCALE :: 0.8
 
 // Whether world sprites take a view depth for the lighting: the depth at
 // their anchor (Prim_Shape anchor), filed by the game for every sprite, kept

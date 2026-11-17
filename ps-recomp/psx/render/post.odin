@@ -145,6 +145,8 @@ Post :: struct {
 	tilt:      i32,
 	glow:      i32,
 	motes:     i32,
+	// Contact shadows from the picture's depth (256ths, GPU only).
+	ao:        i32,
 	scan:      i32,
 	mask:      i32,
 	aa:        bool,
@@ -157,6 +159,7 @@ Post :: struct {
 tilt_shift: i32 = 0
 scene_glow: i32 = 0
 dust_motes: i32 = 0
+contact_shadows: i32 = 0
 crt_scan: i32 = 0
 crt_mask: i32 = 0
 anti_alias := false
@@ -177,7 +180,7 @@ post_now :: proc() -> Post {
 		p.grade = grade
 	}
 	if scene_3d {
-		p.tilt, p.motes = tilt_shift, dust_motes
+		p.tilt, p.motes, p.ao = tilt_shift, dust_motes, contact_shadows
 		// The game's own fixed cameras leave no depth in the picture (only
 		// the host camera's world has it): Focus there blurs as tilt-shift
 		// does, the far top and the near bottom, the leader's middle sharp.

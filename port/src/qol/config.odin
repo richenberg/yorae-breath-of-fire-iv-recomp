@@ -298,7 +298,9 @@ Config :: struct {
 	window_lighting:       f64,
 	window_sprite_rim:     f64,
 	window_sprite_shadows: f64,
+	window_blob_shadow:    f64,
 	window_point_lights:   f64,
+	window_contact_shadows: f64,
 	audio_surround:        bool,
 	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
@@ -372,6 +374,7 @@ config := Config {
 	assets_load            = true,
 	battle_repeat          = true,
 	window_saturation      = 1,
+	window_blob_shadow     = 1,
 }
 
 @(private)
@@ -739,6 +742,8 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return parse_range(value, 0, 1, &config.window_sprite_rim)
 	case "sprite_shadows":
 		return parse_range(value, 0, 1, &config.window_sprite_shadows)
+	case "blob_shadow":
+		return parse_range(value, 0, 1, &config.window_blob_shadow)
 	case "point_lights":
 		return parse_range(value, 0, 1, &config.window_point_lights)
 	case "pixel_art":
@@ -757,6 +762,8 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return parse_range(value, 0, 1, &config.window_tilt_shift)
 	case "scene_glow":
 		return parse_range(value, 0, 1, &config.window_scene_glow)
+	case "contact_shadows":
+		return parse_range(value, 0, 1, &config.window_contact_shadows)
 	case "dust_motes":
 		return parse_range(value, 0, 1, &config.window_dust_motes)
 	case "scanlines":

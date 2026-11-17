@@ -2436,15 +2436,19 @@ exec_polygon :: proc(words: []u32) {
 	}
 	// Where a sprite filed with its anchor stands on screen, if anywhere.
 	placed := shape.anchor.z > 0 && shape.anchor.y > ANCHOR_NOWHERE / 2
+	blob_apart := false
 	if !shadow_on {
 		shadow_flush()
 		// The game's blob shadow, drawn see-through: kept for a sprite
 		// filed with no anchor.
 		if sprite_shadows > 0 && scene_3d && m.textured && verts == 4 && shape.kind != .Screen && !battle_ui {
-			shadow_blob_seen(vs, &e, &m)
+			blob_apart = shadow_blob_seen(vs, &e, &m)
 		}
 	}
 	for &t in drawn_targets() {
+		if blob_apart && shadow_blob_draw(&t, &e, &m, vs) {
+			continue
+		}
 		if narrow && t.scale > 1 {
 			n: [4]Vertex
 			for k in 0 ..< verts {
@@ -2996,17 +3000,68 @@ shadow_blob_keep :: proc(vs: [4]Vertex) {
 // A textured quad that is no world sprite (see-through, or lying on the
 // ground with depth): kept if it is the game's blob shadow.
 @(private)
-shadow_blob_seen :: proc(vs: [4]Vertex, e: ^Plot_Env, m: ^Prim_Mode) {
+shadow_blob_seen :: proc(vs: [4]Vertex, e: ^Plot_Env, m: ^Prim_Mode) -> bool {
 	lo, hi := [2]i32{vs[0].x, vs[0].y}, [2]i32{vs[0].x, vs[0].y}
 	for q in vs {
 		lo, hi = {min(lo.x, q.x), min(lo.y, q.y)}, {max(hi.x, q.x), max(hi.y, q.y)}
 	}
 	if hi.x - lo.x > SHADOW_BLOB_SIZE || hi.y - lo.y > SHADOW_BLOB_SIZE {
-		return
+		return false
 	}
 	if shadow_is_blob(vs, e, m) {
 		shadow_blob_keep(vs)
+		return true
 	}
+	return false
+}
+
+// Draw the game's blob shadow, quad vs in mode m, on target t as the
+// character shadows have it (light.odin blob_shadow): below full strength
+// as a darkening by its texels' opacity (the shadows' way, hi_draw.glsl),
+// that strength of the game's, at SHADOW_BLOB_SCALE of its size round its
+// middle; at 0 not at all. False when it is to be drawn as the game draws
+// it (full strength, the software target, a blend that does not darken).
+@(private = "file")
+shadow_blob_draw :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, vs: [4]Vertex) -> bool {
+	if blob_shadow >= 1 || !t.vk {
+		return false
+	}
+	if blob_shadow <= 0 {
+		return true
+	}
+	// The game's darkening: a solid black quad's in full, a see-through
+	// one's half (back / 2 + front / 2).
+	base: f32 = 1
+	if m.semi {
+		if e.st.abr != 0 {
+			return false
+		}
+		base = 0.5
+	}
+	sm := m^
+	sm.rim, sm.plit, sm.smooth, sm.smooth_all, sm.sharp, sm.glow, sm.raw = false, false, false, false, 0, false, false
+	sm.light_z = 0
+	sm.semi, sm.flat = false, false
+	sm.cover = {}
+	if sm.z_mode == .Write {sm.z_mode = .Test}
+	at, _ := shadow_blob_at(vs)
+	o: [4]Vertex
+	for v, i in vs {
+		q := v
+		q.sx = at.x + i32(f32(v.sx - at.x) * SHADOW_BLOB_SCALE)
+		q.sy = at.y + i32(f32(v.sy - at.y) * SHADOW_BLOB_SCALE)
+		q.x, q.y = floor_div(q.sx, 16), floor_div(q.sy, 16)
+		q.r, q.g, q.b = 0x80, 0x80, 0x80
+		o[i] = q
+	}
+	// Even all over: its far end out of reach.
+	sm.shadow = blob_shadow * base
+	sm.shadow_y = {f32(at.y), 1e6}
+	level_group(quad_halves_apart(o[0], o[1], o[2], o[3]))
+	draw_triangle(t, e, &sm, o[0], o[1], o[2])
+	draw_triangle(t, e, &sm, o[1], o[2], o[3])
+	level_group(false)
+	return true
 }
 
 // The row of the blob shadow right under the held sprite (its lowest edge at
@@ -3079,6 +3134,8 @@ shadow_flush :: proc() {
 			at = it.at
 		}
 	}
+	// The middle of the sprite, sixteenths: the shadow is widened round it.
+	mid := (g.lo.x + g.hi.x) * 8 + 8
 	switch {
 	case feet == min(i32):
 		// Blobs alone: kept for the sprite over them.
@@ -3097,7 +3154,7 @@ shadow_flush :: proc() {
 		}
 		for &it in g.items[:g.n] {
 			if it.blob {continue}
-			shadow_draw(t, &it, ground, lay, height)
+			shadow_draw(t, &it, ground, lay, height, mid)
 		}
 	case:
 		if blob == min(i32) {
@@ -3109,10 +3166,13 @@ shadow_flush :: proc() {
 		height := max(i32(f32(feet - g.lo.y * 16) * SHADOW_FLAT), 16)
 		for &it in g.items[:g.n] {
 			if it.blob {continue}
-			shadow_draw(t, &it, feet, ground, height)
+			shadow_draw(t, &it, feet, ground, height, mid)
 		}
 	}
 	for &it in g.items[:g.n] {
+		if it.blob && shadow_blob_draw(t, &it.e, &it.m, it.vs) {
+			continue
+		}
 		vs := it.vs
 		level_group(quad_halves_apart(vs[0], vs[1], vs[2], vs[3]))
 		draw_triangle(t, &it.e, &it.m, vs[0], vs[1], vs[2])
@@ -3125,8 +3185,8 @@ shadow_flush :: proc() {
 
 // Draw held quad `it` as its ground shadow (sprite_shadow).
 @(private = "file")
-shadow_draw :: proc(t: ^Target, it: ^Shadow_Item, base, ground, height: i32) {
-	sh := sprite_shadow(it.vs, base, ground, height, &it.sm)
+shadow_draw :: proc(t: ^Target, it: ^Shadow_Item, base, ground, height, mid: i32) {
+	sh := sprite_shadow(it.vs, base, ground, height, mid, &it.sm)
 	level_group(quad_halves_apart(sh[0], sh[1], sh[2], sh[3]))
 	draw_triangle(t, &it.e, &it.sm, sh[0], sh[1], sh[2])
 	draw_triangle(t, &it.e, &it.sm, sh[1], sh[2], sh[3])
@@ -3136,11 +3196,11 @@ shadow_draw :: proc(t: ^Target, it: ^Shadow_Item, base, ground, height: i32) {
 // A world sprite's quad vs as its ground shadow (light.odin): the corners'
 // heights above row `base` laid from row `ground` along the shadow's screen
 // way (kx sideways, ky up the screen, per row of height; rows in
-// sixteenths); sm.shadow and sm.shadow_y set, the whole shadow `height`
+// sixteenths), widened SHADOW_WIDE round column `mid`; sm.shadow and sm.shadow_y set, the whole shadow `height`
 // sixteenths up the screen at SHADOW_FLAT, about (scaled to ky, negative
 // when the shadow runs down the screen).
 @(private)
-sprite_shadow :: proc(vs: [4]Vertex, base, ground, height: i32, sm: ^Prim_Mode) -> (o: [4]Vertex) {
+sprite_shadow :: proc(vs: [4]Vertex, base, ground, height, mid: i32, sm: ^Prim_Mode) -> (o: [4]Vertex) {
 	kx, ky: f32
 	if l, up, ok := light_view(); ok && up != {} {
 		// Away from the sun along the ground, in view space (a unit step):
@@ -3176,7 +3236,8 @@ sprite_shadow :: proc(vs: [4]Vertex, base, ground, height: i32, sm: ^Prim_Mode) 
 		h := f32(base - v.sy)
 		q := v
 		q.sy = ground - i32(h * ky + (h * ky >= 0 ? 0.5 : -0.5))
-		q.sx = v.sx + i32(h * kx + (h * kx >= 0 ? 0.5 : -0.5))
+		w := f32(v.sx - mid) * SHADOW_WIDE
+		q.sx = mid + i32(w + h * kx + (w + h * kx >= 0 ? 0.5 : -0.5))
 		q.y = floor_div(q.sy, 16)
 		q.x = floor_div(q.sx, 16)
 		q.r, q.g, q.b = 0x80, 0x80, 0x80

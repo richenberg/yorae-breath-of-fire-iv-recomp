@@ -97,11 +97,13 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "point_lights": return "Luzes automáticas", "Tochas, fogueiras e magias iluminam as paredes e os personagens perto delas (requer Iluminação, GPU)", true
 		case "sprite_rim": return "Contorno nos sprites", "Uma borda clara fina no lado iluminado dos personagens (GPU)", true
 		case "sprite_shadows": return "Sombras dos personagens", "Os personagens projetam uma sombra suave no chão, longe da luz (GPU)", true
+		case "blob_shadow": return "Sombra original", "A sombra redonda do jogo sob os personagens com Sombras dos personagens ligada (0% a esconde; GPU)", true
 		case "pixel_art": return "Pixel art", "Arredonda as diagonais da pixel art ao ampliar (GPU)", true
 		case "colorblind": return "Daltonismo", "Corrige as cores para protanopia, deuteranopia ou tritanopia", true
 		case "reduce_flashes": return "Reduzir flashes", "Atenua os clarões de tela cheia de magias e eventos", true
 		case "tilt_shift": return "Miniatura", "Desfoca o alto e o baixo da tela (campo e batalha)", true
 		case "scene_glow": return "Brilho da cena", "Luz suave ao redor das partes claras", true
+		case "contact_shadows": return "Sombra de contato", "Escurece de leve onde as paredes encontram o chão e ao pé das coisas (campo e batalha; GPU)", true
 		case "dust_motes": return "Partículas", "Pontos de luz flutuando (campo e batalha; GPU)", true
 		case "anti_alias": return "Antisserrilhado", "Suaviza bordas serrilhadas (FXAA)", true
 		case "scanlines": return "Linhas de TV", "Linhas escuras de TV de tubo (CRT)", true

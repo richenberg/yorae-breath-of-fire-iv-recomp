@@ -10,6 +10,10 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 #include "frame_pc.glsl"
 shared bool lit;
+// Contact shadows: the disc's radius (PS1 pixels), the crease (depth
+// steps) that shades in full, the most a pixel darkens at full strength.
+const float AO_R = 6.0, AO_Z = 6000.0, AO_MIN = 0.002, AO_FULL = 0.012, AO_FAR = 0.03, AO_MOST = 1.0;
+const bool AO_DEBUG = false;
 
 // Where pixel p falls between glow pixels (bloom_split): the two it mixes
 // and the second's weight in 256ths.
@@ -32,6 +36,60 @@ ivec3 bilerp(Buf b, int w, ivec3 sx, ivec3 sy) {
 int luma(uint c) {
 	ivec3 v = lanes(c);
 	return (v.x * 77 + v.y * 150 + v.z * 29) >> 8;
+}
+
+// The view depth at target pixel q (wrapping as rgb_at) from the depth
+// buffer's word of this walk or the one before (key size_k.w, the one
+// before a step above: the game draws one buffer while the other shows),
+// 0 when none.
+float depth_at(ivec2 q) {
+	ivec2 s = pc.u.size_k.xy;
+	q -= s * ivec2(floor(vec2(q) / vec2(s)));
+	q = clamp(q, ivec2(0), s - 1);
+	uint w = pc.z.v[q.y * s.x + q.x];
+	return uint(int(w >> 16) - pc.u.size_k.w) <= 3u ? float(w & 0xffffu) * 0.25 : 0.0;
+}
+
+// Contact shadow at target pixel q (colour c, scale k, strength s in
+// 256ths): pairs of taps opposite each other across q, in four directions
+// at three radii (fixed, so the pattern never crawls). A pair whose mean
+// depth is nearer than q's (a crease: a wall's foot, the ground at a rock
+// or a person) shades q; a pair far nearer (a thing standing well before
+// q) does not, so no halo rings what stands before a far wall. A plane
+// gives a mean no nearer than q (1 / depth is linear across the screen),
+// so floors stay clean.
+uint contact(ivec2 q, uint c, int k, int s) {
+	float zc = depth_at(q);
+	if (zc <= 0.0) {
+		return c;
+	}
+	if (AO_DEBUG) { return pack(ivec3(clamp(int(zc) / 64, 0, 255), 0, 0)); }
+	// The disc: AO_R PS1 pixels at depth AO_Z, larger nearer.
+	float r = clamp(AO_R * AO_Z / zc, AO_R * 0.5, AO_R * 2.0) * float(k);
+	// Creases count from AO_MIN of the depth, in full from AO_FULL; past
+	// AO_FAR the nearer thing stands apart.
+	float lo = zc * AO_MIN, hi = zc * AO_FULL, far = zc * AO_FAR;
+	float occ = 0.0, n = 0.0;
+	for (int i = 0; i < 12; i++) {
+		int ring = i >> 2;
+		float a = float(i & 3) * 0.785398 + float(ring) * 0.261799;
+		float rr = r * float(ring + 1) / 3.0;
+		ivec2 o = ivec2(round(vec2(cos(a), sin(a)) * rr));
+		float za = depth_at(q + o), zb = depth_at(q - o);
+		if (za == 0.0 || zb == 0.0) {
+			continue;
+		}
+		n += 1.0;
+		float d = zc - 0.5 * (za + zb);
+		float near = zc - min(za, zb);
+		occ += smoothstep(lo, hi, d) * (1.0 - smoothstep(far, 2.0 * far, near));
+	}
+	if (n == 0.0) {
+		return c;
+	}
+	float dark = occ / n * float(s) / 256.0 * AO_MOST;
+	vec3 v = vec3(lanes(c)) * (1.0 - dark);
+	return c & 0xff000000u | pack(ivec3(v + 0.5));
 }
 
 void main() {
@@ -75,6 +133,11 @@ void main() {
 			vec3 kk = amp * (-1.0 / (8.0 - 3.0 * float(pc.u.vig.w) / 256.0));
 			vec3 v = (cc + kk * (nn + ss + ww + ee)) / (1.0 + 4.0 * kk);
 			c = c & 0xff000000u | pack(ivec3(clamp(v + 0.5, 0.0, 255.0)));
+		}
+		// Contact shadows (post.odin Post.ao, crt.w its strength): only
+		// pixels with scene depth (HI_DEPTH, 64 view units a step).
+		if (pc.u.crt.w > 0 && (c >> 25 & 63u) != 0u) {
+			c = contact(area.xy + p, c, k, pc.u.crt.w);
 		}
 		ivec2 n = area.zw / k;
 		ivec3 sx = split(p.x, n.x, k), sy = split(p.y, n.y, k);

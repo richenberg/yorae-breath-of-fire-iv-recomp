@@ -28,7 +28,11 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	// light.odin's point lights (pl_n of them, 0 off): strength, the
 	// projection, view position and radius, colour times intensity.
 	int pl_n;
-	float pl_k, pl_h, pl_ofx, pl_ofy, pl_wide, pl_pad0, pl_pad1, pl_pad2;
+	float pl_k, pl_h, pl_ofx, pl_ofy, pl_wide;
+	// Contact shadows: the walk key their depths go in the depth buffer
+	// under (0 none; vk_target.odin ao_key).
+	uint ao_key;
+	float pl_pad1, pl_pad2;
 	vec4 pl_pos[8];
 	vec4 pl_col[8];
 	// Each light's place on screen (PS1 pixels from the drawing offset)

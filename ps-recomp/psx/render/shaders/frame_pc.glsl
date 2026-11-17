@@ -29,6 +29,9 @@ layout(push_constant) uniform Push {
 	Buf px;
 	Buf bright;
 	Uni u;
+	// The depth buffer: contact shadows' depths under walk key size_k.w
+	// (vk_target.odin ao_key; quarter view units).
+	Buf z;
 	// bloom.comp's stage, and whether it averages every pixel.
 	int stage;
 	int every;

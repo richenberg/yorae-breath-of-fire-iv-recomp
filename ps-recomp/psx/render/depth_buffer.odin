@@ -79,6 +79,11 @@ z_walk_begin :: proc() -> u32 {
 		for &t in live_targets() {
 			slice.fill(t.zbuf, Z_EMPTY)
 		}
+		// The device's copy too: the frame pass reads it where no tile
+		// has gone up since.
+		if gpu_vk.on {
+			vk_zbuf_clear()
+		}
 	}
 	return (0xffff - z_walk) << 16
 }

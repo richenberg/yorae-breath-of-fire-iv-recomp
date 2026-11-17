@@ -506,18 +506,20 @@ void main() {
 		ivec3 vs = ivec3((P.c.y >> 8) & 255, (P.c.z >> 8) & 255, (P.c.w >> 8) & 255);
 		ivec4 lo = ivec4(min(us.x, min(us.y, us.z)), max(us.x, max(us.y, us.z)), min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
 		float t = clamp((P.e.z - (float(y) + 0.5) * 16.0 / float(k)) / P.e.w, 0.0, 1.0);
-		int rr = 1 + int(t * 2.5);
+		// 5 x 5 taps (weights 1 2 3 2 1 across), 1 texel apart at the feet,
+		// 4 at the far end.
+		float rr = 1.0 + t * 3.0;
 		float o = 0.0;
-		for (int j = -1; j <= 1; j++) {
-			for (int i = -1; i <= 1; i++) {
-				ivec2 q = ivec2(u + i * rr, v + j * rr);
-				float w = (i == 0 ? 2.0 : 1.0) * (j == 0 ? 2.0 : 1.0);
+		for (int j = -2; j <= 2; j++) {
+			for (int i = -2; i <= 2; i++) {
+				ivec2 q = ivec2(u + int(round(float(i) * rr)), v + int(round(float(j) * rr)));
+				float w = float(3 - abs(i)) * float(3 - abs(j));
 				if (q.x >= lo.x && q.x <= lo.y && q.y >= lo.z && q.y <= lo.w && texel(P, q.x, q.y) != 0u) {
 					o += w;
 				}
 			}
 		}
-		o /= 16.0;
+		o /= 81.0;
 		float a = P.e.x * o * (1.0 - t * 0.7);
 		if (a <= 0.004) {
 			discard;
@@ -829,5 +831,10 @@ void main() {
 	// prim_queue's queue_tri, z.x of a triangle without F_DEPTH).
 	float zk = (fl & (F_RECT | F_DEPTH)) == 0 ? P.z.x : z;
 	out_c = c & ~HI_DEPTH | (semi ? dst & HI_DEPTH : depth_bits(zk));
+	// Contact shadows' depth (vk_target.odin ao_key): the nearest solid
+	// pixel's full depth, as the depth buffer keeps it, for frame.comp.
+	if (pc.u.ao_key != 0u && !semi && alpha >= 1.0 && zk > 0.0) {
+		z_min(xy, pc.u.ao_key | z_step(zk));
+	}
 	out_tag = (uint(P.m.x) >> 16) << 8 | ((uint(P.m.x) >> 8) & 255u);
 }
