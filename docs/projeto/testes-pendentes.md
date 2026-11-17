@@ -53,7 +53,7 @@ Se algo der errado, anote: o que fez, onde estava (mapa ou cena), e se estava em
 
 ## 7. Iluminação HD-2D (predefinição HD-2D liga tudo)
 
-As opções ficam em GRÁFICOS, Imagem: Iluminação, Contorno nos sprites, Luzes automáticas e Sombras dos personagens.
+As opções ficam em GRÁFICOS, Imagem: Iluminação, Contorno nos sprites, Luzes automáticas, Sombras dos personagens, Sombra original e Sombra de contato.
 
 - [ ] Luz do sol: pedras e paredes com um lado claro e outro escuro. Ao girar a câmera, o lado claro fica no mesmo lugar do mundo.
 - [ ] Intensidade agradável? Nem lavada, nem escura demais.
@@ -62,10 +62,14 @@ As opções ficam em GRÁFICOS, Imagem: Iluminação, Contorno nos sprites, Luze
 - [ ] Magias na batalha iluminam o chão e os personagens em volta. O inimigo dentro da coluna de fogo não fica todo branco.
 - [ ] "Reduzir flashes" ligado: a luz das magias fica bem mais fraca.
 - [ ] A interface (HUD, menus, diálogos, números) nunca fica colorida pela luz.
-- [ ] Sombras dos personagens: silhueta suave saindo do pé, de tamanho moderado, visível com a câmera em qualquer ângulo.
+- [ ] Sombras dos personagens: mancha suave com a forma do corpo saindo do pé (mais larga e mais desfocada na ponta do que antes, nada de risco fino), visível com a câmera em qualquer ângulo.
+- [ ] Sombra original: com a predefinição HD-2D a bolinha do jogo fica mais clara (40%) e um pouco menor; em 0% some, e a sombra de quem pula continua no chão; com as Sombras dos personagens desligadas, nada muda.
 - [ ] Sombra ao pular, ou de quem voa na batalha: fica no chão, não no ar. Isso não foi confirmado.
 - [ ] Personagem de costas para uma parede: a sombra não sobe pela parede. Isso não foi confirmado.
+- [ ] Sombra de contato: escurecimento bem visível em 50% no pé das paredes, das pedras e das moitas (Sarai e campo); sem sujeira, sem contorno escuro em volta das coisas, sem tremer ao girar a câmera.
+- [ ] Sombra de contato: HUD, menus, diálogos e vídeos nunca escurecem.
 - [ ] Desempenho com a predefinição HD-2D ligada: continua a 60 FPS?
+- [ ] Jogo ligado por muito tempo (mais de 20 minutos no campo com Sombra de contato): nenhum quadro com sombras ou recortes errados.
 
 ## 8. Save e cartão
 
