@@ -18,6 +18,8 @@
 //   pixels         ARGB, (w << scale) a row
 package psx_render
 
+import "core:strings"
+
 Pack_Image :: struct {
 	tex_x, tex_y:   i32,
 	tp:             u32,
@@ -27,6 +29,8 @@ Pack_Image :: struct {
 	argb:           []u32, // (w << scale) x (h << scale)
 	// tex_hash_vram of the art it replaces (0: drawn whatever VRAM holds).
 	hash:           u64,
+	// The file it came from (pack_inspect).
+	name:           string,
 }
 
 @(private)
@@ -36,6 +40,9 @@ tex_pack: struct {
 	// Each hashed image: where its record is and what to check it against.
 	checks: [dynamic]Pack_Check,
 	gen:    u32, // vram_gen_any when last checked
+	// Where the records start, and each image's file (pack_inspect).
+	recs:   int,
+	names:  [dynamic]string,
 }
 
 @(private)
@@ -56,6 +63,10 @@ PACK_CELLS :: 64 * 32
 pack_build :: proc(imgs: []Pack_Image) {
 	clear(&tex_pack.words)
 	clear(&tex_pack.checks)
+	for n in tex_pack.names {
+		delete(n)
+	}
+	clear(&tex_pack.names)
 	tex_pack.dirty = true
 	tex_pack.gen = vram_gen_any - 1
 	if len(imgs) == 0 {
@@ -88,6 +99,10 @@ pack_build :: proc(imgs: []Pack_Image) {
 		}
 	}
 	recs := len(tex_pack.words)
+	tex_pack.recs = recs
+	for im in imgs {
+		append(&tex_pack.names, strings.clone(im.name))
+	}
 	resize(&tex_pack.words, recs + 8 * len(imgs))
 	for c, n in cells {
 		if len(c) == 0 {

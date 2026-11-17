@@ -19,8 +19,9 @@ package psx_render
 
 import "core:slice"
 
-// Room for every map, in u32 entries.
-REPLACE_WORDS :: 1 << 21
+// Room for every map, in u32 entries (the world map's place and region
+// names alone take about 1.5M).
+REPLACE_WORDS :: 1 << 22
 
 @(private)
 Replace_Region :: struct {
@@ -118,14 +119,15 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 }
 
 // The map entry for target pixel (x, y) of a rectangle at VRAM (x0, y0)
-// starting at texel (u0, v0), the target k bits finer than VRAM.
+// starting at texel (u0, v0), the target k times finer than VRAM.
 // inside is false past the map: the pixel takes the game's texel.
 @(private)
-replace_entry :: #force_inline proc(r: ^Replace_Region, k: u32, x, y, x0, y0, u0, v0: i32) -> (e: u32, inside: bool) {
+replace_entry :: #force_inline proc(r: ^Replace_Region, k: i32, x, y, x0, y0, u0, v0: i32) -> (e: u32, inside: bool) {
 	s := r.scale
 	// The pixel's centre, in map entries from the rectangle's origin.
-	fx := ((x << s) + ((i32(1) << s) >> 1) >> k) - (x0 << s)
-	fy := ((y << s) + ((i32(1) << s) >> 1) >> k) - (y0 << s)
+	// (As Odin binds `>>` before `+`, only the half step is scaled down.)
+	fx := (x << s) + floor_div((i32(1) << s) >> 1, k) - (x0 << s)
+	fy := (y << s) + floor_div((i32(1) << s) >> 1, k) - (y0 << s)
 	mu := ((u0 - r.u0) << s) + fx
 	mv := ((v0 - r.v0) << s) + fy
 	mw, mh := r.w << s, r.h << s
@@ -141,11 +143,11 @@ replace_entry :: #force_inline proc(r: ^Replace_Region, k: u32, x, y, x0, y0, u0
 replace_rect_cpu :: proc(ra: ^Raster, m: ^Prim_Mode, r: ^Replace_Region, x0, y0, w, h, cr, cg, cb, u0, v0: i32) #no_bounds_check {
 	st := &ra.e.st
 	ra.tm = texel_map(st, m)
-	k := ra.t.shift
-	xs := max(x0, st.x1) << k
-	xe := ((min(x0 + w - 1, st.x2) + 1) << k) - 1
-	ys := max(y0, st.y1) << k
-	ye := ((min(y0 + h - 1, st.y2) + 1) << k) - 1
+	k := ra.t.scale
+	xs := max(x0, st.x1) * k
+	xe := ((min(x0 + w - 1, st.x2) + 1) * k) - 1
+	ys := max(y0, st.y1) * k
+	ye := ((min(y0 + h - 1, st.y2) + 1) * k) - 1
 	for y := ys; y <= ye; y += 1 {
 		if !raster_mine(ra, y) {
 			continue
@@ -153,7 +155,7 @@ replace_rect_cpu :: proc(ra: ^Raster, m: ^Prim_Mode, r: ^Replace_Region, x0, y0,
 		for x := xs; x <= xe; x += 1 {
 			e, inside := replace_entry(r, k, x, y, x0, y0, u0, v0)
 			if !inside {
-				plot(u32, {.Generic}, ra, m, x, y, cr, cg, cb, u0 + (x >> k) - x0, v0 + (y >> k) - y0, 0)
+				plot(u32, {.Generic}, ra, m, x, y, cr, cg, cb, u0 + floor_div(x, k) - x0, v0 + floor_div(y, k) - y0, 0)
 				continue
 			}
 			if e >> 24 == 0 || (e >> 16) & 255 < 128 {

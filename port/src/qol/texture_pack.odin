@@ -6,7 +6,8 @@
 // at any whole multiple of the original size (2x, 4x ... up to 16x), drawn
 // in their place in full colour on the GPU backend. Names without the depth
 // (older dumps) are tried as 4- and 8-bit. Loaded at start and whenever
-// [assets] load is turned on in the Painel.
+// [assets] load is turned on in the Painel, in the background
+// (texture_pack_load, texture_pack_vblank).
 package qol
 
 import "core:fmt"
@@ -16,44 +17,146 @@ import "core:os"
 import "core:path/filepath"
 import "core:strconv"
 import "core:strings"
+import "core:sync"
+import "core:thread"
 
 import render "ps:psx/render"
 
 @(private = "file")
 PACK_DIR :: "upscale/carregar"
 
-// Read every image and hand them to the renderer (or clear it when off).
+// The loading in the background: the images are read and decoded on other
+// threads while the game runs on (with the original textures), and handed
+// to the renderer by texture_pack_vblank once all are in. A load started
+// while one runs replaces it (gen).
+@(private = "file")
+pack_load: struct {
+	mutex:   sync.Mutex,
+	gen:     int, // the load wanted; a finished load of another is dropped
+	running: bool,
+	// Done, waiting for texture_pack_vblank: the images and how many failed.
+	ready:   bool,
+	ready_gen: int,
+	imgs:    [dynamic]render.Pack_Image,
+	bad:     int,
+}
+
+// Start reading the images in the background (or clear the pack at once
+// when off).
 @(private)
 texture_pack_load :: proc() {
+	sync.mutex_lock(&pack_load.mutex)
+	pack_load.gen += 1
+	gen := pack_load.gen
+	sync.mutex_unlock(&pack_load.mutex)
 	if !config.assets_load {
 		render.pack_build(nil)
 		return
 	}
-	imgs: [dynamic]render.Pack_Image
-	defer {
-		for im in imgs {
-			delete(im.argb)
-		}
-		delete(imgs)
-	}
 	if !os.exists(PACK_DIR) {
 		os.make_directory_all(PACK_DIR)
 	}
+	thread.create_and_start_with_poly_data(gen, pack_load_thread, self_cleanup = true)
+}
+
+// Hand a finished load to the renderer: every vblank.
+@(private)
+texture_pack_vblank :: proc() {
+	if !sync.atomic_load(&pack_load.ready) {
+		return
+	}
+	sync.mutex_lock(&pack_load.mutex)
+	imgs, bad, gen := pack_load.imgs, pack_load.bad, pack_load.ready_gen
+	pack_load.imgs, pack_load.ready = {}, false
+	current := gen == pack_load.gen && config.assets_load
+	sync.mutex_unlock(&pack_load.mutex)
+	if current {
+		render.pack_build(imgs[:])
+		if len(imgs) > 0 || bad > 0 {
+			fmt.eprintf("texture pack: %d images loaded (%d words), %d skipped\n", len(imgs), render.pack_words(), bad)
+		}
+	}
+	pack_images_free(&imgs)
+}
+
+@(private = "file")
+pack_images_free :: proc(imgs: ^[dynamic]render.Pack_Image) {
+	for im in imgs {
+		delete(im.argb)
+		delete(im.name)
+	}
+	delete(imgs^)
+	imgs^ = {}
+}
+
+// The background load: list the PNGs, decode them on a thread per core,
+// keep them in the folder's order.
+@(private = "file")
+pack_load_thread :: proc(gen: int) {
+	files: [dynamic][2]string // full path, name
+	defer {
+		for f in files {
+			delete(f[0])
+			delete(f[1])
+		}
+		delete(files)
+	}
 	w := os.walker_create_path(PACK_DIR)
-	defer os.walker_destroy(&w)
-	bad := 0
 	for fi in os.walker_walk(&w) {
 		if fi.type == .Directory || !strings.has_suffix(strings.to_lower(fi.name, context.temp_allocator), ".png") {
 			continue
 		}
-		if !pack_image_add(&imgs, fi.fullpath, fi.name) {
+		append(&files, [2]string{strings.clone(fi.fullpath), strings.clone(fi.name)})
+	}
+	os.walker_destroy(&w)
+	Work :: struct {
+		files: [][2]string,
+		out:   [][dynamic]render.Pack_Image, // per file
+		ok:    []bool,
+		next:  int, // the next file to take (atomic)
+	}
+	work := Work {
+		files = files[:],
+		out   = make([][dynamic]render.Pack_Image, len(files)),
+		ok    = make([]bool, len(files)),
+	}
+	defer delete(work.out)
+	defer delete(work.ok)
+	n := clamp(os.get_processor_core_count() - 1, 1, 8)
+	threads := make([]^thread.Thread, n)
+	defer delete(threads)
+	for &t in threads {
+		t = thread.create_and_start_with_poly_data(&work, proc(work: ^Work) {
+			for {
+				i := sync.atomic_add(&work.next, 1)
+				if i >= len(work.files) {
+					return
+				}
+				work.ok[i] = pack_image_add(&work.out[i], work.files[i][0], work.files[i][1])
+				free_all(context.temp_allocator)
+			}
+		})
+	}
+	thread.join_multiple(..threads)
+	for t in threads {
+		thread.destroy(t)
+	}
+	imgs: [dynamic]render.Pack_Image
+	bad := 0
+	for &o, i in work.out {
+		if !work.ok[i] {
 			bad += 1
 		}
+		append(&imgs, ..o[:])
+		delete(o)
 	}
-	render.pack_build(imgs[:])
-	if len(imgs) > 0 || bad > 0 {
-		fmt.eprintf("texture pack: %d images loaded (%d words), %d skipped\n", len(imgs), render.pack_words(), bad)
+	sync.mutex_lock(&pack_load.mutex)
+	if pack_load.ready {
+		pack_images_free(&pack_load.imgs)
 	}
+	pack_load.imgs, pack_load.bad, pack_load.ready_gen = imgs, bad, gen
+	sync.atomic_store(&pack_load.ready, true)
+	sync.mutex_unlock(&pack_load.mutex)
 }
 
 @(private = "file")
@@ -128,7 +231,7 @@ pack_image_add :: proc(imgs: ^[dynamic]render.Pack_Image, path, name: string) ->
 		}
 		append(imgs, render.Pack_Image {
 			tex_x = n[0], tex_y = n[1], tp = d, clut_x = n[2], clut_y = n[3],
-			u0 = n[4], v0 = n[5], w = i32(tw), h = i32(th), scale = scale, argb = argb, hash = art,
+			u0 = n[4], v0 = n[5], w = i32(tw), h = i32(th), scale = scale, argb = argb, hash = art, name = strings.clone(path),
 		})
 	}
 	return true
