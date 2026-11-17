@@ -1,2 +1,2 @@
-// The executable's icon (port/assets/icon, original art).
+// The executable's icon (port/assets/icon; bof4.png is its source art).
 1 ICON "bof4.ico"
