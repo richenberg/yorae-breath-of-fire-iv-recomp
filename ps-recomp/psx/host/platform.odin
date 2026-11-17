@@ -10,6 +10,7 @@ import "core:strconv"
 import "core:strings"
 import "core:time"
 import sdl "vendor:sdl2"
+import vk "vendor:vulkan"
 
 import "ps:core"
 import cpu "../cpu"
@@ -43,11 +44,11 @@ PAD_SQUARE :: 0x0080
 host: struct {
 	window:      ^sdl.Window,
 	renderer:    ^sdl.Renderer,
-	texture:     ^sdl.Texture,
+	texture:     ^Canvas_Tex,
 	// The picture a hold keeps on screen (hold_picture), shown while it
 	// lasts and then faded out over the live one for `fade` presents: the
 	// texture the window showed when the hold began, of size `held_area`.
-	held:        ^sdl.Texture,
+	held:        ^Canvas_Tex,
 	held_area:   sdl.Rect,
 	holding:     bool,
 	fade:        int,
@@ -234,31 +235,43 @@ platform_init :: proc(title: cstring) -> bool {
 		return false
 	}
 	input_init()
-	host.window = sdl.CreateWindow(
-		title,
-		sdl.WINDOWPOS_CENTERED,
-		sdl.WINDOWPOS_CENTERED,
-		WINDOW_W * 2,
-		WINDOW_H * 2,
-		core.headless ? {.RESIZABLE, .HIDDEN} : {.RESIZABLE},
-	)
-	if host.window == nil {
-		fmt.eprintln("SDL_CreateWindow:", sdl.GetError())
-		return false
-	}
-	// Focus that arrived before the first event poll; later changes come as
-	// window events.
-	mouse.focused = .INPUT_FOCUS in sdl.GetWindowFlags(host.window)
-	host.renderer = sdl.CreateRenderer(host.window, -1, core.headless ? {.SOFTWARE} : {.ACCELERATED})
-	if host.renderer == nil {
-		fmt.eprintln("SDL_CreateRenderer:", sdl.GetError())
-		return false
-	}
-	sdl.RenderSetLogicalSize(host.renderer, WINDOW_W, WINDOW_H)
-	if lib := sdl.LoadObject(SDL_LIBRARY); lib != nil {
-		render_set_vsync = auto_cast sdl.LoadFunction(lib, "SDL_RenderSetVSync")
+	// With the hi-res target on Vulkan the window shows the device's
+	// pictures itself (canvas.odin); CANVAS=sdl keeps SDL's renderer.
+	want_vk := !core.headless && render.gpu_wants_vk() && core.env("CANVAS") != "sdl"
+	window_make(title, want_vk) or_return
+	if want_vk {
+		n: u32
+		sdl.Vulkan_GetInstanceExtensions(host.window, &n, nil)
+		exts := make([]cstring, n)
+		sdl.Vulkan_GetInstanceExtensions(host.window, &n, raw_data(exts))
+		render.vk_window_exts = exts
+		render.vk_make_surface = proc(instance: vk.Instance) -> (s: vk.SurfaceKHR) {
+			if !sdl.Vulkan_CreateSurface(host.window, instance, &s) {
+				fmt.eprintln("SDL_Vulkan_CreateSurface:", sdl.GetError())
+				return 0
+			}
+			return
+		}
 	}
 	render.gpu_init()
+	if want_vk && render.gpu_vk_on() && canvas_vk_start() {
+		render.frames_on_device = true
+	} else {
+		if want_vk {
+			// No Vulkan window after all: a plain one for SDL's renderer.
+			sdl.DestroyWindow(host.window)
+			window_make(title, false) or_return
+		}
+		host.renderer = sdl.CreateRenderer(host.window, -1, core.headless ? {.SOFTWARE} : {.ACCELERATED})
+		if host.renderer == nil {
+			fmt.eprintln("SDL_CreateRenderer:", sdl.GetError())
+			return false
+		}
+		if lib := sdl.LoadObject(SDL_LIBRARY); lib != nil {
+			render_set_vsync = auto_cast sdl.LoadFunction(lib, "SDL_RenderSetVSync")
+		}
+	}
+	canvas_logical(WINDOW_W, WINDOW_H)
 	if !render_scale_apply() {
 		return false
 	}
@@ -306,14 +319,34 @@ platform_audio :: proc(frames: [][2]i16) {
 	core.audio_push(frames, host.speed, pace)
 }
 
+// Make the window, for Vulkan (vulkan) or SDL's renderer.
+@(private)
+window_make :: proc(title: cstring, vulkan: bool) -> bool {
+	flags: sdl.WindowFlags = core.headless ? {.RESIZABLE, .HIDDEN} : {.RESIZABLE}
+	if vulkan {
+		flags += {.VULKAN}
+	}
+	host.window = sdl.CreateWindow(title, sdl.WINDOWPOS_CENTERED, sdl.WINDOWPOS_CENTERED, WINDOW_W * 2, WINDOW_H * 2, flags)
+	if host.window == nil {
+		fmt.eprintln("SDL_CreateWindow:", sdl.GetError())
+		return false
+	}
+	// Focus that arrived before the first event poll; later changes come as
+	// window events.
+	mouse.focused = .INPUT_FOCUS in sdl.GetWindowFlags(host.window)
+	return true
+}
+
 platform_shutdown :: proc() {
 	spu.spu_sync()
 	record_close()
 	core.audio_close()
 	core.capture_close()
-	sdl.DestroyTexture(host.texture)
-	sdl.DestroyTexture(host.held)
-	sdl.DestroyRenderer(host.renderer)
+	canvas_tex_destroy(host.texture)
+	canvas_tex_destroy(host.held)
+	if host.renderer != nil {
+		sdl.DestroyRenderer(host.renderer)
+	}
 	sdl.DestroyWindow(host.window)
 	sdl.Quit()
 }
@@ -326,6 +359,9 @@ platform_should_quit :: proc() -> bool {
 poll_events :: proc() {
 	ev: sdl.Event
 	for sdl.PollEvent(&ev) {
+		// SDL's renderer gives mouse positions on the logical canvas; the
+		// Vulkan canvas converts them the same way.
+		canvas_mouse_event(&ev)
 		core.input_event(ev)
 		if menu_open && menu_mouse != nil {
 			#partial switch ev.type {
@@ -435,7 +471,7 @@ vsync_update :: proc(paced: bool) {
 	if want == host.vsync {
 		return
 	}
-	if render_set_vsync == nil || render_set_vsync(host.renderer, sdl.bool(want)) != 0 {
+	if !canvas_vsync(want) {
 		// Backend cannot switch: stay on sleep pacing.
 		want = false
 	}
@@ -516,9 +552,9 @@ vram_rgb :: proc() -> []u8 {
 @(private)
 convert_area :: proc(x, y, w, h: i32, depth24: bool, dst: []u32, extra_step := -1) {
 	c := Convert{x = x, y = y, w = w, h = h, depth24 = depth24, dst = dst}
-	k := render.shown_target().shift
-	assert(len(dst) >= int((w << k) * (h << k)), "conversion target too small")
-	if k == 0 {
+	k := render.shown_target().scale
+	assert(len(dst) >= int((w * k) * (h * k)), "conversion target too small")
+	if k == 1 {
 		convert_rows(&c, 0, h)
 		return
 	}
@@ -526,10 +562,15 @@ convert_area :: proc(x, y, w, h: i32, depth24: bool, dst: []u32, extra_step := -
 		// The GPU converts into its own buffer, which is shown as is
 		// (convert_display, extra_due); dst is left alone.
 		slot := extra_step >= 0 ? extra_step : render.EXTRA_FRAMES
-		render.gpu_frame(slot, x << k, y << k, w << k, h << k)
+		render.gpu_frame(slot, x * k, y * k, w * k, h * k)
 		return
 	}
-	render.raster_sync()
+	// A 24-bit picture is read from VRAM alone.
+	if depth24 {
+		render.raster_flush()
+	} else {
+		render.raster_sync()
+	}
 	c.bloom = render.bloom_effects && !depth24 && render.bloom_prepare(x, y, w, h)
 	if !depth24 {
 		c.post = render.post_now()
@@ -541,7 +582,7 @@ convert_area :: proc(x, y, w, h: i32, depth24: bool, dst: []u32, extra_step := -
 	// A finer target's rows are converted on the raster threads.
 	render.raster_parallel(proc(band, bands: i32, data: rawptr) {
 			c := (^Convert)(data)
-			y0, y1 := render.band_run(0, c.h << render.shown_target().shift, band, bands)
+			y0, y1 := render.band_run(0, c.h * render.shown_target().scale, band, bands)
 			convert_rows(c, y0, y1)
 		}, &c)
 }
@@ -563,16 +604,16 @@ Convert :: struct {
 convert_rows :: proc(c: ^Convert, r0, r1: i32) #no_bounds_check {
 	x, y, depth24, dst := c.x, c.y, c.depth24, c.dst
 	t := render.shown_target()
-	k := t.shift
-	fw := c.w << k
+	k := t.scale
+	fw := c.w * k
 	o := int(r0) * int(fw)
 	for row in r0 ..< r1 {
 		if depth24 {
-			vy := (y + row >> k) & (render.VRAM_H - 1)
+			vy := (y + row / k) & (render.VRAM_H - 1)
 			bytes := ([^]u8)(&render.vram[vy * render.VRAM_W])[:render.VRAM_W * 2]
 			start := int(x) * 2
 			for px in 0 ..< int(fw) {
-				b := start + (px >> k) * 3
+				b := start + (px / int(k)) * 3
 				r := u32(bytes[b % (render.VRAM_W * 2)])
 				g := u32(bytes[(b + 1) % (render.VRAM_W * 2)])
 				bl := u32(bytes[(b + 2) % (render.VRAM_W * 2)])
@@ -581,21 +622,21 @@ convert_rows :: proc(c: ^Convert, r0, r1: i32) #no_bounds_check {
 			}
 			continue
 		}
-		vy := (y << k + row) & (t.h - 1)
-		if k > 0 {
+		vy := render.wrap(y * k + row, t.h)
+		if k > 1 {
 			line := t.rgb[vy * t.w:][:t.w]
 			if c.fx {
-				fh := c.h << k
-				up := t.rgb[((vy - 1) & (t.h - 1)) * t.w:][:t.w]
-				down := t.rgb[((vy + 1) & (t.h - 1)) * t.w:][:t.w]
+				fh := c.h * k
+				up := t.rgb[render.wrap(vy - 1, t.h) * t.w:][:t.w]
+				down := t.rgb[render.wrap(vy + 1, t.h) * t.w:][:t.w]
 				for px in 0 ..< fw {
-					at := (x << k + px) & (t.w - 1)
+					at := render.wrap(x * k + px, t.w)
 					p := line[at]
 					if c.post.aa {
-						p = render.fxaa_pixel(p, up[at], down[at], line[(at - 1) & (t.w - 1)], line[(at + 1) & (t.w - 1)])
+						p = render.fxaa_pixel(p, up[at], down[at], line[render.wrap(at - 1, t.w)], line[render.wrap(at + 1, t.w)])
 					}
 					if render.sharpen > 0 {
-						p = render.cas_pixel(p, up[at], down[at], line[(at - 1) & (t.w - 1)], line[(at + 1) & (t.w - 1)])
+						p = render.cas_pixel(p, up[at], down[at], line[render.wrap(at - 1, t.w)], line[render.wrap(at + 1, t.w)])
 					}
 					dst[o] = render.post_pixel(p, &c.post, c.bloom, px, row, fw, fh)
 					o += 1
@@ -603,14 +644,14 @@ convert_rows :: proc(c: ^Convert, r0, r1: i32) #no_bounds_check {
 				continue
 			}
 			for px in 0 ..< fw {
-				dst[o] = line[(x << k + px) & (t.w - 1)] & 0xffffff
+				dst[o] = line[render.wrap(x * k + px, t.w)] & 0xffffff
 				o += 1
 			}
 			continue
 		}
 		line := t.pix[vy * t.w:][:t.w]
 		for px in 0 ..< fw {
-			c := u32(line[(x << k + px) & (t.w - 1)])
+			c := u32(line[render.wrap(x * k + px, t.w)])
 			dst[o] = (c & 0x1f) << 19 | (c >> 5 & 0x1f) << 11 | (c >> 10 & 0x1f) << 3
 			o += 1
 		}
@@ -619,8 +660,8 @@ convert_rows :: proc(c: ^Convert, r0, r1: i32) #no_bounds_check {
 
 // Size of the displayed area as converted (convert_area).
 frame_size :: proc() -> (w, h: i32) {
-	k := render.shown_target().shift
-	return gpu.display.w << k, gpu.display.h << k
+	k := render.shown_target().scale
+	return gpu.display.w * k, gpu.display.h * k
 }
 
 // Whether the present about to run shows the same VRAM area as the last
@@ -641,7 +682,7 @@ convert_display :: proc() {
 	} else {
 		host.frame, host.frame_slot = host.converted, -1
 		convert_area(gpu.display.x, gpu.display.y, gpu.display.w, gpu.display.h, gpu.display.depth24, host.frame)
-		if render.gpu_frames() && !gpu.display.depth24 && render.shown_target().shift > 0 {
+		if render.gpu_frames() && !gpu.display.depth24 && render.shown_target().scale > 1 {
 			host.frame, host.frame_slot = nil, render.EXTRA_FRAMES
 		}
 	}
@@ -680,7 +721,7 @@ perf_report :: proc() {
 }
 
 // Render scale (not a PS1 feature): the display's picture is drawn at this
-// many times VRAM's resolution, 1, 2 or 4 (render_targets_set). A change
+// many times VRAM's resolution, 1, 2, 4, 6 or 8 (render_targets_set). A change
 // takes effect at the next present.
 render_scale: i32 = 2
 
@@ -688,12 +729,12 @@ render_scale: i32 = 2
 // textures to render_scale. Waits while a hold keeps a picture in a texture.
 @(private)
 render_scale_apply :: proc() -> bool {
-	k: u32 = render_scale >= 4 ? 2 : render_scale >= 2 ? 1 : 0
-	if host.texture != nil && (render.shown_target().shift == k || host.holding) {
+	k := clamp(render_scale, 1, 8)
+	if host.texture != nil && (render.shown_target().scale == k || host.holding) {
 		return true
 	}
 	render.render_targets_set(render_scale)
-	w, h := i32(render.VRAM_W) << k, i32(render.VRAM_H) << k
+	w, h := i32(render.VRAM_W) * k, i32(render.VRAM_H) * k
 	delete(host.converted)
 	host.converted = make([]u32, w * h)
 	host.frame, host.frame_slot = host.converted, -1
@@ -703,18 +744,13 @@ render_scale_apply :: proc() -> bool {
 	}
 	render.extra.ready = false
 	if host.texture != nil {
-		sdl.DestroyTexture(host.texture)
-		sdl.DestroyTexture(host.held)
-	}
-	host.texture = sdl.CreateTexture(host.renderer, .XRGB8888, .STREAMING, w, h)
-	host.held = sdl.CreateTexture(host.renderer, .XRGB8888, .STREAMING, w, h)
-	if host.texture == nil || host.held == nil {
-		fmt.eprintln("SDL_CreateTexture:", sdl.GetError())
-		return false
+		canvas_tex_destroy(host.texture)
+		canvas_tex_destroy(host.held)
 	}
 	// Both blend: a hold swaps them.
-	if sdl.SetTextureBlendMode(host.texture, .BLEND) != 0 || sdl.SetTextureBlendMode(host.held, .BLEND) != 0 {
-		fmt.eprintln("SDL_SetTextureBlendMode:", sdl.GetError())
+	host.texture = canvas_tex_create(w, h, .XRGB8888)
+	host.held = canvas_tex_create(w, h, .XRGB8888)
+	if host.texture == nil || host.held == nil {
 		return false
 	}
 	host.shown_w, host.shown_h = 0, 0
@@ -733,6 +769,7 @@ present :: proc() {
 		perf_report()
 	}
 	render_scale_apply()
+	pack_inspect_present()
 	host.last_mark, host.frame_mark = host.frame_mark, -1
 	if gpu.display.w > 0 && gpu.display.h > 0 {
 		convert_display()
@@ -765,8 +802,18 @@ present :: proc() {
 		if gpu.display.enabled && gpu.display.w > 0 && gpu.display.h > 0 {
 			fw, fh := frame_size()
 			src := sdl.Rect{0, 0, fw, fh}
-			sdl.UpdateTexture(host.texture, &src, &frame_pixels()[0], fw * 4)
-			render.ambient_feed(frame_pixels()[:fw * fh], fw, fh)
+			if canvas_vk && host.frame == nil && host.frame_slot >= 0 {
+				// The device's picture straight to the window's.
+				canvas_tex_from_gpu(host.texture, host.frame_slot, fw, fh)
+			} else {
+				canvas_tex_update(host.texture, &src, &frame_pixels()[0], fw * 4)
+			}
+			// Read back for the ambient light only while it is on.
+			if render.ambient_wanted() {
+				render.ambient_feed(frame_pixels()[:fw * fh], fw, fh)
+			} else {
+				render.ambient_feed(nil, 0, 0)
+			}
 			host.shown_w, host.shown_h = fw, fh
 		}
 	}

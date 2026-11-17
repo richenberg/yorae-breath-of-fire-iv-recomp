@@ -527,3 +527,68 @@ vk_submit :: proc(cmd: vk.CommandBuffer, fence: vk.Fence, wait, signal: vk.Semap
 	}
 	vk_check(vk.QueueSubmit(vkc.queue, 1, &info, fence), "vkQueueSubmit")
 }
+
+// (Re)create the swapchain at the surface's current size. Images are copy
+// and blit targets only. With vsync presents wait for the display (FIFO);
+// otherwise they never block (MAILBOX, else IMMEDIATE).
+vk_swap_create :: proc(vsync: bool) {
+	vk.DeviceWaitIdle(vkc.device)
+	caps: vk.SurfaceCapabilitiesKHR
+	vk.GetPhysicalDeviceSurfaceCapabilitiesKHR(vkc.phys, vkc.surface, &caps)
+	ext := caps.currentExtent
+	if ext.width == 0xffffffff {ext = {640, 480}}
+	if ext.width == 0 || ext.height == 0 {return} // minimised
+	if vkc.swap_fmt == .UNDEFINED {
+		n: u32
+		vk.GetPhysicalDeviceSurfaceFormatsKHR(vkc.phys, vkc.surface, &n, nil)
+		fmts := make([]vk.SurfaceFormatKHR, n, context.temp_allocator)
+		vk.GetPhysicalDeviceSurfaceFormatsKHR(vkc.phys, vkc.surface, &n, raw_data(fmts))
+		vkc.swap_fmt = fmts[0].format
+		for f in fmts {
+			if f.format == .B8G8R8A8_UNORM || f.format == .R8G8B8A8_UNORM {vkc.swap_fmt = f.format; break}
+		}
+	}
+	mode := vk.PresentModeKHR.FIFO
+	{
+		n: u32
+		vk.GetPhysicalDeviceSurfacePresentModesKHR(vkc.phys, vkc.surface, &n, nil)
+		modes := make([]vk.PresentModeKHR, n, context.temp_allocator)
+		vk.GetPhysicalDeviceSurfacePresentModesKHR(vkc.phys, vkc.surface, &n, raw_data(modes))
+		for m in modes {if !vsync && m == .MAILBOX {mode = .MAILBOX}}
+		if !vsync && mode != .MAILBOX {for m in modes {if m == .IMMEDIATE {mode = .IMMEDIATE}}}
+	}
+	count := max(caps.minImageCount + 1, 3)
+	if caps.maxImageCount != 0 {count = min(count, caps.maxImageCount)}
+	old := vkc.swap
+	info := vk.SwapchainCreateInfoKHR {
+		sType            = .SWAPCHAIN_CREATE_INFO_KHR,
+		surface          = vkc.surface,
+		minImageCount    = count,
+		imageFormat      = vkc.swap_fmt,
+		imageColorSpace  = .SRGB_NONLINEAR,
+		imageExtent      = ext,
+		imageArrayLayers = 1,
+		imageUsage       = {.TRANSFER_DST},
+		imageSharingMode = .EXCLUSIVE,
+		preTransform     = caps.currentTransform,
+		compositeAlpha   = {.OPAQUE},
+		presentMode      = mode,
+		clipped          = true,
+		oldSwapchain     = old,
+	}
+	vk_check(vk.CreateSwapchainKHR(vkc.device, &info, nil, &vkc.swap), "vkCreateSwapchainKHR")
+	if old != 0 {vk.DestroySwapchainKHR(vkc.device, old, nil)}
+	vkc.swap_ext = ext
+	n: u32
+	vk.GetSwapchainImagesKHR(vkc.device, vkc.swap, &n, nil)
+	resize(&vkc.swap_imgs, int(n))
+	vk.GetSwapchainImagesKHR(vkc.device, vkc.swap, &n, raw_data(vkc.swap_imgs))
+	for len(vkc.swap_done) < int(n) {
+		s: vk.Semaphore
+		sinfo := vk.SemaphoreCreateInfo {
+			sType = .SEMAPHORE_CREATE_INFO,
+		}
+		vk_check(vk.CreateSemaphore(vkc.device, &sinfo, nil, &s), "vkCreateSemaphore")
+		append(&vkc.swap_done, s)
+	}
+}

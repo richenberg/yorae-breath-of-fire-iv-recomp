@@ -24,13 +24,13 @@ MOVIE_HD_LEAD :: 1
 movie_hd: struct {
 	checked, present: bool,
 	frame:            u32, // the frame in tex, 0 none
-	tex:              ^sdl.Texture,
+	tex:              ^Canvas_Tex,
 	w, h:             i32,
 }
 
 // The HD frame to draw now, or nil.
 @(private)
-movie_hd_texture :: proc() -> ^sdl.Texture {
+movie_hd_texture :: proc() -> ^Canvas_Tex {
 	m := &movie_hd
 	if !m.checked {
 		m.checked = true
@@ -54,17 +54,17 @@ movie_hd_texture :: proc() -> ^sdl.Texture {
 	defer image.destroy(img, context.temp_allocator)
 	if m.tex == nil || m.w != i32(img.width) || m.h != i32(img.height) {
 		if m.tex != nil {
-			sdl.DestroyTexture(m.tex)
+			canvas_tex_destroy(m.tex)
 		}
 		m.w, m.h = i32(img.width), i32(img.height)
-		m.tex = sdl.CreateTexture(host.renderer, .ABGR8888, .STREAMING, m.w, m.h)
+		m.tex = canvas_tex_create(m.w, m.h, .ABGR8888)
 		if m.tex == nil {
 			m.present = false
 			return nil
 		}
-		sdl.SetTextureScaleMode(m.tex, .Linear)
+		canvas_tex_linear(m.tex, true)
 	}
-	sdl.UpdateTexture(m.tex, nil, raw_data(img.pixels.buf[:]), m.w * 4)
+	canvas_tex_update(m.tex, nil, raw_data(img.pixels.buf[:]), m.w * 4)
 	m.frame = frame
 	return m.tex
 }

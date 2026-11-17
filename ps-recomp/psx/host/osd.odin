@@ -58,7 +58,7 @@ Osd_Toast :: struct {
 
 @(private)
 osd: struct {
-	tex:         ^sdl.Texture,
+	tex:         ^Canvas_Tex,
 	failed:      bool,
 	pixels:      [WINDOW_W * WINDOW_H]u32,
 	toasts:      [OSD_TOASTS]Osd_Toast,
@@ -81,7 +81,7 @@ osd_inset_opacity: f32 = 1
 
 @(private)
 inset: struct {
-	tex:    ^sdl.Texture,
+	tex:    ^Canvas_Tex,
 	failed: bool,
 	dirty:  bool,
 }
@@ -93,7 +93,7 @@ osd_overlay_shown := false
 
 @(private)
 overlay: struct {
-	tex:    ^sdl.Texture,
+	tex:    ^Canvas_Tex,
 	failed: bool,
 	dirty:  bool,
 }
@@ -109,7 +109,7 @@ menu_shown := false
 
 @(private)
 menu_layer: struct {
-	tex:    ^sdl.Texture,
+	tex:    ^Canvas_Tex,
 	failed: bool,
 	dirty:  bool,
 }
@@ -125,20 +125,21 @@ menu_layer_draw :: proc() {
 		return
 	}
 	if menu_layer.tex == nil {
-		menu_layer.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, MENU_W, MENU_H)
-		if menu_layer.tex == nil || sdl.SetTextureBlendMode(menu_layer.tex, .BLEND) != 0 || sdl.SetTextureScaleMode(menu_layer.tex, .Linear) != 0 {
-			fmt.eprintln("osd: cannot create menu texture, menu disabled:", sdl.GetError())
+		menu_layer.tex = canvas_tex_create(MENU_W, MENU_H, .ARGB8888)
+		if menu_layer.tex == nil {
+			fmt.eprintln("osd: cannot create menu texture, menu disabled")
 			menu_layer.failed = true
 			return
 		}
+		canvas_tex_linear(menu_layer.tex, true)
 		menu_layer.dirty = true
 	}
 	if menu_layer.dirty {
-		sdl.UpdateTexture(menu_layer.tex, nil, &menu_pixels[0], MENU_W * 4)
+		canvas_tex_update(menu_layer.tex, nil, &menu_pixels[0], MENU_W * 4)
 		menu_layer.dirty = false
 	}
 	dst := game_rect()
-	sdl.RenderCopy(host.renderer, menu_layer.tex, nil, &dst)
+	canvas_copy(menu_layer.tex, nil, &dst)
 }
 
 // Show the pictures presented per second (real time) in the top-right corner.
@@ -304,11 +305,11 @@ osd_draw :: proc() {
 	}
 	if osd.dirty {
 		osd_render()
-		sdl.UpdateTexture(osd.tex, nil, &osd.pixels[0], WINDOW_W * 4)
+		canvas_tex_update(osd.tex, nil, &osd.pixels[0], WINDOW_W * 4)
 		osd.dirty = false
 	}
 	dst := game_rect()
-	sdl.RenderCopy(host.renderer, osd.tex, nil, &dst)
+	canvas_copy(osd.tex, nil, &dst)
 }
 
 @(private)
@@ -317,16 +318,16 @@ inset_draw :: proc() {
 		return
 	}
 	if inset.tex == nil {
-		inset.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, OSD_INSET, OSD_INSET)
-		if inset.tex == nil || sdl.SetTextureBlendMode(inset.tex, .BLEND) != 0 {
-			fmt.eprintln("osd: cannot create inset texture, inset disabled:", sdl.GetError())
+		inset.tex = canvas_tex_create(OSD_INSET, OSD_INSET, .ARGB8888)
+		if inset.tex == nil {
+			fmt.eprintln("osd: cannot create inset texture, inset disabled")
 			inset.failed = true
 			return
 		}
 		inset.dirty = true
 	}
 	if inset.dirty {
-		sdl.UpdateTexture(inset.tex, nil, &osd_inset_pixels[0], OSD_INSET * 4)
+		canvas_tex_update(inset.tex, nil, &osd_inset_pixels[0], OSD_INSET * 4)
 		inset.dirty = false
 	}
 	// In widescreen the inset keeps to its side of the whole canvas.
@@ -335,8 +336,8 @@ inset_draw :: proc() {
 		x = osd_inset_at.x < WINDOW_W / 2 ? i32(osd_inset_at.x) : canvas_w - WINDOW_W + i32(osd_inset_at.x)
 	}
 	dst := sdl.Rect{x, i32(osd_inset_at.y), OSD_INSET, OSD_INSET}
-	sdl.SetTextureAlphaMod(inset.tex, u8(255 * clamp(osd_inset_opacity, 0, 1)))
-	sdl.RenderCopy(host.renderer, inset.tex, nil, &dst)
+	canvas_tex_alpha(inset.tex, u8(255 * clamp(osd_inset_opacity, 0, 1)))
+	canvas_copy(inset.tex, nil, &dst)
 }
 
 @(private)
@@ -345,27 +346,27 @@ overlay_draw :: proc() {
 		return
 	}
 	if overlay.tex == nil {
-		overlay.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, WINDOW_W, WINDOW_H)
-		if overlay.tex == nil || sdl.SetTextureBlendMode(overlay.tex, .BLEND) != 0 {
-			fmt.eprintln("osd: cannot create overlay texture, overlay disabled:", sdl.GetError())
+		overlay.tex = canvas_tex_create(WINDOW_W, WINDOW_H, .ARGB8888)
+		if overlay.tex == nil {
+			fmt.eprintln("osd: cannot create overlay texture, overlay disabled")
 			overlay.failed = true
 			return
 		}
 		overlay.dirty = true
 	}
 	if overlay.dirty {
-		sdl.UpdateTexture(overlay.tex, nil, &osd_overlay_pixels[0], WINDOW_W * 4)
+		canvas_tex_update(overlay.tex, nil, &osd_overlay_pixels[0], WINDOW_W * 4)
 		overlay.dirty = false
 	}
 	dst := game_rect()
-	sdl.RenderCopy(host.renderer, overlay.tex, nil, &dst)
+	canvas_copy(overlay.tex, nil, &dst)
 }
 
 @(private)
 osd_create :: proc() -> bool {
-	osd.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, WINDOW_W, WINDOW_H)
-	if osd.tex == nil || sdl.SetTextureBlendMode(osd.tex, .BLEND) != 0 {
-		fmt.eprintln("osd: cannot create texture, on-screen text disabled:", sdl.GetError())
+	osd.tex = canvas_tex_create(WINDOW_W, WINDOW_H, .ARGB8888)
+	if osd.tex == nil {
+		fmt.eprintln("osd: cannot create texture, on-screen text disabled")
 		osd.failed = true
 		return false
 	}

@@ -1,0 +1,116 @@
+// The window's compositor on Vulkan (canvas.odin): one layer drawn into
+// the window's picture, a buffer of output pixels in the swapchain's
+// byte order. A layer is a texture's rectangle scaled (nearest or
+// bilinear) and optionally mirrored, or a colour, blended by alpha.
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(buffer_reference, std430) buffer Px {
+	uint v[];
+};
+
+// Bits of flags.
+const uint F_FILL = 1u, F_LINEAR = 2u, F_FLIP = 4u, F_OPAQUE = 8u, F_ABGR = 16u, F_OUT_RGBA = 32u, F_CRT = 64u;
+
+layout(push_constant) uniform Push {
+	Px src;
+	Px dst;
+	vec4 src_rect; // x, y, w, h in texels
+	ivec4 dst_rect; // x, y, w, h in output pixels (unclipped)
+	ivec4 clip; // x0, y0, x1, y1 the layer may touch
+	int src_pitch, src_w, src_h, out_w;
+	uint flags, alpha, color, pad;
+	// F_CRT: the picture's scanlines and grille (frame.comp) carried on
+	// over what is drawn: scan, mask, the target's scale, the picture's
+	// height in its pixels; and the picture's place in output pixels.
+	ivec4 crt;
+	ivec4 pic;
+} pc;
+
+// A texel as rgba 0..1, from ARGB8888 (B, G, R, A in memory) or ABGR8888.
+vec4 texel(int x, int y) {
+	x = clamp(x, int(pc.src_rect.x), int(pc.src_rect.x + pc.src_rect.z) - 1);
+	y = clamp(y, int(pc.src_rect.y), int(pc.src_rect.y + pc.src_rect.w) - 1);
+	x = clamp(x, 0, pc.src_w - 1);
+	y = clamp(y, 0, pc.src_h - 1);
+	uint c = pc.src.v[y * pc.src_pitch + x];
+	vec4 v = unpackUnorm4x8(c); // r = low byte
+	v = (pc.flags & F_ABGR) != 0 ? v : v.zyxw;
+	if ((pc.flags & F_OPAQUE) != 0) {
+		v.a = 1.0;
+	}
+	return v;
+}
+
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy) + pc.clip.xy;
+	if (p.x >= pc.clip.z || p.y >= pc.clip.w) {
+		return;
+	}
+	uint o = uint(p.y * pc.out_w + p.x);
+	if ((pc.flags & F_CRT) != 0) {
+		vec4 d = unpackUnorm4x8(pc.dst.v[o]);
+		d = (pc.flags & F_OUT_RGBA) != 0 ? d : d.zyxw;
+		ivec3 c = ivec3(d.rgb * 255.0 + 0.5);
+		// The output pixel in the picture's pixels, past its edges.
+		float f = float(pc.crt.w) / float(pc.pic.w);
+		ivec2 q = ivec2(floor((vec2(p - pc.pic.xy) + 0.5) * f));
+		int k = pc.crt.z, dark = 0;
+		if (k > 1) {
+			int fy = (((q.y % k) + k) % k) * 256 / k;
+			if (fy >= 128) {
+				dark = (fy - 128 + 256 / k) * pc.crt.x / 128 * 3 / 4;
+			}
+		}
+		int m = pc.crt.y * 3 / 8;
+		ivec3 mk = ivec3(256 - m);
+		mk[2 - (((q.x % 3) + 3) % 3)] = 256;
+		int lift = 256 + pc.crt.x / 5 + pc.crt.y / 6;
+		vec3 v = vec3(c) * vec3(mk) / 256.0 * float(256 - min(dark, 256)) / 256.0 * float(lift) / 256.0;
+		// pad 1: the colour is already the filtered picture's mean (a
+		// plain side): the pattern's own mean is divided out, so the side
+		// keeps the picture's brightness.
+		if (pc.pad == 1u) {
+			float rows = 0.0;
+			for (int y = 0; y < max(k, 1); y++) {
+				int fy = y * 256 / max(k, 1), d = 0;
+				if (k > 1 && fy >= 128) {
+					d = (fy - 128 + 256 / k) * pc.crt.x / 128 * 3 / 4;
+				}
+				rows += float(256 - min(d, 256)) / 256.0;
+			}
+			float mean = rows / float(max(k, 1)) * (2.0 * float(256 - m) + 256.0) / 768.0 * float(lift) / 256.0;
+			v /= max(mean, 0.05);
+		}
+		vec4 r = vec4(min(v, vec3(255.0)) / 255.0, 1.0);
+		pc.dst.v[o] = packUnorm4x8((pc.flags & F_OUT_RGBA) != 0 ? r : r.zyxw);
+		return;
+	}
+	vec4 s;
+	if ((pc.flags & F_FILL) != 0) {
+		s = unpackUnorm4x8(pc.color); // r, g, b, a
+	} else {
+		vec2 f = (vec2(p - pc.dst_rect.xy) + 0.5) / vec2(pc.dst_rect.zw);
+		if ((pc.flags & F_FLIP) != 0) {
+			f.x = 1.0 - f.x;
+		}
+		vec2 t = pc.src_rect.xy + f * pc.src_rect.zw;
+		if ((pc.flags & F_LINEAR) != 0) {
+			vec2 b = t - 0.5;
+			ivec2 i = ivec2(floor(b));
+			vec2 w = b - vec2(i);
+			s = mix(mix(texel(i.x, i.y), texel(i.x + 1, i.y), w.x), mix(texel(i.x, i.y + 1), texel(i.x + 1, i.y + 1), w.x), w.y);
+		} else {
+			s = texel(int(floor(t.x)), int(floor(t.y)));
+		}
+	}
+	float a = s.a * float(pc.alpha) / 255.0;
+	vec4 d = unpackUnorm4x8(pc.dst.v[o]);
+	d = (pc.flags & F_OUT_RGBA) != 0 ? d : d.zyxw;
+	vec3 c = mix(d.rgb, s.rgb, a);
+	vec4 r = vec4(c, 1.0);
+	pc.dst.v[o] = packUnorm4x8((pc.flags & F_OUT_RGBA) != 0 ? r : r.zyxw);
+}

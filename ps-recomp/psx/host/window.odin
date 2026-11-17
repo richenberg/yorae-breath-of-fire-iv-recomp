@@ -42,6 +42,17 @@ Detail :: enum u8 {
 	X1,
 	X2,
 	X4,
+	X6,
+	X8,
+}
+
+// The render scale each Detail draws at.
+DETAIL_SCALE := [Detail]i32 {
+	.X1 = 1,
+	.X2 = 2,
+	.X4 = 4,
+	.X6 = 6,
+	.X8 = 8,
 }
 
 // The window's shape: the logical canvas is 480 tall and as wide as this
@@ -188,33 +199,25 @@ window_apply :: proc(o: Window_Options) -> bool {
 	if !widescreen_allowed {
 		wide_set(false, false)
 	}
-	if sdl.RenderSetLogicalSize(host.renderer, canvas_w, WINDOW_H) != 0 {
-		fmt.eprintln("SDL_RenderSetLogicalSize:", sdl.GetError())
+	if !canvas_logical(canvas_w, WINDOW_H) {
 		return false
 	}
-	if sdl.RenderSetIntegerScale(host.renderer, o.scale == .Integer) != 0 {
-		fmt.eprintln("SDL_RenderSetIntegerScale:", sdl.GetError())
+	if !canvas_integer_scale(o.scale == .Integer) {
 		return false
 	}
 	if !texture_filter_apply() {
 		return false
 	}
-	render_scale = i32(1) << uint(o.detail)
-	if sdl.SetRenderDrawBlendMode(host.renderer, .BLEND) != 0 {
-		fmt.eprintln("SDL_SetRenderDrawBlendMode:", sdl.GetError())
-		return false
-	}
+	render_scale = DETAIL_SCALE[o.detail]
 	return true
 }
 
 // Set the window textures' filter to the options'.
 @(private)
 texture_filter_apply :: proc() -> bool {
-	mode: sdl.ScaleMode = window.opts.filter == .Linear ? .Linear : .Nearest
-	if sdl.SetTextureScaleMode(host.texture, mode) != 0 || sdl.SetTextureScaleMode(host.held, mode) != 0 {
-		fmt.eprintln("SDL_SetTextureScaleMode:", sdl.GetError())
-		return false
-	}
+	linear := window.opts.filter == .Linear
+	canvas_tex_linear(host.texture, linear)
+	canvas_tex_linear(host.held, linear)
 	return true
 }
 
@@ -351,6 +354,10 @@ window_key :: proc(k: sdl.KeyboardEvent) -> bool {
 		}
 		return true
 	}
+	if sc == .F9 && core.input.keys[sc] == {} {
+		pack_inspect_request()
+		return true
+	}
 	if sc == .F10 && core.input.keys[sc] == {} && !menu_open {
 		photo_set(!photo_mode)
 		return true
@@ -442,12 +449,12 @@ draw :: proc() {
 			core.capture_frame(pix, w, h, cpu.presents)
 		}
 	}
-	sdl.RenderPresent(host.renderer)
+	canvas_present()
 	for _ in 1 ..< (host.vsync ? host.vsync_shows : 1) {
 		// The back buffer is undefined after a present: draw it again.
 		compose()
 		osd_draw()
-		sdl.RenderPresent(host.renderer)
+		canvas_present()
 	}
 }
 
@@ -455,13 +462,26 @@ draw :: proc() {
 // canvas beside the picture takes its outer columns stretched out, so a
 // menu's or title's backdrop runs on to the window's edges instead of
 // leaving bars, and the window keeps its shape from screen to screen.
+// Which sides (0 left, 1 right) edges_fill last drew from something other
+// than the picture itself (a colour, the menu's backdrop): those take the
+// picture's scanlines afterwards (canvas_crt_sides); copies of the
+// picture's band have them already.
 @(private)
-edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
+edges_unfiltered: [2]bool
+// The sides are the menu's backdrop (unfiltered art), not a picture's
+// mean colour.
+@(private)
+edges_backdrop: bool
+
+@(private)
+edges_fill :: proc(tex: ^Canvas_Tex, src: sdl.Rect) {
+	edges_unfiltered, edges_backdrop = {}, false
 	if !widescreen_allowed || wide_shown || src.w <= 0 || mdec.movie_playing() {
 		return
 	}
 	g := game_rect()
 	if backdrop_fill(g) {
+		edges_unfiltered, edges_backdrop = {true, true}, true
 		return
 	}
 	// The picture's outer band, mirrored back and forth out to the window's
@@ -477,9 +497,10 @@ edges_fill :: proc(tex: ^sdl.Texture, src: sdl.Rect) {
 		for side in 0 ..< 2 {
 			x0 := side == 0 ? i32(0) : fw - band
 			if c, plain := band_plain(pix, fw, fh, x0, band); plain {
-				sdl.SetRenderDrawColor(host.renderer, u8(c >> 16), u8(c >> 8), u8(c), 255)
+				canvas_color(u8(c >> 16), u8(c >> 8), u8(c), 255)
 				r := side == 0 ? sdl.Rect{0, 0, g.x, WINDOW_H} : sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
-				sdl.RenderFillRect(host.renderer, &r)
+				canvas_fill(&r)
+				edges_unfiltered[side] = true
 			} else {
 				edge_copies(tex, src, g, band, band_w, side)
 			}
@@ -523,18 +544,18 @@ band_plain :: proc(pix: []u32, fw, fh, x0, w: i32) -> (mean: u32, plain: bool) #
 // The picture's outer band on one side (0 left, 1 right), mirrored back and
 // forth out to the window's edge.
 @(private)
-edge_copies :: proc(tex: ^sdl.Texture, src: sdl.Rect, g: sdl.Rect, band, band_w: i32, side: int) {
+edge_copies :: proc(tex: ^Canvas_Tex, src: sdl.Rect, g: sdl.Rect, band, band_w: i32, side: int) {
 	left_src := sdl.Rect{src.x, src.y, band, src.h}
 	right_src := sdl.Rect{src.x + src.w - band, src.y, band, src.h}
 	for n: i32 = 0; n * band_w < g.x; n += 1 {
 		// Copy n outward from the picture: odd copies are mirrored.
-		flip: sdl.RendererFlip = n % 2 == 0 ? .HORIZONTAL : .NONE
+		flip := n % 2 == 0
 		if side == 0 {
 			l := sdl.Rect{g.x - (n + 1) * band_w, 0, band_w, WINDOW_H}
-			sdl.RenderCopyEx(host.renderer, tex, &left_src, &l, 0, nil, flip)
+			canvas_copy(tex, &left_src, &l, flip)
 		} else {
 			r := sdl.Rect{g.x + g.w + n * band_w, 0, band_w, WINDOW_H}
-			sdl.RenderCopyEx(host.renderer, tex, &right_src, &r, 0, nil, flip)
+			canvas_copy(tex, &right_src, &r, flip)
 		}
 	}
 }
@@ -544,7 +565,7 @@ edge_copies :: proc(tex: ^sdl.Texture, src: sdl.Rect, g: sdl.Rect, band, band_w:
 // ornament runs on out of the picture with no window or text in it.
 @(private)
 backdrop: struct {
-	tex:    ^sdl.Texture,
+	tex:    ^Canvas_Tex,
 	failed: bool,
 	have:   bool, // a backdrop drawn in the last BACKDROP_HOLD vblanks
 	at:     u64, // the vblank (cpu.presents) one was last drawn
@@ -568,13 +589,13 @@ backdrop_update :: proc() -> bool {
 	backdrop.at = cpu.presents
 	render.backdrop_drawn = 0
 	if backdrop.tex == nil && !backdrop.failed {
-		backdrop.tex = sdl.CreateTexture(host.renderer, .ARGB8888, .STREAMING, render.BACKDROP_W, render.BACKDROP_H)
+		backdrop.tex = canvas_tex_create(render.BACKDROP_W, render.BACKDROP_H, .ARGB8888)
 		backdrop.failed = backdrop.tex == nil
 	}
 	if backdrop.failed {
 		return false
 	}
-	sdl.UpdateTexture(backdrop.tex, nil, &render.backdrop_pix[0], render.BACKDROP_W * 4)
+	canvas_tex_update(backdrop.tex, nil, &render.backdrop_pix[0], render.BACKDROP_W * 4)
 	render.backdrop_pix = {}
 	backdrop.have = true
 	return true
@@ -588,16 +609,15 @@ backdrop_fill :: proc(g: sdl.Rect) -> bool {
 	if !backdrop.have {
 		return false
 	}
-	mode: sdl.ScaleMode = window.opts.filter == .Linear ? .Linear : .Nearest
-	sdl.SetTextureScaleMode(backdrop.tex, mode)
+	canvas_tex_linear(backdrop.tex, window.opts.filter == .Linear)
 	// The side's width in backdrop pixels (a 320-wide frame shown 640 wide).
 	w := min(g.x * render.BACKDROP_W / WINDOW_W, render.BACKDROP_W - BACKDROP_FRAME)
 	left_src := sdl.Rect{BACKDROP_FRAME, 0, w, render.BACKDROP_H}
 	right_src := sdl.Rect{render.BACKDROP_W - BACKDROP_FRAME - w, 0, w, render.BACKDROP_H}
 	left := sdl.Rect{0, 0, g.x, WINDOW_H}
 	right := sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
-	sdl.RenderCopyEx(host.renderer, backdrop.tex, &left_src, &left, 0, nil, .HORIZONTAL)
-	sdl.RenderCopyEx(host.renderer, backdrop.tex, &right_src, &right, 0, nil, .HORIZONTAL)
+	canvas_copy(backdrop.tex, &left_src, &left, true)
+	canvas_copy(backdrop.tex, &right_src, &right, true)
 	return true
 }
 
@@ -609,33 +629,41 @@ EDGE_BAND :: 16
 // The window's picture under the on-screen display.
 @(private)
 compose :: proc() {
-	sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, 255)
-	sdl.RenderClear(host.renderer)
+	canvas_color(0, 0, 0, 255)
+	canvas_clear()
 	dst := picture_rect()
 	if host.holding {
-		sdl.SetTextureAlphaMod(host.held, 255)
+		canvas_tex_alpha(host.held, 255)
 		edges_fill(host.held, host.held_area)
-		sdl.RenderCopy(host.renderer, host.held, &host.held_area, &dst)
+		canvas_copy(host.held, &host.held_area, &dst)
 	} else if gpu.display.enabled && gpu.display.w > 0 && gpu.display.h > 0 {
 		fw, fh := frame_size()
 		src := sdl.Rect{0, 0, fw, fh}
-		sdl.SetTextureAlphaMod(host.texture, 255)
+		canvas_tex_alpha(host.texture, 255)
 		edges_fill(host.texture, src)
 		if hd := movie_hd_texture(); hd != nil {
-			sdl.RenderCopy(host.renderer, hd, nil, &dst)
+			canvas_copy(hd, nil, &dst)
 		} else {
-			sdl.RenderCopy(host.renderer, host.texture, &src, &dst)
+			canvas_copy(host.texture, &src, &dst)
 		}
 		if host.fade > 0 {
 			// Eased both ends (smoothstep), so neither picture pops.
 			t := f32(host.fade) / (HOLD_FADE + 1)
-			sdl.SetTextureAlphaMod(host.held, u8(255 * t * t * (3 - 2 * t)))
-			sdl.RenderCopy(host.renderer, host.held, &host.held_area, &dst)
+			canvas_tex_alpha(host.held, u8(255 * t * t * (3 - 2 * t)))
+			canvas_copy(host.held, &host.held_area, &dst)
 		}
 	}
+	// The picture's scanlines and grille go on over the widescreen sides
+	// (the GPU frame takes them inside the picture only).
+	if host.holding {
+		canvas_crt_sides(dst, edges_unfiltered, !edges_backdrop, host.held_area.h, render.shown_target().scale, render.crt_scan, render.crt_mask)
+	} else if gpu.display.enabled && gpu.display.w > 0 && gpu.display.h > 0 {
+		_, fh := frame_size()
+		canvas_crt_sides(dst, edges_unfiltered, !edges_backdrop, fh, render.shown_target().scale, render.crt_scan, render.crt_mask)
+	}
 	if window.paused && !photo_mode {
-		sdl.SetRenderDrawColor(host.renderer, 0, 0, 0, PAUSE_DIM)
-		sdl.RenderFillRect(host.renderer, nil)
+		canvas_color(0, 0, 0, PAUSE_DIM)
+		canvas_fill(nil)
 	}
 }
 
@@ -653,13 +681,9 @@ dump_window_picture :: proc(kind: string) {
 // The window's back buffer as tightly packed RGB888, in temp memory.
 @(private)
 window_pixels :: proc() -> (pix: []u8, w, h: i32, ok: bool) {
-	if sdl.GetRendererOutputSize(host.renderer, &w, &h) != 0 {
-		fmt.eprintln("SDL_GetRendererOutputSize:", sdl.GetError())
-		return
-	}
+	w, h = canvas_output_size() or_return
 	pix = make([]u8, int(w * h * 3), context.temp_allocator)
-	if sdl.RenderReadPixels(host.renderer, nil, u32(sdl.PixelFormatEnum.RGB24), raw_data(pix), w * 3) != 0 {
-		fmt.eprintln("SDL_RenderReadPixels:", sdl.GetError())
+	if !canvas_read_rgb24(pix, w, h) {
 		return
 	}
 	return pix, w, h, true
