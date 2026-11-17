@@ -37,6 +37,14 @@ Prim_Shape :: struct {
 	sub:   [2]i8,
 	front: bool,
 	clear: f32,
+	// A sprite (Sprite, or a Packet the game draws as one): the packet pixel
+	// its anchor, the ground under it, was projected to and the view depth
+	// there (0 for none): the depth the lighting takes it to stand at
+	// (light.odin sprite_depth) and where its ground shadow starts (row
+	// ANCHOR_NOWHERE: a depth with no place on screen); `span` the packet
+	// rows of the whole sprite's top and bottom.
+	anchor: [3]f32,
+	span:   [2]f32,
 	// World: the polygon's corners round its edge, n of them, and whether it
 	// is a decal lying on another (taken nearer by the depth buffer). The
 	// packet's corners are replaced by at most four standing for it in the

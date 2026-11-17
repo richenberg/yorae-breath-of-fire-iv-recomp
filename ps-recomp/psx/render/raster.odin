@@ -108,6 +108,10 @@ sync_n: [Sync_Cause]int
 
 sync_perf :: proc() {
 	core.tracef(.Perf, "stream waits: %v %v", sync_n, sync_t)
+	if gpu_vk.on {
+		up, down, submits := vk_traffic_take()
+		core.tracef(.Perf, "vk: %d submits, %.1f MB up, %.1f MB down", submits, f64(up) / 1e6, f64(down) / 1e6)
+	}
 	sync_t, sync_n = {}, {}
 }
 
@@ -261,7 +265,7 @@ raster_launch :: proc(job: proc(band, bands: i32, data: rawptr), data: rawptr, n
 
 raster_end :: proc() {
 	sync_cause = .Walk_End
-	raster_sync()
+	raster_flush()
 	sync_cause = .Other
 	raster.on = false
 }
@@ -271,11 +275,11 @@ raster_end :: proc() {
 // VRAM's texels.
 @(private)
 raster_queue :: proc(t: ^Target, d: ^Draw, x0, y0, x1, y1: i32) {
-	if t.shift > 0 {
+	if t.scale > 1 {
 		if d.m.textured {
 			if texture_cells(&raster.writes, &d.env.st, &d.m) {
 				sync_cause = .Hi_Raw
-				raster_sync()
+				raster_flush()
 				sync_cause = .Other
 			}
 			texture_cells(&raster.reads, &d.env.st, &d.m, add = true)
@@ -292,7 +296,7 @@ raster_queue :: proc(t: ^Target, d: ^Draw, x0, y0, x1, y1: i32) {
 	}
 	if cells_hit(&raster.reads, x0, y0, x1 - x0 + 1, y1 - y0 + 1) {
 		sync_cause = .Vram_War
-		raster_sync()
+		raster_flush()
 		sync_cause = .Other
 	}
 	cells_add(&raster.writes, x0, y0, x1 - x0 + 1, y1 - y0 + 1)
@@ -429,8 +433,29 @@ stream_worker :: proc(th: ^thread.Thread) {
 	}
 }
 
-// Draw the queues.
+// Draw the queues, and with the hi-res target on Vulkan copy back what
+// it drew: the CPU may read and write every target's pixels after.
 raster_sync :: #force_inline proc() {
+	raster_flush()
+	if gpu_vk.on {
+		vk_host_planes()
+	}
+}
+
+// As raster_sync, when the CPU reads the hi-res target only over VRAM area
+// x, y, w x h (write = false) or writes it only there: the device's planes
+// stay the truth elsewhere.
+raster_sync_area :: #force_inline proc(x, y, w, h: i32, write := true) {
+	raster_flush()
+	if gpu_vk.on {
+		vk_host_area(x, y, w, h, write)
+	}
+}
+
+// Draw the queues, the hi-res target's pixels left where they were drawn:
+// before the CPU reads or writes VRAM's alone.
+raster_flush :: #force_inline proc() {
+	shadow_flush()
 	if len(raster.draws) > 0 || len(raster.native) > 0 || prim_queue.prim_n > 0 || stream.head != stream.synced {
 		raster_run()
 	}
@@ -540,8 +565,8 @@ raster_draw :: #force_inline proc($P: typeid, ra: ^Raster, d: ^Draw) {
 // queues them), draw the GPU target's queue if it reads them.
 @(private)
 queue_read_sync :: #force_inline proc(t: ^Target, x0, y0, x1, y1: i32) {
-	if t.shift == 0 && prim_queue.prim_n > 0 && x0 <= x1 && y0 <= y1 && cells_hit(&raster.reads, x0, y0, x1 - x0 + 1, y1 - y0 + 1) {
-		raster_sync()
+	if t.scale == 1 && prim_queue.prim_n > 0 && x0 <= x1 && y0 <= y1 && cells_hit(&raster.reads, x0, y0, x1 - x0 + 1, y1 - y0 + 1) {
+		raster_flush()
 	}
 }
 
@@ -554,9 +579,9 @@ draw_triangle :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, va, vb, vc: Verte
 		return
 	}
 	tri := &d.tri
-	if t.shift > 0 {
-		k := t.shift
-		hi_touch(tri.min_x >> k, tri.min_y >> k, (tri.max_x >> k) - (tri.min_x >> k) + 1, (tri.max_y >> k) - (tri.min_y >> k) + 1)
+	if t.scale > 1 {
+		k := t.scale
+		hi_touch(floor_div(tri.min_x, k), floor_div(tri.min_y, k), floor_div(tri.max_x, k) - floor_div(tri.min_x, k) + 1, floor_div(tri.max_y, k) - floor_div(tri.min_y, k) + 1)
 	}
 	if raster.on || t.vk {
 		d.kind, d.env, d.m = .Triangle, e^, m^
@@ -565,7 +590,7 @@ draw_triangle :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, va, vb, vc: Verte
 	}
 	queue_read_sync(t, tri.min_x, tri.min_y, tri.max_x, tri.max_y)
 	ra := raster_make(t, e)
-	if t.shift > 0 {
+	if t.scale > 1 {
 		tri_rows(u32, &ra, m, tri)
 	} else {
 		tri_rows(u16, &ra, m, tri)
@@ -575,7 +600,7 @@ draw_triangle :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, va, vb, vc: Verte
 
 @(private)
 rect_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b, u, v: i32) {
-	if t.shift > 0 && io.events_frozen {
+	if t.scale > 1 && io.events_frozen {
 		x0, y0 := max(x, e.st.x1), max(y, e.st.y1)
 		hi_touch(x0, y0, min(x + w - 1, e.st.x2) - x0 + 1, min(y + h - 1, e.st.y2) - y0 + 1)
 	}
@@ -596,9 +621,9 @@ rect_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b,
 	}
 	queue_read_sync(t, max(x, e.st.x1), max(y, e.st.y1), min(x + w - 1, e.st.x2), min(y + h - 1, e.st.y2))
 	ra := raster_make(t, e)
-	if rr, replaced := replace_find(&e.st, m, u, v, w, h); replaced && t.shift > 0 {
+	if rr, replaced := replace_find(&e.st, m, u, v, w, h); replaced && t.scale > 1 {
 		replace_rect_cpu(&ra, m, rr, x, y, w, h, r, g, b, u, v)
-	} else if t.shift > 0 {
+	} else if t.scale > 1 {
 		draw_rect(u32, &ra, m, x, y, w, h, r, g, b, u, v)
 	} else {
 		draw_rect(u16, &ra, m, x, y, w, h, r, g, b, u, v)
@@ -611,13 +636,13 @@ line_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, a_in, b_in: Vertex) 
 	// Lines are interface (gauges, outlines): narrowed with the rest of the
 	// 2D in widescreen, but for one across the whole screen.
 	a, b := a_in, b_in
-	if narrow_k != 1 && t.shift > 0 && abs(a.x - b.x) < 316 {
+	if narrow_k != 1 && t.scale > 1 && abs(a.x - b.x) < 316 {
 		c := gpu.off_x + 160
 		a.x = c + i32(f32(a.x - c) * narrow_k)
 		b.x = c + i32(f32(b.x - c) * narrow_k)
 		a.sx, b.sx = a.x * 16, b.x * 16
 	}
-	if t.shift > 0 && io.events_frozen {
+	if t.scale > 1 && io.events_frozen {
 		x0, y0 := max(min(a.x, b.x), e.st.x1), max(min(a.y, b.y), e.st.y1)
 		hi_touch(x0, y0, min(max(a.x, b.x), e.st.x2) - x0 + 1, min(max(a.y, b.y), e.st.y2) - y0 + 1)
 	}
@@ -638,7 +663,7 @@ line_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, a_in, b_in: Vertex) 
 	}
 	queue_read_sync(t, max(min(a.x, b.x), e.st.x1), max(min(a.y, b.y), e.st.y1), min(max(a.x, b.x), e.st.x2), min(max(a.y, b.y), e.st.y2))
 	ra := raster_make(t, e)
-	if t.shift > 0 {
+	if t.scale > 1 {
 		draw_line(u32, &ra, m, a, b)
 	} else {
 		draw_line(u16, &ra, m, a, b)

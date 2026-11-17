@@ -14,7 +14,7 @@ shared bool lit;
 // Where pixel p falls between glow pixels (bloom_split): the two it mixes
 // and the second's weight in 256ths.
 ivec3 split(int p, int n, int k) {
-	int s = 1 << k;
+	int s = k;
 	int q = 2 * p + 1 - s;
 	int lo = (q + 2 * s) / (2 * s) - 1;
 	int f = (q - lo * 2 * s) * 128 / s;
@@ -76,7 +76,7 @@ void main() {
 			vec3 v = (cc + kk * (nn + ss + ww + ee)) / (1.0 + 4.0 * kk);
 			c = c & 0xff000000u | pack(ivec3(clamp(v + 0.5, 0.0, 255.0)));
 		}
-		ivec2 n = area.zw >> k;
+		ivec2 n = area.zw / k;
 		ivec3 sx = split(p.x, n.x, k), sy = split(p.y, n.y, k);
 		int z = int(c >> 25 & 63u);
 		int w = z == 0 || dof.x == 0 ? 0 : clamp((abs(z - dof.x) - dof.y) * 256 / dof.z, 0, 256);
@@ -109,7 +109,7 @@ void main() {
 		// Dust motes drifting up through the scene's light (GPU only).
 		if (hd.z > 0) {
 			float t = float(hd.w) / 60.0;
-			vec2 f = vec2(p) / float(1 << k);
+			vec2 f = vec2(p) / float(k);
 			float cell = 40.0;
 			vec2 q = f + vec2(0.0, t * 7.0);
 			float lit = 0.0;
@@ -143,9 +143,9 @@ void main() {
 		ivec4 crt = pc.u.crt;
 		if (crt.x > 0 || crt.y > 0) {
 			int dark = 0;
-			if (k > 0) {
-				int nn = 1 << k;
-				int fy = (p.y & (nn - 1)) * 256 / nn;
+			if (k > 1) {
+				int nn = k;
+				int fy = (p.y % nn) * 256 / nn;
 				if (fy >= 128) {
 					dark = (fy - 128 + 256 / nn) * crt.x / 128 * 3 / 4;
 				}

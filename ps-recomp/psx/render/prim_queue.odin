@@ -34,7 +34,9 @@ Gpu_Flag :: enum u32 {
 	Raw,
 	Semi,
 	Gouraud,
-	Dither, // unused: the hi-res target keeps 8 bits a channel, undithered
+	// A world sprite that takes a rim light (light.odin); was Dither, unused
+	// (the hi-res target keeps 8 bits a channel, undithered).
+	Rim,
 	Depth,
 	Persp,
 	Flat,
@@ -97,6 +99,9 @@ prim_queue: struct {
 @(private)
 queue_draw :: proc(t: ^Target, d: ^Draw) {
 	assert(raster.on || t.vk, "a software target queues only a walk's draws")
+	if pack_inspect.on {
+		pack_inspect_draw(d)
+	}
 	switch d.kind {
 	case .Triangle:
 		queue_tri(t, d)
@@ -188,6 +193,7 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 	if tri.persp {f += {.Persp}}
 	if m.flat {f += {.Flat}}
 	if m.cover.sprite {f += {.Sprite}}
+	if m.rim && (sprite_rim > 0 || point_lights > 0 && scene_light > 0) && m.textured {f += {.Rim}}
 	if tri.read.ok {f += {.Read_Ok}}
 	if tri.b0 != 0 {f += {.Bias0}}
 	if tri.b1 != 0 {f += {.Bias1}}
@@ -199,14 +205,41 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 	p.b = {v2.sx, v2.sy, rgb(v0), rgb(v1)}
 	p.c = {rgb(v2), v0.u | v0.v << 8, v1.u | v1.v << 8, v2.u | v2.v << 8}
 	p.z = {v0.z, v1.z, v2.z, 0}
+	// A sprite without depth: its anchor's, for its pixels to keep (light.odin
+	// sprite_depth; z.x is free without Depth).
+	if !m.depth && m.light_z > 0 {
+		p.z.x = m.light_z
+	}
+	// The scene light (light.odin): the face's normal, for world polygons.
+	if scene_light > 0 && tri.persp && m.textured && !m.flat && !m.semi {
+		p.z.w = light_normal(v0, v1, v2, e.st.off_x, e.st.off_y)
+	}
+	// Scenery without a normal, lit by the point lights on screen: -1.
+	if m.plit && p.z.w == 0 {
+		p.z.w = -1
+	}
 	if tri.persp {
 		p.w = {i32(tri.pw.w[0]), i32(tri.pw.w[1]), i32(tri.pw.w[2]), i32(tri.pw.shift)}
 	}
 	p.e = {m.cover.weight, 0, m.cover.clear, f32(m.sharp)}
+	// A sprite's ground shadow (light.odin): z.w -2, its darkening and the
+	// feet and height on screen in e (hi_draw.glsl). Read as a see-through
+	// primitive is (Semi), drawn by itself.
+	shadow := m.shadow > 0
+	if shadow {
+		f -= {.Rim, .Sprite, .Flat, .See_Active, .See_Direct, .Fog, .Smooth, .Smooth_All, .Glow, .Gouraud}
+		f += {.Semi}
+		p.z.w = -2
+		p.e = {m.shadow, 0, m.shadow_y.x, m.shadow_y.y}
+		// The walk's depth key, for the ground test (hi_draw.glsl).
+		if e.z_key != 0 {
+			p.e.y = f32(e.z_key >> 16)
+		}
+	}
 	// A replaced region (replace.odin) under a flat screen polygon (the
 	// battle's command buttons, damage numbers): its map, looked up by
 	// texture coordinate (w is free: no perspective, no depth plane).
-	if !tri.persp && !m.depth && m.textured {
+	if !tri.persp && !m.depth && m.textured && !shadow {
 		u0, u1 := min(v0.u, v1.u, v2.u), max(v0.u, v1.u, v2.u)
 		t0, t1 := min(v0.v, v1.v, v2.v), max(v0.v, v1.v, v2.v)
 		if r, ok := replace_find(&e.st, m, u0, t0, max(u1 - u0, 1), max(t1 - t0, 1)); ok {
@@ -225,7 +258,7 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 			p.w.x, p.w.y, p.w.z = transmute(i32)m.z_plane.x, transmute(i32)m.z_plane.y, transmute(i32)m.z_plane.z
 		}
 	}
-	fade := e.see_active && m.depth && (min(v0.z, v1.z, v2.z) < see_fade.near[1] + 1 || m.cover.weight > 0 || m.cover.clear > 0)
+	fade := !shadow && e.see_active && m.depth && (min(v0.z, v1.z, v2.z) < see_fade.near[1] + 1 || m.cover.weight > 0 || m.cover.clear > 0)
 	queue_add(t, &p, f, fade)
 }
 
@@ -237,10 +270,10 @@ rect_narrowed := false
 queue_rect :: proc(t: ^Target, d: ^Draw) {
 	st := &d.env.st
 	q := &d.rect
-	k := t.shift
+	k := t.scale
 	p: Gpu_Prim
 	f := queue_common(d, &p) + {.Rect}
-	p.box = {max(q.x, st.x1) << k, max(q.y, st.y1) << k, ((min(q.x + q.w - 1, st.x2) + 1) << k) - 1, ((min(q.y + q.h - 1, st.y2) + 1) << k) - 1}
+	p.box = {max(q.x, st.x1) * k, max(q.y, st.y1) * k, ((min(q.x + q.w - 1, st.x2) + 1) * k) - 1, ((min(q.y + q.h - 1, st.y2) + 1) * k) - 1}
 	// Narrowed (widescreen): drawn as a rectangle still, over the narrowed
 	// box, the shader mapping each pixel back (hi_draw.glsl's ex16), so its
 	// texels and its replacement map stay a rectangle's.
@@ -248,8 +281,8 @@ queue_rect :: proc(t: ^Target, d: ^Draw) {
 		c := (gpu.off_x + 160) * 16
 		x0 := c + i32(f32(max(q.x, st.x1) * 16 - c) * narrow_k)
 		x1 := c + i32(f32((min(q.x + q.w - 1, st.x2) + 1) * 16 - c) * narrow_k)
-		p.box.x = (x0 << k) >> 4
-		p.box.z = ((x1 << k) >> 4) - 1
+		p.box.x = floor_div(x0 * k, 16)
+		p.box.z = floor_div(x1 * k, 16) - 1
 		p.w = {i32(65536 / narrow_k + 0.5), c, 0, 0}
 	}
 	if p.box.x > p.box.z || p.box.y > p.box.w {
@@ -257,6 +290,17 @@ queue_rect :: proc(t: ^Target, d: ^Draw) {
 	}
 	p.a = {q.x, q.y, q.u, q.v}
 	p.b.z = q.r | q.g << 8 | q.b << 16
+	// A world sprite drawn as a rectangle (gpu.odin rect_world_light): its
+	// rim, over its texels' bounds (m.z, m.w are free in a rectangle).
+	if d.m.rim && (sprite_rim > 0 || point_lights > 0 && scene_light > 0) && d.m.textured && !d.m.semi {
+		f += {.Rim}
+		du := d.env.st.flip_x ? -1 : 1
+		dv := d.env.st.flip_y ? -1 : 1
+		u0, u1 := q.u, q.u + (q.w - 1) * i32(du)
+		v0, v1 := q.v, q.v + (q.h - 1) * i32(dv)
+		p.m.z = min(u0, u1) & 0xffff | max(u0, u1) << 16
+		p.m.w = min(v0, v1) & 0xffff | max(v0, v1) << 16
+	}
 	// A replaced region (replace.odin): its map's first word in the VRAM
 	// buffer, width in entries, origin and scale (c is free in a rectangle).
 	if r, ok := replace_find(&d.env.st, &d.m, q.u, q.v, q.w, q.h); ok {
@@ -275,7 +319,7 @@ queue_line :: proc(t: ^Target, d: ^Draw) {
 	if abs(dx) >= 1024 || abs(dy) >= 512 {
 		return
 	}
-	k := t.shift
+	k := t.scale
 	p: Gpu_Prim
 	f := queue_common(d, &p) + {.Rect}
 	level_group(true)
@@ -293,7 +337,7 @@ queue_line :: proc(t: ^Target, d: ^Draw) {
 			}
 		}
 		if x >= st.x1 && x <= st.x2 && y >= st.y1 && y <= st.y2 {
-			p.box = {x << k, y << k, (x << k) + (1 << k) - 1, (y << k) + (1 << k) - 1}
+			p.box = {x * k, y * k, (x * k) + k - 1, (y * k) + k - 1}
 			p.a = {x, y, 0, 0}
 			p.b.z = r | g << 8 | bl << 16
 			queue_add(t, &p, f, false)
@@ -310,9 +354,9 @@ queue_line :: proc(t: ^Target, d: ^Draw) {
 queue_ghost_flush :: proc(t: ^Target) {
 	g, gh := &prim_queue, &t.ghost
 	if gh.lo.x < gh.hi.x && gh.lo.y < gh.hi.y {
-		k := t.shift
-		x0, y0 := gh.lo.x >> k, gh.lo.y >> k
-		w, h := ((gh.hi.x - 1) >> k) - x0 + 1, ((gh.hi.y - 1) >> k) - y0 + 1
+		k := t.scale
+		x0, y0 := floor_div(gh.lo.x, k), floor_div(gh.lo.y, k)
+		w, h := floor_div(gh.hi.x - 1, k) - x0 + 1, floor_div(gh.hi.y - 1, k) - y0 + 1
 		hi_touch(x0, y0, w, h)
 		if g.prim_n == QUEUE_PRIMS || levels_full() {
 			queue_submit()
@@ -334,9 +378,9 @@ queue_ghost_flush :: proc(t: ^Target) {
 queue_add :: proc(t: ^Target, p: ^Gpu_Prim, f: Gpu_Flags, fade: bool) {
 	g := &prim_queue
 	f := f
-	k := t.shift
-	x0, y0 := p.box.x >> k, p.box.y >> k
-	w, h := (p.box.z >> k) - x0 + 1, (p.box.w >> k) - y0 + 1
+	k := t.scale
+	x0, y0 := floor_div(p.box.x, k), floor_div(p.box.y, k)
+	w, h := floor_div(p.box.z, k) - x0 + 1, floor_div(p.box.w, k) - y0 + 1
 	ghosts, reader, acc := level_kinds(f, fade, x0, y0, w, h)
 	if acc {
 		f += {.Ghost_Acc}

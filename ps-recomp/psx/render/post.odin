@@ -148,6 +148,7 @@ Post :: struct {
 	scan:      i32,
 	mask:      i32,
 	aa:        bool,
+	// The shown target's scale.
 	k:         i32,
 }
 
@@ -185,7 +186,7 @@ post_now :: proc() -> Post {
 		}
 	}
 	p.glow, p.scan, p.mask, p.aa = scene_glow, crt_scan, crt_mask, anti_alias
-	p.k = i32(shown_target().shift)
+	p.k = shown_target().scale
 	if adjust.on {
 		if !p.grade.on {
 			p.grade = {on = true, m = {{256, 0, 0}, {0, 256, 0}, {0, 0, 256}}}
@@ -216,7 +217,7 @@ post_field :: proc() -> Post {
 // The blurred picture of the area being converted at the PS1's resolution,
 // w x h, packed as hi-res pixels: averaged (avg), blurred across (across)
 // and down (down). x, y is the area's corner in target pixels, k the
-// target's shift.
+// target's scale.
 @(private)
 dof: struct {
 	avg, across, down: [dynamic]u32,
@@ -226,8 +227,8 @@ dof: struct {
 // Blur the shown target's area x, y, w x h (VRAM pixels).
 dof_prepare :: proc(x, y, w, h: i32) {
 	d := &dof
-	k := i32(shown_target().shift)
-	d.w, d.h, d.x, d.y, d.k = w, h, x << u32(k), y << u32(k), k
+	k := shown_target().scale
+	d.w, d.h, d.x, d.y, d.k = w, h, x * k, y * k, k
 	n := int(w * h)
 	resize(&d.avg, n)
 	resize(&d.across, n)
@@ -251,19 +252,19 @@ dof_prepare :: proc(x, y, w, h: i32) {
 dof_average :: proc(y0, y1: i32) #no_bounds_check {
 	d := &dof
 	t := shown_target()
-	k := u32(d.k)
-	s := i32(1) << k
-	half := Lanes(u32(1) << (2 * k) >> 1)
+	k := d.k
+	s := k
+	half := Lanes(u32(s * s) >> 1)
 	for cy in y0 ..< y1 {
 		for cx in 0 ..< d.w {
 			sum: Lanes
 			for dy in 0 ..< s {
-				line := t.rgb[((d.y + cy << k + dy) & (t.h - 1)) * t.w:][:t.w]
+				line := t.rgb[wrap(d.y + cy * k + dy, t.h) * t.w:][:t.w]
 				for dx in 0 ..< s {
-					sum += lanes(line[(d.x + cx << k + dx) & (t.w - 1)])
+					sum += lanes(line[wrap(d.x + cx * k + dx, t.w)])
 				}
 			}
-			d.avg[cy * d.w + cx] = pack(simd.shr(sum + half, Lanes(2 * k)))
+			d.avg[cy * d.w + cx] = pack(lanes_div(sum + half, u32(s * s)))
 		}
 	}
 }
@@ -390,15 +391,15 @@ TILT_FROM :: 72
 FOCUS_TILT :: 170
 GLOW_FROM :: 150
 
-// Scanlines (the lower half of each PS1 line darkened, at k > 0) and an
+// Scanlines (the lower half of each PS1 line darkened, at k > 1) and an
 // aperture grille (columns of red, green, blue), brightened back.
 @(private)
 crt_apply :: #force_inline proc(c: u32, p: ^Post, px, row: i32) -> u32 {
 	v := lanes(c)
 	dark: u32 = 0
-	if p.k > 0 {
-		n := i32(1) << u32(p.k)
-		fy := (row & (n - 1)) * 256 / n // 0 .. 256 down the line
+	if p.k > 1 {
+		n := p.k
+		fy := (row %% n) * 256 / n // 0 .. 256 down the line
 		if fy >= 128 {
 			dark = u32((fy - 128 + 256 / n) * p.scan / 128) * 3 / 4
 		}

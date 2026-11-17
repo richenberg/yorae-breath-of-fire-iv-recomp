@@ -61,6 +61,8 @@ dma_gpu :: proc(c: ^io.Dma_Channel) {
 		defer render.raster_end()
 		dma_walk_serial += 1
 		prev := u32(0)
+		render.ot_now = -1
+		defer render.ot_now = -1
 		for _ in 0 ..< 0x100000 {
 			// A packet linked twice closes a loop, which the PS1's GPU DMA
 			// would walk for ever (it happens for a frame after an instant
@@ -83,6 +85,9 @@ dma_gpu :: proc(c: ^io.Dma_Channel) {
 					}
 					render.picture_flush()
 				}
+			}
+			if b, ok := ot_bucket(a); ok {
+				render.ot_now = i32(b)
 			}
 			render.packet_at(a)
 			for k in u32(0) ..< n {

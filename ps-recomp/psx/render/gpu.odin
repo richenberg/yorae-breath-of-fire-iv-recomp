@@ -8,6 +8,7 @@ package psx_render
 import "base:intrinsics"
 import "core:fmt"
 import "core:math"
+import "core:math/linalg"
 import "core:simd"
 import "core:slice"
 import gte "../gte"
@@ -44,9 +45,9 @@ Target :: struct {
 	// VRAM's pixels; the hi-res target's are true colour (rgb, hi_pixel).
 	pix:   []u16,
 	rgb:   []u32,
-	// Pixels per VRAM pixel along each axis, as a power of two; w, h the
+	// Pixels per VRAM pixel along each axis (1, 2, 4, 6 or 8); w, h the
 	// buffer's size, unit the size of its pixel in VRAM pixels.
-	shift: u32,
+	scale: i32,
 	w, h:  i32,
 	unit:  f32,
 	ghost: Ghost_Layer,
@@ -81,6 +82,7 @@ vram_target_init :: proc "contextless" () {
 	l := &vram_layers
 	targets[0] = {
 		pix = vram[:],
+		scale = 1,
 		w = VRAM_W,
 		h = VRAM_H,
 		unit = 1,
@@ -301,7 +303,37 @@ pixel_black :: #force_inline proc(c: $P) -> bool {
 // Index of target pixel x, y (wrapping as VRAM does).
 @(private)
 target_index :: #force_inline proc(t: ^Target, x, y: i32) -> i32 {
-	return (y & (t.h - 1)) * t.w + (x & (t.w - 1))
+	return wrap(y, t.h) * t.w + wrap(x, t.w)
+}
+
+// a wrapped into 0 ..< n (floored modulo; n > 0, any n, not only powers of
+// two), the common in-range case without a division.
+wrap :: #force_inline proc "contextless" (a, n: i32) -> i32 {
+	if u32(a) < u32(n) {
+		return a
+	}
+	return a %% n
+}
+
+// a / b rounded down (b > 0), as `>>` rounds a negative a.
+floor_div :: #force_inline proc "contextless" (a, b: i32) -> i32 {
+	q := a / b
+	if a % b < 0 {
+		q -= 1
+	}
+	return q
+}
+
+// a / b rounded up (b > 0).
+ceil_div :: #force_inline proc "contextless" (a, b: i32) -> i32 {
+	return -floor_div(-a, b)
+}
+
+// The odd part of target scale s: a target pixel is SUB_PIXEL * f / s of
+// the rasterizers' sub-pixel steps once corners are taken f times finer, a
+// whole number for every scale up to 16 (1 for powers of two).
+scale_fine :: #force_inline proc "contextless" (s: i32) -> i32 {
+	return s >> intrinsics.count_trailing_zeros(u32(s))
 }
 
 // Draw the hi-res target on the GPU ([window] hardware); set before
@@ -310,6 +342,20 @@ hardware_renderer := true
 
 // Start the backend drawing the hi-res target: GPU=sw (none) or vk; unset,
 // vk when hardware_renderer.
+// Whether the hi-res target is on Vulkan (gpu_init found a device).
+gpu_vk_on :: proc() -> bool {
+	return gpu_vk.on
+}
+
+// Whether gpu_init will try the Vulkan target.
+gpu_wants_vk :: proc() -> bool {
+	backend := core.env("GPU")
+	if backend == "" {
+		backend = hardware_renderer ? "vk" : "sw"
+	}
+	return backend == "vk"
+}
+
 gpu_init :: proc() {
 	backend := core.env("GPU")
 	// GL=0 and GL=1 chose sw and the GL target, which is gone.
@@ -341,11 +387,11 @@ gpu_fork_child :: proc() {
 	}
 }
 
-// Draw at `scale` times VRAM's resolution (1, 2 or 4): make or drop the
-// hi-res target, filling a new one from VRAM. Call between walks.
-render_targets_set :: proc(scale: i32) {
-	shift: u32 = scale >= 4 ? 2 : scale >= 2 ? 1 : 0
-	if target_count == 2 && targets[1].shift == shift {
+// Draw at `scale` times VRAM's resolution (1, 2, 4, 6 or 8): make or drop
+// the hi-res target, filling a new one from VRAM. Call between walks.
+render_targets_set :: proc(scale_in: i32) {
+	scale := clamp(scale_in, 1, 8)
+	if target_count == 2 && targets[1].scale == scale {
 		return
 	}
 	if target_count == 2 {
@@ -365,17 +411,17 @@ render_targets_set :: proc(scale: i32) {
 		t^ = {}
 		target_count = 1
 	}
-	if shift == 0 {
+	if scale == 1 {
 		return
 	}
-	w, h := i32(VRAM_W) << shift, i32(VRAM_H) << shift
+	w, h := i32(VRAM_W) * scale, i32(VRAM_H) * scale
 	n := int(w * h)
 	t := &targets[1]
 	t^ = {
-		shift = shift,
+		scale = scale,
 		w = w,
 		h = h,
-		unit = 1 / f32(i32(1) << shift),
+		unit = 1 / f32(scale),
 		ghost = {lo = {w, h}},
 	}
 	if gpu_vk.on {
@@ -391,7 +437,7 @@ render_targets_set :: proc(scale: i32) {
 	slice.fill(t.zbuf, Z_EMPTY)
 	for y in 0 ..< h {
 		for x in 0 ..< w {
-			t.rgb[y * w + x] = hi_pixel(vram[(y >> shift) * VRAM_W + (x >> shift)])
+			t.rgb[y * w + x] = hi_pixel(vram[(y / scale) * VRAM_W + (x / scale)])
 		}
 	}
 	target_count = 2
@@ -502,6 +548,19 @@ Prim_Mode :: struct {
 	// over any ghost behind them, so a ghost before it (a roof) does not hide
 	// it.
 	flat:       bool,
+	// A sprite in the field or a battle: lit with a rim (light.odin).
+	rim:        bool,
+	// A world sprite's ground shadow (light.odin sprite_shadows): its
+	// darkening at the feet (0 not one), the feet and its height on screen
+	// in sixteenths of a pixel.
+	shadow:     f32,
+	shadow_y:   [2]f32,
+	// A sprite without depth of its own: the view depth at its anchor, kept
+	// in its pixels for the lighting (light.odin sprite_depth); 0 for none.
+	light_z:    f32,
+	// Scenery lit by the point lights on screen (light.odin), without a
+	// normal.
+	plit:       bool,
 	// The picture (index + 1) whose door back this is part of (0 none).
 	door:       u8,
 	// Mix the four nearest texels on the hi-res target (smooth_effects,
@@ -857,12 +916,12 @@ gpu_ghost_flush :: proc() {
 		if t.vk {
 			queue_ghost_flush(&t)
 			continue
-		} else if streamed && t.shift == 0 {
+		} else if streamed && t.scale == 1 {
 			stream_ghost_flush(&t)
 			continue
-		} else if t.shift > 0 {
-			k := t.shift
-			hi_touch(g.lo.x >> k, g.lo.y >> k, ((g.hi.x - 1) >> k) - (g.lo.x >> k) + 1, ((g.hi.y - 1) >> k) - (g.lo.y >> k) + 1)
+		} else if t.scale > 1 {
+			k := t.scale
+			hi_touch(floor_div(g.lo.x, k), floor_div(g.lo.y, k), floor_div(g.hi.x - 1, k) - floor_div(g.lo.x, k) + 1, floor_div(g.hi.y - 1, k) - floor_div(g.lo.y, k) + 1)
 			raster_parallel(proc(band, bands: i32, data: rawptr) {
 					t := (^Target)(data)
 					y0, y1 := band_run(t.ghost.lo.y, t.ghost.hi.y, band, bands)
@@ -998,7 +1057,7 @@ plot_flags :: #force_inline proc(m: ^Prim_Mode, st: ^Draw_State) -> Plot_Flags {
 @(private)
 plot :: #force_inline proc($P: typeid, $F: Plot_Flags, ra: ^Raster, m: ^Prim_Mode, x, y: i32, r, g, b: i32, u, v: i32, z: f32, sm: ^Smooth = nil) #no_bounds_check {
 	t, e := ra.t, ra.e
-	vx, vy := x & (t.w - 1), y & (t.h - 1)
+	vx, vy := wrap(x, t.w), wrap(y, t.h)
 	i := vy * t.w + vx
 	M := pixel_mask(P)
 	dst := &target_pix(t, P)[i]
@@ -1067,7 +1126,7 @@ plot :: #force_inline proc($P: typeid, $F: Plot_Flags, ra: ^Raster, m: ^Prim_Mod
 			if sm != nil && (semi || m.smooth_all) {
 				w := sm^
 				if m.sharp > 0 {
-					k := m.sharp << t.shift
+					k := m.sharp * t.scale
 					w.fu, w.fv = sharp_weight(w.fu, k), sharp_weight(w.fv, k)
 				}
 				t8 = smooth_texel(&tm, &w, tx)
@@ -1271,6 +1330,8 @@ Tri :: struct {
 	u_lo, u_hi, v_lo, v_hi:     i32,
 	persp:                      bool,
 	pw:                         Persp,
+	// Corners taken this many times finer for the weights (scale_fine).
+	fine:                       i32,
 	read:                       Texels_Read,
 }
 
@@ -1288,16 +1349,18 @@ tri_setup :: proc(tri: ^Tri, t: ^Target, st: ^Draw_State, m: ^Prim_Mode, va, vb,
 		v1, v2 = v2, v1
 		area = -area
 	}
-	// Target pixels sit on whole steps of `step` sixteenths of a VRAM pixel:
-	// the box's first and last.
-	k := t.shift
-	step := i32(gte.SUB_PIXEL) >> k
-	first :: #force_inline proc(s: i32, k: u32) -> i32 {return -((-s) >> (4 - k))}
-	last :: #force_inline proc(s: i32, k: u32) -> i32 {return s >> (4 - k)}
-	tri.min_x = max(first(min(v0.sx, v1.sx, v2.sx), k), st.x1 << k)
-	tri.max_x = min(last(max(v0.sx, v1.sx, v2.sx), k), (st.x2 << k) + (1 << k) - 1)
-	tri.min_y = max(first(min(v0.sy, v1.sy, v2.sy), k), st.y1 << k)
-	tri.max_y = min(last(max(v0.sy, v1.sy, v2.sy), k), (st.y2 << k) + (1 << k) - 1)
+	// Target pixels sit on whole steps of `step` sixteenths of a VRAM pixel
+	// (with corners taken `fine` times finer, scale_fine): the box's first
+	// and last.
+	k := t.scale
+	fine := scale_fine(k)
+	step := i32(gte.SUB_PIXEL) * fine / k
+	first :: #force_inline proc(s: i32, k: i32) -> i32 {return ceil_div(s * k, gte.SUB_PIXEL)}
+	last :: #force_inline proc(s: i32, k: i32) -> i32 {return floor_div(s * k, gte.SUB_PIXEL)}
+	tri.min_x = max(first(min(v0.sx, v1.sx, v2.sx), k), st.x1 * k)
+	tri.max_x = min(last(max(v0.sx, v1.sx, v2.sx), k), st.x2 * k + k - 1)
+	tri.min_y = max(first(min(v0.sy, v1.sy, v2.sy), k), st.y1 * k)
+	tri.max_y = min(last(max(v0.sy, v1.sy, v2.sy), k), st.y2 * k + k - 1)
 	if tri.min_x > tri.max_x || tri.min_y > tri.max_y {
 		return false
 	}
@@ -1309,19 +1372,21 @@ tri_setup :: proc(tri: ^Tri, t: ^Target, st: ^Draw_State, m: ^Prim_Mode, va, vb,
 			   max(v0.y, v1.y, v2.y) - min(v0.y, v1.y, v2.y) >= 512) {
 		return false
 	}
-	tri.v0, tri.v1, tri.v2, tri.area = v0, v1, v2, area
+	// The weights are those of the finer corners: area and steps fine^2
+	// times the VRAM-scale ones.
+	tri.v0, tri.v1, tri.v2, tri.area, tri.fine = v0, v1, v2, area * i64(fine * fine), fine
 	// Bias excludes pixels on edges that are not top/left.
 	tri.b0 = owns_edge(v1, v2) ? 0 : -1
 	tri.b1 = owns_edge(v2, v0) ? 0 : -1
 	tri.b2 = owns_edge(v0, v1) ? 0 : -1
 	// Weight change per pixel to the right.
-	d0 := -i64(v2.sy - v1.sy) * i64(step)
-	d1 := -i64(v0.sy - v2.sy) * i64(step)
-	d2 := -i64(v1.sy - v0.sy) * i64(step)
+	d0 := -i64(v2.sy - v1.sy) * i64(fine * step)
+	d1 := -i64(v0.sy - v2.sy) * i64(fine * step)
+	d2 := -i64(v1.sy - v0.sy) * i64(fine * step)
 	tri.d0, tri.d1, tri.d2 = d0, d1, d2
 	tri.persp = m.persp && m.textured && min(v0.z, v1.z, v2.z) > 1
 	if tri.persp {
-		tri.pw = persp_setup(v0, v1, v2, area)
+		tri.pw = persp_setup(v0, v1, v2, tri.area)
 	}
 	tri_steps(tri, m, step)
 	// A finer target samples between the VRAM pixels and so can reach
@@ -1330,14 +1395,15 @@ tri_setup :: proc(tri: ^Tri, t: ^Target, st: ^Draw_State, m: ^Prim_Mode, va, vb,
 	// in VRAM. A sprite whose corners carry its anchor's sub-pixel part
 	// reaches such texels at the VRAM scale too.
 	off_pixel := (v0.sx | v1.sx | v2.sx | v0.sy | v1.sy | v2.sy) & (gte.SUB_PIXEL - 1) != 0
-	if (k > 0 || off_pixel) && m.textured {
+	if (k > 1 || off_pixel) && m.textured {
+		// At VRAM's scale: corners as they are, a weight step per VRAM pixel.
 		tri.read = texels_read(
 			{v0, v1, v2},
 			area,
 			{tri.b0, tri.b1, tri.b2},
-			{d0 << k, d1 << k, d2 << k},
-			{max(first(min(v0.sx, v1.sx, v2.sx), 0), st.x1), min(last(max(v0.sx, v1.sx, v2.sx), 0), st.x2)},
-			{max(first(min(v0.sy, v1.sy, v2.sy), 0), st.y1), min(last(max(v0.sy, v1.sy, v2.sy), 0), st.y2)},
+			{-i64(v2.sy - v1.sy) * gte.SUB_PIXEL, -i64(v0.sy - v2.sy) * gte.SUB_PIXEL, -i64(v1.sy - v0.sy) * gte.SUB_PIXEL},
+			{max(first(min(v0.sx, v1.sx, v2.sx), 1), st.x1), min(last(max(v0.sx, v1.sx, v2.sx), 1), st.x2)},
+			{max(first(min(v0.sy, v1.sy, v2.sy), 1), st.y1), min(last(max(v0.sy, v1.sy, v2.sy), 1), st.y2)},
 			tri.persp,
 			tri.pw,
 		)
@@ -1407,7 +1473,7 @@ tri_steps :: proc(tri: ^Tri, m: ^Prim_Mode, step: i32) #no_bounds_check {
 	// VRAM pixel whichever way u runs, instead of half of them rounding onto
 	// the texel past the edge (lines around sprites). ao* are the weights'
 	// change for that move.
-	o := i64(step / 2 - gte.SUB_PIXEL / 2)
+	o := i64(step / 2 - gte.SUB_PIXEL * tri.fine / 2) * i64(tri.fine)
 	tri.ao0 = o * (i64(v2.sx - v1.sx) - i64(v2.sy - v1.sy))
 	tri.ao1 = o * (i64(v0.sx - v2.sx) - i64(v0.sy - v2.sy))
 	tri.ao2 = o * (i64(v1.sx - v0.sx) - i64(v1.sy - v0.sy))
@@ -1427,14 +1493,22 @@ tri_rows :: proc($P: typeid, ra: ^Raster, m: ^Prim_Mode, tri: ^Tri) #no_bounds_c
 	linear := m.textured && !persp
 	f := plot_flags(m, &ra.e.st)
 	ra.tm = texel_map(&ra.e.st, m)
-	step := i32(gte.SUB_PIXEL) >> ra.t.shift
+	fine := tri.fine
+	step := i32(gte.SUB_PIXEL) * fine / ra.t.scale
+	// The finer corners the weights are taken from.
+	f0, f1, f2 := v0, v1, v2
+	if fine != 1 {
+		f0.sx, f0.sy = v0.sx * fine, v0.sy * fine
+		f1.sx, f1.sy = v1.sx * fine, v1.sy * fine
+		f2.sx, f2.sy = v2.sx * fine, v2.sy * fine
+	}
 	for y := tri.min_y; y <= tri.max_y; y += 1 {
 		if !raster_mine(ra, y) {
 			continue
 		}
-		w0 := edge(v1, v2, min_x * step, y * step)
-		w1 := edge(v2, v0, min_x * step, y * step)
-		w2 := edge(v0, v1, min_x * step, y * step)
+		w0 := edge(f1, f2, min_x * step, y * step)
+		w1 := edge(f2, f0, min_x * step, y * step)
+		w2 := edge(f0, f1, min_x * step, y * step)
 		// The row's covered span: a triangle covers one contiguous span per
 		// row, pixels min_x + s0 ..= min_x + s1.
 		s0, s1 := i64(0), i64(max_x - min_x)
@@ -1760,11 +1834,11 @@ draw_rect :: proc($P: typeid, ra: ^Raster, m: ^Prim_Mode, x0, y0, w, h: i32, r, 
 @(private)
 rect_rows :: proc($P: typeid, $F: Plot_Flags, ra: ^Raster, m: ^Prim_Mode, x0, y0, w, h: i32, r, g, b: i32, u0, v0: i32) #no_bounds_check {
 	st := &ra.e.st
-	k := ra.t.shift
-	xs := max(x0, st.x1) << k
-	xe := ((min(x0 + w - 1, st.x2) + 1) << k) - 1
-	ys := max(y0, st.y1) << k
-	ye := ((min(y0 + h - 1, st.y2) + 1) << k) - 1
+	k := ra.t.scale
+	xs := max(x0, st.x1) * k
+	xe := ((min(x0 + w - 1, st.x2) + 1) * k) - 1
+	ys := max(y0, st.y1) * k
+	ye := ((min(y0 + h - 1, st.y2) + 1) * k) - 1
 	du: i32 = st.flip_x ? -1 : 1
 	dv: i32 = st.flip_y ? -1 : 1
 	for y := ys; y <= ye; y += 1 {
@@ -1772,10 +1846,10 @@ rect_rows :: proc($P: typeid, $F: Plot_Flags, ra: ^Raster, m: ^Prim_Mode, x0, y0
 			continue
 		}
 		// A loop of its own for each, the plain one reading no texel.
-		v := v0 + ((y >> k) - y0) * dv
+		v := v0 + (floor_div(y, k) - y0) * dv
 		if m.textured when .Generic in F else .Textured in F {
 			for x := xs; x <= xe; x += 1 {
-				plot(P, F, ra, m, x, y, r, g, b, u0 + ((x >> k) - x0) * du, v, 0)
+				plot(P, F, ra, m, x, y, r, g, b, u0 + (floor_div(x, k) - x0) * du, v, 0)
 			}
 		} else {
 			for x := xs; x <= xe; x += 1 {
@@ -1788,14 +1862,14 @@ rect_rows :: proc($P: typeid, $F: Plot_Flags, ra: ^Raster, m: ^Prim_Mode, x0, y0
 // Plot VRAM pixel x, y as the block of target pixels covering it.
 @(private)
 plot_block :: proc($P: typeid, ra: ^Raster, m: ^Prim_Mode, x, y: i32, r, g, b: i32) {
-	k := ra.t.shift
-	n := i32(1) << k
+	k := ra.t.scale
+	n := k
 	for dy in 0 ..< n {
-		if !raster_mine(ra, y << k + dy) {
+		if !raster_mine(ra, y * k + dy) {
 			continue
 		}
 		for dx in 0 ..< n {
-			plot(P, {.Generic}, ra, m, x << k + dx, y << k + dy, r, g, b, 0, 0, 0)
+			plot(P, {.Generic}, ra, m, x * k + dx, y * k + dy, r, g, b, 0, 0, 0)
 		}
 	}
 }
@@ -1828,33 +1902,43 @@ draw_line :: proc($P: typeid, ra: ^Raster, m: ^Prim_Mode, a, b: Vertex) {
 }
 
 // Colours for a black fill_rect in the hi-res target, one per target row
-// from the fill's top (rows[:h << shift]); false keeps the fill black. VRAM
+// from the fill's top (rows[:h * scale]); false keeps the fill black. VRAM
 // stays black either way. For a sky the port paints behind the host
 // camera's scene (backdrop.odin).
-backdrop_hook: proc(x, y, w, h: i32, shift: u32, rows: []u32) -> bool
+backdrop_hook: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool
 
 @(private)
-backdrop_rows: [512 << 2]u32
+backdrop_rows: [512 * 8]u32
 
 // Fill a VRAM rectangle, ignoring draw area, offset and mask (GP0 02 /
 // ClearImage).
 fill_rect :: proc(x, y, w, h: i32, c: u16) {
-	raster_sync()
+	// The Vulkan target's fill runs on the device (vk_fill), with no copy
+	// of its planes back.
+	on_device := vk_fills()
+	if on_device {
+		raster_flush()
+	} else {
+		raster_sync_area(x, y, w, h)
+	}
 	hi_cover(x, y, w, h)
 	f := Fill{x = x, y = y, w = w, h = h, c = c}
 	for &t in live_targets() {
 		f.t = &t
 		f.rows = nil
-		if t.shift > 0 && c == 0 && backdrop_hook != nil && h <= 512 {
-			rows := backdrop_rows[:h << t.shift]
-			if backdrop_hook(x, y, w, h, t.shift, rows) {
+		if t.scale > 1 && c == 0 && backdrop_hook != nil && h <= 512 {
+			rows := backdrop_rows[:h * t.scale]
+			if backdrop_hook(x, y, w, h, t.scale, rows) {
 				f.rows = rows
 			}
 		}
-		if t.shift > 0 {
+		if on_device && t.vk && vk_fill(x, y, w, h, hi_pixel(c), f.rows, depth_walk.on, depth_walk.now) {
+			continue
+		}
+		if t.scale > 1 {
 			raster_parallel(proc(band, bands: i32, data: rawptr) {
 					f := (^Fill)(data)
-					y0, y1 := band_run(0, f.h << f.t.shift, band, bands)
+					y0, y1 := band_run(0, f.h * f.t.scale, band, bands)
 					fill_rows(u32, f, y0, y1)
 				}, &f)
 		} else {
@@ -1881,18 +1965,18 @@ fill_rows :: proc($P: typeid, f: ^Fill, y0, y1: i32) #no_bounds_check {
 	} else {
 		c := f.c
 	}
-	k := t.shift
+	k := t.scale
 	// A row wraps at the target's right edge at most once: the part from
 	// x to the edge, then the rest from column 0.
-	n := min(f.w << k, t.w)
+	n := min(f.w * k, t.w)
 	if n <= 0 {
 		return
 	}
-	x0 := (f.x << k) & (t.w - 1)
+	x0 := wrap(f.x * k, t.w)
 	first := min(n, t.w - x0)
 	doors := depth_walk.on
 	for yy in y0 ..< y1 {
-		row := ((f.y << k + yy) & (t.h - 1)) * t.w
+		row := wrap(f.y * k + yy, t.h) * t.w
 		when P == u32 {
 			if f.rows != nil {
 				c = f.rows[yy]
@@ -2269,6 +2353,25 @@ exec_polygon :: proc(words: []u32) {
 			front, clear = shape.front, shape.clear
 		}
 	}
+	// A sprite the scene gives no depth stands, for the lighting, at its
+	// anchor's (light.odin sprite_depth).
+	if known == 0 && shape.anchor.z > 0 && scene_3d && sprite_depth() {
+		m.light_z = shape.anchor.z
+	}
+	// The ordering table's depths (light.odin ot_fit): polygons with depth
+	// fit them; one without (a battle effect built on the CPU) takes the
+	// depth of its bucket, for the lighting.
+	ot_z: f32
+	if point_lights > 0 && scene_light > 0 && scene_3d {
+		if known == f32(verts) {
+			ot_fit_add(sum / known)
+		} else if known == 0 && shape.kind == .Packet {
+			ot_z = ot_fit_depth()
+			if m.light_z == 0 && sprite_depth() {
+				m.light_z = ot_z
+			}
+		}
+	}
 	if m.sharp > 0 && known > 0 {
 		m.smooth, m.smooth_all = true, true
 	}
@@ -2304,6 +2407,26 @@ exec_polygon :: proc(words: []u32) {
 		}
 		battle_ui = !m.textured || gpu.tp < 2 && m.clut_y >= NARROW_UI_CLUT_Y && m.clut_y < NARROW_SPRITE_CLUT_Y || gpu.tp == 2 && bx1 - bx0 < 120
 	}
+	// A character sprite (as ambient_tint takes them) takes the rim light.
+	m.rim = (sprite_rim > 0 || point_lights > 0 && scene_light > 0) && scene_3d && m.textured && !m.semi && verts == 4 && (shape.kind == .Sprite || known == 0 && shape.kind == .Packet && !battle_ui)
+	// A world sprite casts a ground shadow (light.odin), as one taking the
+	// rim.
+	shadow_on := sprite_shadows > 0 && scene_3d && m.textured && !m.semi && verts == 4 && (shape.kind == .Sprite || known == 0 && shape.kind == .Packet && !battle_ui)
+	sm: Prim_Mode
+	if shadow_on {
+		sm = m
+		sm.rim, sm.plit, sm.smooth, sm.smooth_all, sm.sharp, sm.glow, sm.raw = false, false, false, false, 0, false, false
+		sm.light_z = 0
+		sm.semi = false
+		sm.flat = false
+		sm.cover = {}
+		if sm.z_mode == .Write {sm.z_mode = .Test}
+	}
+	m.plit = point_lights > 0 && scene_light > 0 && scene_3d && m.textured && !m.semi && !battle_ui && shape.kind != .Screen && (known > 0 || m.rim)
+	// A glow in the scene: a point light if it persists (light.odin).
+	if point_lights > 0 && scene_light > 0 && scene_3d && m.textured && m.semi && e.st.abr == 1 && (known == f32(verts) || known == 0 && shape.kind == .Packet) && !battle_ui {
+		point_light_seen(vs[:verts], &e.st, &m, ot_z)
+	}
 	if known == 0 && (shape.kind == .Screen || battle_ui) {
 		x0, x1 := vs[0].x, vs[0].x
 		for v in vs[1:verts] {
@@ -2311,8 +2434,18 @@ exec_polygon :: proc(words: []u32) {
 		}
 		narrow = narrow_wanted(&m, x0, x1)
 	}
+	// Where a sprite filed with its anchor stands on screen, if anywhere.
+	placed := shape.anchor.z > 0 && shape.anchor.y > ANCHOR_NOWHERE / 2
+	if !shadow_on {
+		shadow_flush()
+		// The game's blob shadow, drawn see-through: kept for a sprite
+		// filed with no anchor.
+		if sprite_shadows > 0 && scene_3d && m.textured && verts == 4 && shape.kind != .Screen && !battle_ui {
+			shadow_blob_seen(vs, &e, &m)
+		}
+	}
 	for &t in drawn_targets() {
-		if narrow && t.shift > 0 {
+		if narrow && t.scale > 1 {
 			n: [4]Vertex
 			for k in 0 ..< verts {
 				n[k] = narrow_vertex(vs[k])
@@ -2332,6 +2465,12 @@ exec_polygon :: proc(words: []u32) {
 				draw_triangle(&t, &e, &m, shape.fan[0], shape.fan[k - 1], shape.fan[k])
 			}
 			level_group(false)
+			continue
+		}
+		// A world sprite: held with the rest of its parts until all are
+		// known, their ground shadow drawn first (shadow_flush).
+		if t.vk && shadow_on {
+			shadow_defer(&t, &e, &m, &sm, vs, placed ? [3]i32{i32(shape.anchor.y * 16), i32(shape.span[0] * 16), i32(shape.span[1] * 16)} + gpu.off_y * 16 : [3]i32{min(i32), 0, 0})
 			continue
 		}
 		// The halves of a proper quad cover distinct pixels: the GPU queue
@@ -2389,6 +2528,9 @@ exec_rect :: proc(words: []u32) {
 		flash_dim(&r, &g, &b)
 	}
 	sprite_rect(u, v, w, h, &m)
+	if scene_3d && m.textured && (sprite_rim > 0 || point_lights > 0 && scene_light > 0) {
+		rect_world_light(&m, x, y, w, h, r, g, b, u, v)
+	}
 	if rect_log_left > 0 && m.textured {
 		rect_log_left -= 1
 		fmt.eprintln("RECT page", gpu.tex_x, gpu.tex_y, "tp", gpu.tp, "clut", m.clut_x, m.clut_y, "uv", u, v, "wh", w, h, "at", x - gpu.off_x, y - gpu.off_y, "semi", m.semi, gpu.abr, "raw", m.raw, "rgb", r, g, b, "mask", gpu.check_mask)
@@ -2409,17 +2551,58 @@ exec_rect :: proc(words: []u32) {
 	}
 }
 
+// A textured rectangle in the 3D scene as a sprite or a glow for the lighting
+// (light.odin): taken as the world's only where the GTE projected a point
+// under its bottom middle or its middle this frame (a menu, a frame or text
+// never has one), at most sprite-sized and in no interface CLUT. A solid one
+// takes the rim and the point lights (by distance on screen); an additive one is a
+// glow, a point light if it persists.
+@(private = "file")
+rect_world_light :: proc(m: ^Prim_Mode, x, y, w, h, r, g, b, u, v: i32) {
+	if w < 4 || h < 4 || w > 96 || h > 128 {
+		return
+	}
+	if gpu.tp < 2 && m.clut_y >= NARROW_UI_CLUT_Y && m.clut_y < NARROW_SPRITE_CLUT_Y {
+		return
+	}
+	cands: [DEPTH_CANDIDATES]u32
+	z: f32
+	for p in ([2][2]i32{{x + w / 2, y + h - 1}, {x + w / 2, y + h / 2}}) {
+		if n := depth_candidates(p.x - gpu.off_x, p.y - gpu.off_y, &cands); n > 0 {
+			z = depth_cache.slots[cands[n - 1]].z
+			break
+		}
+	}
+	if z <= 0 {
+		return
+	}
+	if m.semi {
+		if point_lights > 0 && scene_light > 0 && gpu.abr == 1 {
+			vs: [4]Vertex
+			for &q, i in vs {
+				cx, cy := x + w * i32(i & 1), y + h * i32(i >> 1)
+				q = {x = cx, y = cy, sx = cx * gte.SUB_PIXEL, sy = cy * gte.SUB_PIXEL, z = z, r = r, g = g, b = b, u = u + (w - 1) * i32(i & 1), v = v + (h - 1) * i32(i >> 1)}
+			}
+			e := plot_env()
+			point_light_seen(vs[:], &e.st, m)
+		}
+		return
+	}
+	m.rim = true
+	m.plit = point_lights > 0 && scene_light > 0
+}
+
 // A rectangle into the drawn targets: as is, or narrowed for widescreen.
 @(private = "file")
 rect_draw :: proc(e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b, u, v: i32, narrow: bool) {
 	for &t in drawn_targets() {
-		if narrow && t.shift > 0 && t.vk {
+		if narrow && t.scale > 1 && t.vk {
 			rect_narrowed = true
 			rect_issue(&t, e, m, x, y, w, h, r, g, b, u, v)
 			rect_narrowed = false
 			continue
 		}
-		if narrow && t.shift > 0 {
+		if narrow && t.scale > 1 {
 			// As a quad of two triangles, narrowed; texels map one per pixel
 			// across the rectangle as the rectangle draws them.
 			corner :: proc(x, y, u, v, r, g, b: i32) -> Vertex {
@@ -2513,6 +2696,9 @@ gp0_exec :: proc(words: []u32) {
 			return
 		}
 		cmd := words[i:][:n]
+		if op >> 5 != 1 {
+			shadow_flush()
+		}
 		switch op >> 5 {
 		case 1:
 			exec_polygon(cmd)
@@ -2563,12 +2749,13 @@ move_image :: proc(sx, sy, dx, dy, w, h: i32) #no_bounds_check {
 	if sx == dx && sy == dy {
 		return
 	}
-	raster_sync()
+	raster_sync_area(sx, sy, w, h, write = false)
+	raster_sync_area(dx, dy, w, h)
 	hi_only_read(sx, sy, w, h)
 	hi_touch(sx, sy, w, h)
 	hi_touch(dx, dy, w, h)
 	for &t in live_targets() {
-		if t.shift > 0 {
+		if t.scale > 1 {
 			move_pixels(&t, t.rgb, sx, sy, dx, dy, w, h)
 		} else {
 			move_pixels(&t, t.pix, sx, sy, dx, dy, w, h)
@@ -2579,14 +2766,14 @@ move_image :: proc(sx, sy, dx, dy, w, h: i32) #no_bounds_check {
 // move_image's copy in target t's pixels pix.
 @(private = "file")
 move_pixels :: proc(t: ^Target, pix: []$P, sx, sy, dx, dy, w, h: i32) #no_bounds_check {
-	k := t.shift
-	for y: i32 = 0; y < h << k; y += 1 {
-		for x: i32 = 0; x < w << k; x += 1 {
-			c := pix[target_index(t, sx << k + x, sy << k + y)]
-			pix[target_index(t, dx << k + x, dy << k + y)] = c
+	k := t.scale
+	for y: i32 = 0; y < h * k; y += 1 {
+		for x: i32 = 0; x < w * k; x += 1 {
+			c := pix[target_index(t, sx * k + x, sy * k + y)]
+			pix[target_index(t, dx * k + x, dy * k + y)] = c
 			when P == u32 {
 				if c & HI_GLOW != 0 {
-					bloom_mark(t, dx << k + x, dy << k + y)
+					bloom_mark(t, dx * k + x, dy * k + y)
 				}
 			}
 		}
@@ -2613,13 +2800,13 @@ vram_replace :: proc(src: ^[VRAM_W * VRAM_H]u16, keep := [4]i32{}) #no_bounds_ch
 	}
 	if target_count == 2 {
 		t := &targets[1]
-		k := t.shift
+		k := t.scale
 		// The target's boxes outside the kept area, inclusive.
 		boxes := [4][4]i32{
-			{0, 0, t.w - 1, y0 << k - 1},
-			{0, y1 << k, t.w - 1, t.h - 1},
-			{0, y0 << k, x0 << k - 1, y1 << k - 1},
-			{x1 << k, y0 << k, t.w - 1, y1 << k - 1},
+			{0, 0, t.w - 1, y0 * k - 1},
+			{0, y1 * k, t.w - 1, t.h - 1},
+			{0, y0 * k, x0 * k - 1, y1 * k - 1},
+			{x1 * k, y0 * k, t.w - 1, y1 * k - 1},
 		}
 		for b in boxes {
 			if b.z < b.x || b.w < b.y {
@@ -2627,7 +2814,7 @@ vram_replace :: proc(src: ^[VRAM_W * VRAM_H]u16, keep := [4]i32{}) #no_bounds_ch
 			}
 			for y in b.y ..= b.w {
 				for x in b.x ..= b.z {
-					t.rgb[y * t.w + x] = hi_pixel(vram[(y >> k) * VRAM_W + (x >> k)])
+					t.rgb[y * t.w + x] = hi_pixel(vram[(y / k) * VRAM_W + (x / k)])
 				}
 			}
 		}
@@ -2639,15 +2826,18 @@ vram_replace :: proc(src: ^[VRAM_W * VRAM_H]u16, keep := [4]i32{}) #no_bounds_ch
 // Write VRAM pixel x, y as the CPU does (uploads, game code poking
 // textures): the hi-res target takes it as a block.
 vram_put :: proc(x, y: i32, c: u16) #no_bounds_check {
-	raster_sync()
+	raster_flush()
+	if !vk_upload(x, y) {
+		raster_sync_area(x, y, 1, 1)
+	}
 	hi_touch(x, y, 1, 1)
 	vram_at(x, y)^ = c
 	if target_count == 2 {
 		t := &targets[1]
-		n := i32(1) << t.shift
+		n := t.scale
 		for dy in 0 ..< n {
 			for dx in 0 ..< n {
-				t.rgb[target_index(t, x << t.shift + dx, y << t.shift + dy)] = hi_pixel(c)
+				t.rgb[target_index(t, x * n + dx, y * n + dy)] = hi_pixel(c)
 			}
 		}
 	}
@@ -2669,4 +2859,330 @@ extra: struct {
 	count:  int,
 	shown:  int,
 	ready:  bool,
+}
+
+// World sprites held for their ground shadow (light.odin): the quads of
+// one sprite (a character is drawn as strips, a battler as parts) come one
+// after another, touching on screen; their shadow is cast from the ground
+// under them (shadow_flush) and drawn before any of them.
+@(private = "file")
+SHADOW_HELD :: 32
+@(private = "file")
+Shadow_Item :: struct {
+	vs:   [4]Vertex,
+	e:    Plot_Env,
+	m:    Prim_Mode,
+	sm:   Prim_Mode,
+	blob: bool,
+	// Its sprite's anchor, top and bottom rows (sixteenths, with the
+	// drawing offset; Prim_Shape anchor, span), min(i32) for none.
+	at:   [3]i32,
+}
+@(private = "file")
+shadow_held: struct {
+	t:      ^Target,
+	n:      int,
+	lo, hi: [2]i32,
+	items:  [SHADOW_HELD]Shadow_Item,
+	busy:   bool,
+}
+
+// A row no sprite's anchor is at (Prim_Shape anchor): one filed with a
+// depth and no place on screen.
+ANCHOR_NOWHERE :: -1e6
+
+// The game's blob shadows drawn apart from any sprite in this walk
+// (depth_cache.now) and in the one before (the blob may be drawn after its
+// sprite): centre and half width in sixteenths.
+@(private = "file")
+SHADOW_BLOBS :: 32
+@(private = "file")
+Shadow_Blobs :: struct {
+	n:    int,
+	list: [SHADOW_BLOBS]struct {
+		at:   [2]i32,
+		half: i32,
+	},
+}
+@(private = "file")
+shadow_blobs: struct {
+	walk:      u32,
+	now, last: Shadow_Blobs,
+}
+// Pixels below its lowest edge a sprite's shadow is laid at most; pixels
+// above that edge a blob may lie and still be the one under it, and its
+// anchor may and still be the ground under it.
+@(private = "file")
+SHADOW_DROP_MAX :: 112
+@(private = "file")
+SHADOW_BLOB_OVER :: 8
+@(private = "file")
+SHADOW_ANCHOR_OVER :: 12
+// Pixels a blob shadow lies below a sprite's anchor before the sprite is
+// taken to be off the ground (jumping) and its shadow laid at the blob.
+@(private = "file")
+SHADOW_JUMP_MIN :: 6
+// A blob shadow's size on screen at most, pixels.
+@(private = "file")
+SHADOW_BLOB_SIZE :: 48
+
+// Whether quad vs is the game's blob shadow: every texel it shows black.
+@(private = "file")
+shadow_is_blob :: proc(vs: [4]Vertex, e: ^Plot_Env, m: ^Prim_Mode) -> bool {
+	u0, v0, u1, v1 := vs[0].u, vs[0].v, vs[0].u, vs[0].v
+	for q in vs {
+		u0, v0, u1, v1 = min(u0, q.u), min(v0, q.v), max(u1, q.u), max(v1, q.v)
+	}
+	seen := false
+	for j in i32(0) ..= 4 {
+		for i in i32(0) ..= 4 {
+			c := texel(&e.st, m, u0 + (u1 - u0) * i / 4, v0 + (v1 - v0) * j / 4)
+			if c == 0 {continue}
+			seen = true
+			if c & 0x1f > 3 || (c >> 5) & 0x1f > 3 || (c >> 10) & 0x1f > 3 {
+				return false
+			}
+		}
+	}
+	return seen
+}
+
+// Hold world sprite quad vs (mode m, its shadow's sm; its sprite's anchor,
+// top and bottom rows `at`, sixteenths, min(i32) for none) for target t.
+@(private)
+shadow_defer :: proc(t: ^Target, e: ^Plot_Env, m, sm: ^Prim_Mode, vs: [4]Vertex, at: [3]i32) {
+	g := &shadow_held
+	lo, hi := [2]i32{vs[0].x, vs[0].y}, [2]i32{vs[0].x, vs[0].y}
+	for q in vs {
+		lo, hi = {min(lo.x, q.x), min(lo.y, q.y)}, {max(hi.x, q.x), max(hi.y, q.y)}
+	}
+	if g.n > 0 && (g.t != t || g.n == SHADOW_HELD || lo.x > g.hi.x + 2 || hi.x < g.lo.x - 2 || lo.y > g.hi.y + 2 || hi.y < g.lo.y - 2) {
+		shadow_flush()
+	}
+	if g.n == 0 {
+		g.t, g.lo, g.hi = t, lo, hi
+	}
+	g.lo, g.hi = {min(g.lo.x, lo.x), min(g.lo.y, lo.y)}, {max(g.hi.x, hi.x), max(g.hi.y, hi.y)}
+	g.items[g.n] = {vs, e^, m^, sm^, shadow_is_blob(vs, e, m), at}
+	g.n += 1
+}
+
+// A blob quad's centre and half width, sixteenths.
+@(private = "file")
+shadow_blob_at :: proc(vs: [4]Vertex) -> (at: [2]i32, half: i32) {
+	x0, x1 := vs[0].sx, vs[0].sx
+	for q in vs {
+		at += {q.sx, q.sy}
+		x0, x1 = min(x0, q.sx), max(x1, q.sx)
+	}
+	return at / 4, (x1 - x0) / 2
+}
+
+// Keep the game's blob shadow at quad vs for the sprite over it.
+@(private = "file")
+shadow_blob_keep :: proc(vs: [4]Vertex) {
+	b := &shadow_blobs
+	if b.walk != depth_cache.now {
+		b.last = b.walk + 1 == depth_cache.now ? b.now : {}
+		b.walk, b.now.n = depth_cache.now, 0
+	}
+	if b.now.n < SHADOW_BLOBS {
+		at, half := shadow_blob_at(vs)
+		b.now.list[b.now.n] = {at, half}
+		b.now.n += 1
+	}
+}
+
+// A textured quad that is no world sprite (see-through, or lying on the
+// ground with depth): kept if it is the game's blob shadow.
+@(private)
+shadow_blob_seen :: proc(vs: [4]Vertex, e: ^Plot_Env, m: ^Prim_Mode) {
+	lo, hi := [2]i32{vs[0].x, vs[0].y}, [2]i32{vs[0].x, vs[0].y}
+	for q in vs {
+		lo, hi = {min(lo.x, q.x), min(lo.y, q.y)}, {max(hi.x, q.x), max(hi.y, q.y)}
+	}
+	if hi.x - lo.x > SHADOW_BLOB_SIZE || hi.y - lo.y > SHADOW_BLOB_SIZE {
+		return
+	}
+	if shadow_is_blob(vs, e, m) {
+		shadow_blob_keep(vs)
+	}
+}
+
+// The row of the blob shadow right under the held sprite (its lowest edge at
+// `feet`, sixteenths), the nearest below among this walk's and the last's;
+// min(i32) for none.
+@(private = "file")
+shadow_blob_under :: proc(feet: i32) -> i32 {
+	g, b := &shadow_held, &shadow_blobs
+	// A walk with none yet has the last one's still in `now`.
+	lists: [2]^Shadow_Blobs
+	switch depth_cache.now {
+	case b.walk:
+		lists = {&b.now, &b.last}
+	case b.walk + 1:
+		lists = {&b.now, nil}
+	case:
+		return min(i32)
+	}
+	mid, half := (g.lo.x + g.hi.x) * 8, (g.hi.x - g.lo.x) * 8
+	for l in lists {
+		if l == nil {
+			continue
+		}
+		row := max(i32)
+		for q in l.list[:l.n] {
+			drop := q.at.y - feet
+			if abs(q.at.x - mid) <= max(half, q.half) && drop >= -SHADOW_BLOB_OVER * 16 && drop <= SHADOW_DROP_MAX * 16 {
+				row = min(row, q.at.y)
+			}
+		}
+		if row != max(i32) {
+			return row
+		}
+	}
+	return min(i32)
+}
+
+// Draw the held sprite: its shadow, then its quads as queued. The shadow
+// is laid on the ground under the sprite:
+// - A sprite filed with its anchor (Prim_Shape anchor, the point the game
+//   projects, where it stands): the anchor's row, for every part of it,
+//   each corner cast by its height above that row; so the parts of one
+//   sprite held apart (other packets drawn between them) cast one shadow,
+//   and one off the ground (a flying or jumping battler, a floating part)
+//   casts it on the ground, further from it the higher it is. An anchor
+//   well above the sprite's bottom (a sprite hung from its anchor) gives
+//   way to the bottom.
+// - Else the game's blob shadow: one held with the sprite (touching it) or
+//   one drawn apart right under it; the shadow, cast from the sprite's
+//   lowest edge, is laid there.
+// - Else at its lowest edge.
+@(private)
+shadow_flush :: proc() {
+	g := &shadow_held
+	if g.n == 0 || g.busy {
+		return
+	}
+	g.busy = true
+	t := g.t
+	feet, at := min(i32), [3]i32{min(i32), 0, 0}
+	blob := min(i32)
+	for &it in g.items[:g.n] {
+		if it.blob {
+			c, _ := shadow_blob_at(it.vs)
+			blob = max(blob, c.y)
+			continue
+		}
+		for q in it.vs {feet = max(feet, q.sy)}
+		if it.at.x != min(i32) {
+			at = it.at
+		}
+	}
+	switch {
+	case feet == min(i32):
+		// Blobs alone: kept for the sprite over them.
+		for &it in g.items[:g.n] {
+			shadow_blob_keep(it.vs)
+		}
+	case at.x != min(i32):
+		ground := clamp(at.x, at.z - SHADOW_ANCHOR_OVER * 16, at.z + SHADOW_DROP_MAX * 16)
+		height := max(i32(f32(ground - at.y) * SHADOW_FLAT), 16)
+		// Off the ground (a jump: the game lifts the object, its anchor
+		// with it): the game's blob shadow stays on the ground under it, so
+		// the silhouette is laid there, cast from the feet.
+		lay := blob != min(i32) ? blob : shadow_blob_under(feet)
+		if lay == min(i32) || lay < ground + SHADOW_JUMP_MIN * 16 || lay > ground + SHADOW_DROP_MAX * 16 {
+			lay = ground
+		}
+		for &it in g.items[:g.n] {
+			if it.blob {continue}
+			shadow_draw(t, &it, ground, lay, height)
+		}
+	case:
+		if blob == min(i32) {
+			blob = shadow_blob_under(feet)
+		}
+		ground := clamp(blob, feet, feet + SHADOW_DROP_MAX * 16)
+		// The whole sprite's shadow height (its top, about), so the parts
+		// fade as one.
+		height := max(i32(f32(feet - g.lo.y * 16) * SHADOW_FLAT), 16)
+		for &it in g.items[:g.n] {
+			if it.blob {continue}
+			shadow_draw(t, &it, feet, ground, height)
+		}
+	}
+	for &it in g.items[:g.n] {
+		vs := it.vs
+		level_group(quad_halves_apart(vs[0], vs[1], vs[2], vs[3]))
+		draw_triangle(t, &it.e, &it.m, vs[0], vs[1], vs[2])
+		draw_triangle(t, &it.e, &it.m, vs[1], vs[2], vs[3])
+		level_group(false)
+	}
+	g.n = 0
+	g.busy = false
+}
+
+// Draw held quad `it` as its ground shadow (sprite_shadow).
+@(private = "file")
+shadow_draw :: proc(t: ^Target, it: ^Shadow_Item, base, ground, height: i32) {
+	sh := sprite_shadow(it.vs, base, ground, height, &it.sm)
+	level_group(quad_halves_apart(sh[0], sh[1], sh[2], sh[3]))
+	draw_triangle(t, &it.e, &it.sm, sh[0], sh[1], sh[2])
+	draw_triangle(t, &it.e, &it.sm, sh[1], sh[2], sh[3])
+	level_group(false)
+}
+
+// A world sprite's quad vs as its ground shadow (light.odin): the corners'
+// heights above row `base` laid from row `ground` along the shadow's screen
+// way (kx sideways, ky up the screen, per row of height; rows in
+// sixteenths); sm.shadow and sm.shadow_y set, the whole shadow `height`
+// sixteenths up the screen at SHADOW_FLAT, about (scaled to ky, negative
+// when the shadow runs down the screen).
+@(private)
+sprite_shadow :: proc(vs: [4]Vertex, base, ground, height: i32, sm: ^Prim_Mode) -> (o: [4]Vertex) {
+	kx, ky: f32
+	if l, up, ok := light_view(); ok && up != {} {
+		// Away from the sun along the ground, in view space (a unit step):
+		// its x and y are the way on screen, shortened as the ground is.
+		g := -(l - linalg.dot(l, up) * up)
+		// Its way on screen, then kept to the look of the sprites' games
+		// (Octopath): a fixed share of the sprite's height whatever the
+		// sun's angle to the view, never a long sideways streak (at least
+		// SHADOW_RISE of it up or down the screen) nor straight up behind
+		// the sprite (at most SHADOW_UP of it up the screen, the rest
+		// sideways, on the side the sun leaves it, else the right).
+		d := [2]f32{g.x, -g.y}
+		if n := linalg.length(d); n > 1e-3 {
+			d /= n
+		} else {
+			d = {1, 0}
+		}
+		if d.y > SHADOW_UP {
+			d.y = SHADOW_UP
+		} else if d.y < -SHADOW_DOWN {
+			d.y = -SHADOW_DOWN
+		} else if abs(d.y) < SHADOW_RISE {
+			d.y = d.y < 0 ? -SHADOW_RISE : SHADOW_RISE
+		}
+		d.x = (d.x < -1e-3 ? -1 : 1) * math.sqrt(1 - d.y * d.y)
+		kx, ky = d.x * SHADOW_LEN, d.y * SHADOW_LEN
+	} else {
+		ld := LIGHT_VIEW_DEFAULT
+		kx = -ld.x / (abs(ld.x) + abs(ld.y)) * SHADOW_SKEW
+		ky = SHADOW_FLAT
+	}
+	for v, i in vs {
+		h := f32(base - v.sy)
+		q := v
+		q.sy = ground - i32(h * ky + (h * ky >= 0 ? 0.5 : -0.5))
+		q.sx = v.sx + i32(h * kx + (h * kx >= 0 ? 0.5 : -0.5))
+		q.y = floor_div(q.sy, 16)
+		q.x = floor_div(q.sx, 16)
+		q.r, q.g, q.b = 0x80, 0x80, 0x80
+		o[i] = q
+	}
+	sm.shadow = sprite_shadows * SHADOW_ALPHA
+	sm.shadow_y = {f32(ground), f32(height) * ky / SHADOW_FLAT}
+	return
 }

@@ -130,7 +130,14 @@ checkpoint_save :: proc(cp: ^Checkpoint) -> bool {
 	if gpu.gp.need != 0 || gpu.gp.polyline || gpu.gp.uploading || gpu.gp.downloading {
 		return false
 	}
-	render.raster_sync()
+	// A pass on the Vulkan target draws in place (vk_pass_in_place): its
+	// planes stay on the device.
+	in_place := render.vk_pass_in_place()
+	if in_place {
+		render.raster_flush()
+	} else {
+		render.raster_sync()
+	}
 	cp.kept = {}
 	cp.ram_ver = cpu.ram_ver
 	cpu.ram_armed = true
@@ -141,7 +148,8 @@ checkpoint_save :: proc(cp: ^Checkpoint) -> bool {
 	cp.vram = render.vram
 	cp.pass.hi_tiles = 0
 	cp.pass.hi_swapped = false
-	if render.target_count == 2 {
+	cp.pass.hi_dev = in_place
+	if render.target_count == 2 && !in_place {
 		if len(cp.pass.hi) != len(render.targets[1].rgb) {
 			delete(cp.pass.hi)
 			cp.pass.hi = make([]u32, len(render.targets[1].rgb))
@@ -179,7 +187,11 @@ checkpoint_save :: proc(cp: ^Checkpoint) -> bool {
 // pass, go back to the pass it ran in).
 checkpoint_restore :: proc(cp: ^Checkpoint) {
 	assert(io.events_frozen, "restore without a checkpoint")
-	render.raster_sync()
+	if cp.pass.hi_dev {
+		render.raster_flush()
+	} else {
+		render.raster_sync()
+	}
 	ram_put_back(cp)
 	when RAM_KEEP_CHECK {
 		for p in u32(0) ..< RAM_PAGES {
@@ -195,11 +207,15 @@ checkpoint_restore :: proc(cp: ^Checkpoint) {
 	cpu.ram_armed = true
 	cpu.scratch = cp.scratch
 	render.vram = cp.vram
+	if cp.pass.hi_dev {
+		render.vk_pass_keep(cp.outer != nil ? 1 : 0, cp.pass.hi_tiles, true)
+	}
 	if cp.pass.hi_swapped && render.hi_saved(&cp.pass) {
 		render.targets[1].rgb, cp.pass.hi = cp.pass.hi, render.targets[1].rgb
 	}
 	cp.pass.hi_tiles = 0
 	cp.pass.hi_swapped = false
+	cp.pass.hi_dev = false
 	pass_checkpoint = cp.outer
 	render.running_pass = cp.pass.outer
 	cpu.state = cp.cpu_state

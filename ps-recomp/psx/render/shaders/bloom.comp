@@ -13,23 +13,23 @@ const int TAPS[9] = int[9](1, 8, 28, 56, 70, 56, 28, 8, 1);
 void main() {
 	int k = pc.u.size_k.z;
 	ivec4 area = pc.u.area;
-	ivec2 n = area.zw >> k;
+	ivec2 n = area.zw / k;
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	if (p.x >= n.x || p.y >= n.y) {
 		return;
 	}
 	ivec3 acc = ivec3(0);
 	if (pc.stage == 0) {
-		int s = 1 << k;
+		int s = k;
 		for (int dy = 0; dy < s; dy++) {
 			for (int dx = 0; dx < s; dx++) {
-				uint c = rgb_at(area.xy + (p << k) + ivec2(dx, dy));
+				uint c = rgb_at(area.xy + p * k + ivec2(dx, dy));
 				if (pc.every != 0 || (c & 0x01000000u) != 0u) {
 					acc += lanes(c);
 				}
 			}
 		}
-		acc = (acc + ((1 << (2 * k)) >> 1)) >> (2 * k);
+		acc = (acc + ((s * s) >> 1)) / (s * s);
 	} else {
 		ivec2 d = pc.stage == 1 ? ivec2(1, 0) : ivec2(0, 1);
 		for (int i = 0; i < 9; i++) {

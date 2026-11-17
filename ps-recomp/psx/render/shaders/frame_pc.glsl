@@ -6,7 +6,7 @@
 // rows of their area's width.
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer Buf { uint v[]; };
 // vk_frame's uniforms: the area (target pixels, wrapping), the target's
-// size and shift, the effects (post_pixel) and the grade's columns 0..2,
+// size and scale, the effects (post_pixel) and the grade's columns 0..2,
 // then its offset.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Uni {
 	ivec4 area;
@@ -42,9 +42,10 @@ uint pack(ivec3 v) {
 	return uint(v.x) << 16 | uint(v.y) << 8 | uint(v.z);
 }
 
-// The target's pixel at p (wrapping).
+// The target's pixel at p (wrapping; floored, as p may be negative).
 uint rgb_at(ivec2 p) {
 	ivec2 s = pc.u.size_k.xy;
-	p &= s - 1;
+	p -= s * ivec2(floor(vec2(p) / vec2(s)));
+	p = clamp(p, ivec2(0), s - 1);
 	return pc.rgb.v[p.y * s.x + p.x];
 }

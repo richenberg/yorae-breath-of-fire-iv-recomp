@@ -1,5 +1,5 @@
 const int F_RECT = 1 << 0, F_TEXTURED = 1 << 1, F_RAW = 1 << 2, F_SEMI = 1 << 3,
-	F_GOURAUD = 1 << 4, F_DITHER = 1 << 5, F_DEPTH = 1 << 6, F_PERSP = 1 << 7,
+	F_GOURAUD = 1 << 4, F_RIM = 1 << 5, F_DEPTH = 1 << 6, F_PERSP = 1 << 7,
 	F_FLAT = 1 << 8, F_SPRITE = 1 << 9, F_SET_MASK = 1 << 10, F_CHECK_MASK = 1 << 11,
 	F_SEE_ACTIVE = 1 << 12, F_SEE_DIRECT = 1 << 13, F_READ_OK = 1 << 14,
 	F_FLIP_X = 1 << 15, F_FLIP_Y = 1 << 16, F_GHOST_ACC = 1 << 18, F_SMOOTH = 1 << 22,
@@ -275,9 +275,16 @@ void main() {
 	// Blend over the region's back texel (rep_back) rather than the picture.
 	bool rep_on_back = false;
 	ivec2 rep_back = ivec2(0);
+	// A rimmed sprite (F_RIM): its texels' bounds and the texel step toward
+	// the light (light.odin).
+	ivec4 rim_lo = ivec4(0);
+	ivec2 rim_d = ivec2(0);
 	if ((fl & F_RECT) == 0) {
-		int st = 16 >> k;
-		ivec2 p0 = P.a.xy, p1 = P.a.zw, p2 = P.b.xy;
+		// A pixel is st sixteenths of a PS1 pixel with the corners taken f
+		// times finer (gpu.odin's scale_fine): whole for any scale k.
+		int f = k >> findLSB(k);
+		int st = 16 * f / k;
+		ivec2 p0 = P.a.xy * f, p1 = P.a.zw * f, p2 = P.b.xy * f;
 		int64_t px = int64_t(x * st), py = int64_t(y * st);
 		int64_t w0 = edge(p1, p2, px, py);
 		int64_t w1 = edge(p2, p0, px, py);
@@ -289,7 +296,7 @@ void main() {
 			discard;
 		}
 		int64_t area = edge(p0, p1, int64_t(p2.x), int64_t(p2.y));
-		int64_t o = int64_t(st / 2 - 8);
+		int64_t o = int64_t(st / 2 - 8 * f);
 		int64_t a0 = w0 + o * int64_t((p2.x - p1.x) - (p2.y - p1.y));
 		int64_t a1 = w1 + o * int64_t((p0.x - p2.x) - (p0.y - p2.y));
 		int64_t a2 = w2 + o * int64_t((p1.x - p0.x) - (p1.y - p0.y));
@@ -308,6 +315,16 @@ void main() {
 		}
 		ivec3 us = ivec3(P.c.y & 255, P.c.z & 255, P.c.w & 255);
 		ivec3 vs = ivec3((P.c.y >> 8) & 255, (P.c.z >> 8) & 255, (P.c.w >> 8) & 255);
+		if ((fl & F_RIM) != 0 && pc.u.rim > 0.0 && zpass == 0) {
+			// The texel step toward the light on screen: u's and v's slope
+			// across the screen give which way the sprite's texels run.
+			ivec2 e1 = P.a.zw - P.a.xy, e2 = P.b.xy - P.a.xy;
+			float det = float(e1.x) * float(e2.y) - float(e2.x) * float(e1.y);
+			float dudx = (float(us.y - us.x) * float(e2.y) - float(us.z - us.x) * float(e1.y)) * det;
+			float dvdy = (float(e1.x) * float(vs.z - vs.x) - float(e2.x) * float(vs.y - vs.x)) * det;
+			rim_d = ivec2(pc.u.light_x < 0.0 ? -1 : 1, pc.u.light_y < 0.0 ? -1 : 1) * ivec2(dudx < 0.0 ? -1 : 1, dvdy < 0.0 ? -1 : 1);
+			rim_lo = ivec4(min(us.x, min(us.y, us.z)), max(us.x, max(us.y, us.z)), min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
+		}
 		// Mapped with perspective, u and v come below.
 		if ((fl & F_TEXTURED) != 0 && (fl & (F_DEPTH | F_PERSP)) != (F_DEPTH | F_PERSP)) {
 			u = attr(a0, a1, a2, us.x, us.y, us.z, area);
@@ -392,22 +409,28 @@ void main() {
 		// The pixel's centre across the rectangle in 16ths of a PS1 pixel;
 		// a narrowed rectangle (widescreen) maps it back to where it stood
 		// unnarrowed (w.x the inverse scale in 65536ths, w.y the centre).
-		int ex16 = ((x << 4) + 8) >> k;
+		int ex16 = ((x << 4) + 8) / k;
 		if (P.w.x != 0) {
 			ex16 = P.w.y + int((int64_t(ex16 - P.w.y) * int64_t(P.w.x)) >> 16);
 		}
 		u = P.a.z + ((ex16 >> 4) - P.a.x) * du;
-		v = P.a.w + ((y >> k) - P.a.y) * dv;
+		v = P.a.w + ((y / k) - P.a.y) * dv;
 		fu = ex16 & 15;
-		fv = (((y & ((1 << k) - 1)) << 4) + 8) >> k;
+		fv = (((y % k) << 4) + 8) / k;
 		fu = du < 0 ? 15 - fu : fu;
 		fv = dv < 0 ? 15 - fv : fv;
+		// A world sprite drawn as a rectangle: its rim over its texels'
+		// bounds (m.z, m.w; prim_queue's queue_rect), toward the light.
+		if ((fl & F_RIM) != 0 && pc.u.rim > 0.0 && zpass == 0) {
+			rim_d = ivec2(pc.u.light_x < 0.0 ? -du : du, pc.u.light_y < 0.0 ? -dv : dv);
+			rim_lo = ivec4(P.m.z & 0xffff, P.m.z >> 16, P.m.w & 0xffff, P.m.w >> 16);
+		}
 		// A replaced region: the map entry under the pixel's centre names the
 		// texel whose colour it takes and how much it covers.
 		if (P.c.w != 0) {
 			int S = (P.c.z >> 16) & 15;
 			int fx = ((ex16 << S) >> 4) - (P.a.x << S);
-			int fy = (((y << S) + ((1 << S) >> 1)) >> k) - (P.a.y << S);
+			int fy = (((y << S) + ((1 << S) >> 1)) / k) - (P.a.y << S);
 			int mu = ((P.a.z - (P.c.z & 255)) << S) + fx;
 			int mv = ((P.a.w - ((P.c.z >> 8) & 255)) << S) + fy;
 			// Past the map (c.w its height) the game's texel stays.
@@ -443,7 +466,7 @@ void main() {
 			discard;
 		}
 	}
-	precise float unit = 1.0 / float(1 << k);
+	precise float unit = 1.0 / float(k);
 	precise float sx = float(x) * unit - float(P.h.y);
 	precise float sy = float(y) * unit - float(P.h.z);
 	if (P.h.w >= 0 && !portal_lets(P.h.w, vec2(sx + 0.5 * unit, sy + 0.5 * unit))) {
@@ -471,6 +494,54 @@ void main() {
 				discard;
 			}
 		}
+	}
+	// A sprite's ground shadow (light.odin, prim_queue's queue_tri, z.w -2):
+	// what is there darkened by the sprite's opacity round the texel,
+	// blurred wider and fading out toward its far end.
+	if (P.z.w == -2.0) {
+		if ((fl & F_TEXTURED) == 0) {
+			discard;
+		}
+		ivec3 us = ivec3(P.c.y & 255, P.c.z & 255, P.c.w & 255);
+		ivec3 vs = ivec3((P.c.y >> 8) & 255, (P.c.z >> 8) & 255, (P.c.w >> 8) & 255);
+		ivec4 lo = ivec4(min(us.x, min(us.y, us.z)), max(us.x, max(us.y, us.z)), min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
+		float t = clamp((P.e.z - (float(y) + 0.5) * 16.0 / float(k)) / P.e.w, 0.0, 1.0);
+		int rr = 1 + int(t * 2.5);
+		float o = 0.0;
+		for (int j = -1; j <= 1; j++) {
+			for (int i = -1; i <= 1; i++) {
+				ivec2 q = ivec2(u + i * rr, v + j * rr);
+				float w = (i == 0 ? 2.0 : 1.0) * (j == 0 ? 2.0 : 1.0);
+				if (q.x >= lo.x && q.x <= lo.y && q.y >= lo.z && q.y <= lo.w && texel(P, q.x, q.y) != 0u) {
+					o += w;
+				}
+			}
+		}
+		o /= 16.0;
+		float a = P.e.x * o * (1.0 - t * 0.7);
+		if (a <= 0.004) {
+			discard;
+		}
+		// Only on the ground: where the depth buffer has this walk's depth
+		// here and a few rows below (e.y its key), the ground comes nearer
+		// down the screen; a wall or a standing thing does not.
+		if (P.e.y != 0.0 && zpass == 0) {
+			ivec2 b = ivec2(xy.x, min(xy.y + 3 * k, int(pc.u.size.y) - 1));
+			uint s0 = z_at(xy), s1 = z_at(b);
+			uint key = uint(P.e.y);
+			if (b.y > xy.y && (s0 >> 16) == key && (s1 >> 16) == key && (s1 & 0xffffu) >= (s0 & 0xffffu)) {
+				discard;
+			}
+		}
+		uint d0 = have ? dst : main_at(xy);
+		uint o8 = d0 & ~0xffffffu;
+		vec3 tint = vec3(1.0, 1.0, 1.0) - a * vec3(0.9, 0.97, 1.0);
+		for (int i = 0; i < 3; i++) {
+			o8 |= to8(int(float((d0 >> (8 * i)) & 255u) * tint[i] + 0.5)) << (8 * i);
+		}
+		out_c = o8;
+		out_tag = (uint(P.m.x) >> 16) << 8 | ((uint(P.m.x) >> 8) & 255u);
+		return;
 	}
 	bool see_active = (fl & F_SEE_ACTIVE) != 0;
 	float alpha = 1.0;
@@ -582,7 +653,7 @@ void main() {
 		} else if (soft && (semi || (fl & F_SMOOTH_ALL) != 0)) {
 			int sk = int(P.e.w);
 			if (sk > 0) {
-				sk <<= k;
+				sk *= k;
 				sf = clamp(((sf - 128) * sk >> 8) + 128, 0, 256);
 			}
 			t8 = smooth_texel(P, su, sf, tx);
@@ -604,6 +675,88 @@ void main() {
 			uint cg = to8((int((t8 >> 8) & 255u) * g) >> 7);
 			uint cb = to8((int(t8 & 255u) * b) >> 7);
 			c = cr << 16 | cg << 8 | cb | t8 & HI_MASK;
+		}
+		// The scene light (light.odin): a world face shaded by its normal
+		// (Gpu_Prim.z.w), kept near its painted brightness on average.
+		if (pc.u.light > 0.0 && !semi && (fl & (F_DEPTH | F_FLAT)) == F_DEPTH && P.z.w > 0.0) {
+			uint q = uint(P.z.w);
+			vec3 n = normalize(vec3(ivec3(int(q & 255u), int((q >> 8) & 255u), int((q >> 16) & 255u)) - 128));
+			vec3 L = normalize(vec3(pc.u.light_x, pc.u.light_y, pc.u.light_z));
+			float d = max(dot(n, L), 0.0);
+			// Ambient plus diffuse over its value at a face well toward the
+			// light (d 0.9): the ground and tops keep their painted
+			// brightness, faces turned away go darker.
+			float f = mix(1.0, min((0.35 + 0.65 * d) / (0.35 + 0.65 * 0.9), 1.08), pc.u.light);
+			// A touch warm where lit, cool in shade.
+			vec3 m = vec3(f) * mix(vec3(1.0), f > 0.97 ? vec3(1.03, 1.0, 0.95) : vec3(0.97, 0.99, 1.04), pc.u.light);
+			uint o = c & ~0xffffffu;
+			for (int i = 0; i < 3; i++) {
+				o |= to8(int(float((c >> (16 - 8 * i)) & 255u) * m[i] + 0.5)) << (16 - 8 * i);
+			}
+			c = o;
+		}
+		// Point lights (light.odin): the glows near a lit face add their
+		// colour by its normal toward each light in view space; sprites and
+		// scenery without a normal or depth (P.z.w -1) take it by distance
+		// on screen.
+		bool pl_face = (fl & (F_DEPTH | F_FLAT)) == F_DEPTH && P.z.w > 0.0 && pc.u.light > 0.0 && z > 0.0;
+		if (pc.u.pl_n > 0 && !semi && zpass == 0 && (pl_face || (fl & F_RIM) != 0 || P.z.w < 0.0)) {
+			vec2 sp = gl_FragCoord.xy / float(k) - vec2(P.h.yz);
+			vec3 p = vec3(0.0), n = vec3(0.0);
+			if (pl_face) {
+				float kk = max(z, pc.u.pl_h * (65536.0 / 131071.0)) / pc.u.pl_h;
+				p = vec3((sp.x - pc.u.pl_ofx) * kk / pc.u.pl_wide, (sp.y - pc.u.pl_ofy) * kk, z);
+				uint q = uint(P.z.w);
+				n = normalize(vec3(ivec3(int(q & 255u), int((q >> 8) & 255u), int((q >> 16) & 255u)) - 128));
+			}
+			vec3 add = vec3(0.0);
+			for (int i = 0; i < pc.u.pl_n; i++) {
+				// Reach by distance on screen (the scenery may be drawn
+				// without depth); a face with a normal is turned toward the
+				// light or away from it in view space.
+				float a = clamp(1.0 - length(sp - pc.u.pl_scr[i].xy) / pc.u.pl_scr[i].z, 0.0, 1.0);
+				float lam = (fl & F_RIM) != 0 ? 0.8 : 0.6;
+				if (pl_face && pc.u.pl_pos[i].z > 0.0) {
+					vec3 dl = normalize(pc.u.pl_pos[i].xyz - p);
+					lam = 0.25 + 0.75 * max(dot(n, dl), 0.0);
+				}
+				add += pc.u.pl_col[i].rgb * (a * a * lam);
+			}
+			add = min(add * (pc.u.pl_k * 6.0), vec3(1.2));
+			// Less where the pixel is bright already: a sprite inside a
+			// spell's own glow (a Flare pillar) is not driven to white.
+			float lum = (0.3 * float((c >> 16) & 255u) + 0.59 * float((c >> 8) & 255u) + 0.11 * float(c & 255u)) / 255.0;
+			add *= 1.0 - smoothstep(0.35, 0.9, lum);
+			uint o = c & ~0xffffffu;
+			for (int i = 0; i < 3; i++) {
+				float ch = float((c >> (16 - 8 * i)) & 255u);
+				o |= to8(int(min(ch * (1.0 + add[i]) + add[i] * 40.0, max(ch, 235.0)) + 0.5)) << (16 - 8 * i);
+			}
+			c = o;
+		}
+		// The sprite's rim (light.odin): a texel whose neighbour toward the
+		// light is clear (or past the sprite) is brightened.
+		if ((fl & F_RIM) != 0 && pc.u.rim > 0.0 && !semi) {
+			// Two texels deep: the edge texel in full, the next at half.
+			float lx = abs(pc.u.light_x), ly = abs(pc.u.light_y);
+			float a = 0.0;
+			for (int s = 1; s <= 2; s++) {
+				ivec2 hn = ivec2(u + rim_d.x * s, v), vn = ivec2(u, v + rim_d.y * s);
+				bool hc = hn.x < rim_lo.x || hn.x > rim_lo.y || texel(P, hn.x, hn.y) == 0u;
+				bool vc = vn.y < rim_lo.z || vn.y > rim_lo.w || texel(P, vn.x, vn.y) == 0u;
+				float e = ((hc ? lx : 0.0) + (vc ? ly : 0.0)) / max(lx + ly, 1e-3);
+				a = max(a, s == 1 ? e : e * 0.5);
+			}
+			a *= 1.1 * pc.u.rim;
+			if (a > 0.0) {
+				uint o = c & ~0xffffffu;
+				vec3 lc = vec3(255.0, 246.0, 222.0);
+				for (int i = 0; i < 3; i++) {
+					float ch = float((c >> (16 - 8 * i)) & 255u);
+					o |= to8(int(ch + (lc[i] - ch) * a + 0.5)) << (16 - 8 * i);
+				}
+				c = o;
+			}
 		}
 	} else {
 		c = to8(r) << 16 | to8(g) << 8 | to8(b);
@@ -672,6 +825,9 @@ void main() {
 		}
 		c = fade_mix(under, c, rep_cov) & 0xffffffu | c & ~0xffffffu;
 	}
-	out_c = c & ~HI_DEPTH | (semi ? dst & HI_DEPTH : depth_bits(z));
+	// A sprite without depth keeps its anchor's (light.odin sprite_depth;
+	// prim_queue's queue_tri, z.x of a triangle without F_DEPTH).
+	float zk = (fl & (F_RECT | F_DEPTH)) == 0 ? P.z.x : z;
+	out_c = c & ~HI_DEPTH | (semi ? dst & HI_DEPTH : depth_bits(zk));
 	out_tag = (uint(P.m.x) >> 16) << 8 | ((uint(P.m.x) >> 8) & 255u);
 }

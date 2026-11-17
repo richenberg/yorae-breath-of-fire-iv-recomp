@@ -9,7 +9,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ord
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Vram { uint v[]; };
 // A plane of the target; the ghost layer's alpha has four pixels a word.
 layout(buffer_reference, std430, buffer_reference_align = 4) READ coherent buffer Plane { uint v[]; };
-// vk_target_submit's uniforms; w is the target's width.
+// vk_target_submit's uniforms; k is the target's scale (1, 2, 4, 6 or 8),
+// w its width.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Uni {
 	vec4 see[6];
 	vec4 fog0;
@@ -19,6 +20,20 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	int w;
 	// The pixel-art scaler (post.odin pixel_art): 0 off, 1 2D, 2 all.
 	int pixel_art;
+	// light.odin: scene light and sprite rim strengths (0 off), and the
+	// direction toward the light in view space.
+	float light;
+	float rim;
+	float light_x, light_y, light_z;
+	// light.odin's point lights (pl_n of them, 0 off): strength, the
+	// projection, view position and radius, colour times intensity.
+	int pl_n;
+	float pl_k, pl_h, pl_ofx, pl_ofy, pl_wide, pl_pad0, pl_pad1, pl_pad2;
+	vec4 pl_pos[8];
+	vec4 pl_col[8];
+	// Each light's place on screen (PS1 pixels from the drawing offset)
+	// and radius there.
+	vec4 pl_scr[8];
 };
 layout(push_constant) uniform Push {
 	Prims prims;

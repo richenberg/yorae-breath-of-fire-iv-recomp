@@ -152,22 +152,22 @@ lay_picture :: proc(p: ^Lay, door: u8, outside: Maybe(u8) = nil) {
 // without pixels at t's resolution is laid as blocks of its VRAM pixels.
 @(private)
 picture_lay :: proc(t: ^Target, p: ^Lay, door: u8, outside: Maybe(u8) = nil) #no_bounds_check {
-	k := t.shift
-	pw := p.w << k
+	k := t.scale
+	pw := p.w * k
 	hi := false
-	if t.shift > 0 && p.hi != nil {
-		hi = i64(len(p.hi.pix)) >= i64(pw) * i64(p.ht << k)
+	if t.scale > 1 && p.hi != nil {
+		hi = i64(len(p.hi.pix)) >= i64(pw) * i64(p.ht * k)
 	}
 	// The back's pixels, not the opening's outline, bound the picture: the
 	// back may reach past the opening's sides.
-	x0 := max(0, (gpu.x1 - gpu.off_x) << k)
-	y0 := max(0, (gpu.y1 - gpu.off_y) << k)
-	x1 := min(((gpu.x2 - gpu.off_x + 1) << k) - 1, pw - 1)
-	y1 := min(((gpu.y2 - gpu.off_y + 1) << k) - 1, (p.ht << k) - 1)
-	if k > 0 {
-		hi_touch((x0 >> k) + gpu.off_x, (y0 >> k) + gpu.off_y, (x1 >> k) - (x0 >> k) + 1, (y1 >> k) - (y0 >> k) + 1)
+	x0 := max(0, (gpu.x1 - gpu.off_x) * k)
+	y0 := max(0, (gpu.y1 - gpu.off_y) * k)
+	x1 := min(((gpu.x2 - gpu.off_x + 1) * k) - 1, pw - 1)
+	y1 := min(((gpu.y2 - gpu.off_y + 1) * k) - 1, (p.ht * k) - 1)
+	if k > 1 {
+		hi_touch(floor_div(x0, k) + gpu.off_x, floor_div(y0, k) + gpu.off_y, floor_div(x1, k) - floor_div(x0, k) + 1, floor_div(y1, k) - floor_div(y0, k) + 1)
 	}
-	if k > 0 {
+	if k > 1 {
 		picture_rows(u32, t, p, door, outside, hi, x0, y0, x1, y1)
 	} else {
 		picture_rows(u16, t, p, door, outside, hi, x0, y0, x1, y1)
@@ -177,20 +177,20 @@ picture_lay :: proc(t: ^Target, p: ^Lay, door: u8, outside: Maybe(u8) = nil) #no
 // picture_lay's software drawing, over pixels of type P (target_pix).
 @(private)
 picture_rows :: proc($P: typeid, t: ^Target, p: ^Lay, door: u8, outside: Maybe(u8), hi: bool, x0, y0, x1, y1: i32) #no_bounds_check {
-	k := t.shift
-	pw := p.w << k
+	k := t.scale
+	pw := p.w * k
 	pix := target_pix(t, P)
 	M := pixel_kept(P)
 	// A warped picture is read where the warp takes each pixel (packet
-	// positions; the hi-res target's are 1 << k to one).
-	scale := f32(i32(1) << u32(k))
+	// positions; the hi-res target's are k to one).
+	scale := f32(k)
 	step := [3]f32{p.warp[0, 0], p.warp[1, 0], p.warp[2, 0]} / scale
 	for y in y0 ..= y1 {
 		at := p.warp * [3]f32{f32(x0) / scale, f32(y) / scale, 1}
 		for x in x0 ..= x1 {
 			from := at
 			at += step
-			i := target_index(t, x + gpu.off_x << k, y + gpu.off_y << k)
+			i := target_index(t, x + gpu.off_x * k, y + gpu.off_y * k)
 			if t.walk[i] != depth_walk.now {
 				continue
 			}
@@ -211,17 +211,17 @@ picture_rows :: proc($P: typeid, t: ^Target, p: ^Lay, door: u8, outside: Maybe(u
 				// A cover covers the frame to its edges: its own edge
 				// stands for what lies past it.
 				if outside == nil {
-					if px < 0 || py < 0 || px >= pw || py >= p.ht << k {
+					if px < 0 || py < 0 || px >= pw || py >= p.ht * k {
 						continue
 					}
 				}
-				px, py = clamp(px, 0, pw - 1), clamp(py, 0, (p.ht << k) - 1)
+				px, py = clamp(px, 0, pw - 1), clamp(py, 0, (p.ht * k) - 1)
 			}
 			c: P
 			when P == u32 {
-				c = hi ? p.hi.pix[py * pw + px] : hi_pixel(p.pixels[(py >> k) * p.w + (px >> k)])
+				c = hi ? p.hi.pix[py * pw + px] : hi_pixel(p.pixels[(py / k) * p.w + (px / k)])
 			} else {
-				c = p.pixels[(py >> k) * p.w + (px >> k)]
+				c = p.pixels[(py / k) * p.w + (px / k)]
 			}
 			// The cover's scene shows its door's curtain (left out, black)
 			// there: the room's own drawn shows through.
@@ -240,7 +240,7 @@ picture_rows :: proc($P: typeid, t: ^Target, p: ^Lay, door: u8, outside: Maybe(u
 			pix[i] = c &~ M | pix[i] & M
 			when P == u32 {
 				if c & HI_GLOW != 0 {
-					bloom_mark(t, x + gpu.off_x << k, y + gpu.off_y << k)
+					bloom_mark(t, x + gpu.off_x * k, y + gpu.off_y * k)
 				}
 			}
 		}
@@ -263,11 +263,11 @@ picture_take :: proc(x, y, w, h: i32, pixels: []u16, hi: ^Picture_Hi) #no_bounds
 		return
 	}
 	t := &targets[1]
-	k := t.shift
-	resize(&hi.pix, int(w << k) * int(h << k))
-	for row in 0 ..< h << k {
-		for col in 0 ..< w << k {
-			hi.pix[row * (w << k) + col] = t.rgb[target_index(t, x << k + col, y << k + row)]
+	k := t.scale
+	resize(&hi.pix, int(w * k) * int(h * k))
+	for row in 0 ..< h * k {
+		for col in 0 ..< w * k {
+			hi.pix[row * (w * k) + col] = t.rgb[target_index(t, x * k + col, y * k + row)]
 		}
 	}
 }

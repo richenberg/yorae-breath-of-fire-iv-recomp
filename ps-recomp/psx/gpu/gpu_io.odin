@@ -51,7 +51,7 @@ xfer_rect :: proc(w1, w2: u32) -> Vram_Xfer {
 upload_pixel :: proc(t: ^Vram_Xfer, p: u16) -> bool {
 	x := t.x + t.pos % t.w
 	y := t.y + t.pos / t.w
-	render.raster_sync()
+	render.raster_flush()
 	if !(render.gpu.check_mask && render.vram_at(x, y)^ & 0x8000 != 0) {
 		render.vram_put(x, y, render.gpu.set_mask ? p | 0x8000 : p)
 	}
@@ -119,7 +119,7 @@ gpu_read :: proc() -> u32 {
 	if !gp.downloading {
 		return gp.read_latch
 	}
-	render.raster_sync()
+	render.raster_flush()
 	t := &gp.download
 	v: u32
 	for k in u32(0) ..< 2 {

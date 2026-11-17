@@ -13,6 +13,9 @@ Pass :: struct {
 	hi:         []u32,
 	hi_tiles:   u128,
 	hi_swapped: bool,
+	// Drawn in place on the Vulkan target's device picture instead, which
+	// keeps the tiles in hi_tiles (vk_pass_keep).
+	hi_dev:     bool,
 	depths:     Depth_Undo,
 	// The pass this one runs inside, nil for one saved from the running
 	// machine.
@@ -58,6 +61,13 @@ hi_cover :: #force_inline proc(x, y, w, h: i32) {
 @(private)
 hi_load :: proc(mask, whole: u128) {
 	cp := running_pass
+	if cp != nil && cp.hi_dev {
+		if fresh := mask &~ cp.hi_tiles; fresh != 0 {
+			cp.hi_tiles |= fresh
+			vk_pass_keep(cp.outer != nil ? 1 : 0, fresh, false)
+		}
+		return
+	}
 	if cp == nil || !cp.hi_swapped || !hi_saved(cp) {
 		return
 	}
@@ -90,7 +100,7 @@ hi_copy_tiles :: proc(dst, src: []u32, mask: u128) #no_bounds_check {
 		return
 	}
 	t := &targets[1]
-	n := i32(64) << t.shift
+	n := i32(64) * t.scale
 	for ty in i32(0) ..< 8 {
 		row := u16(mask >> u32(ty * 16))
 		tx := i32(0)

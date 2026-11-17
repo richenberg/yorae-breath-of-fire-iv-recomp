@@ -28,6 +28,11 @@ ambient: struct {
 }
 
 // The frame just shown (XRGB, w x h), averaged into the grid.
+// Whether ambient_feed needs the picture's pixels.
+ambient_wanted :: proc() -> bool {
+	return light_sprites != 0
+}
+
 ambient_feed :: proc(pix: []u32, w, h: i32) #no_bounds_check {
 	if light_sprites == 0 || w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
 		ambient.ok = false

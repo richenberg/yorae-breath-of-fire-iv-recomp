@@ -29,7 +29,7 @@ BLOOM_GAIN :: 160
 // The glow of the area being converted at the PS1's resolution, w x h,
 // packed as hi-res pixels: averaged (avg), blurred across (across) and
 // down (down). x, y is the area's corner in target pixels, k the target's
-// shift; lit when a pixel carries HI_GLOW.
+// scale; lit when a pixel carries HI_GLOW.
 @(private)
 bloom: struct {
 	avg, across, down: [dynamic]u32,
@@ -50,12 +50,22 @@ glow_tiles: [VRAM_H / GLOW_TILE][VRAM_W / GLOW_TILE]bool
 // Set the tile under target t's pixel x, y (wrapped).
 @(private)
 bloom_mark :: #force_inline proc(t: ^Target, x, y: i32) #no_bounds_check {
-	s := u32(t.shift) + 4
-	glow_tiles[(y & (t.h - 1)) >> s][(x & (t.w - 1)) >> s] = true
+	s := t.scale * GLOW_TILE
+	glow_tiles[wrap(y, t.h) / s][wrap(x, t.w) / s] = true
 }
 
 @(private)
 Lanes :: #simd[4]u32
+
+// Each lane of v divided by n (rounded down): a shift for a power of two.
+@(private)
+lanes_div :: #force_inline proc(v: Lanes, n: u32) -> Lanes {
+	if n & (n - 1) == 0 {
+		return simd.shr(v, Lanes(intrinsics.count_trailing_zeros(n)))
+	}
+	a := simd.to_array(v)
+	return Lanes{a[0] / n, a[1] / n, a[2] / n, a[3] / n}
+}
 
 // A hi-res pixel's channels as lanes r, g, b, 0.
 @(private)
@@ -73,8 +83,8 @@ pack :: #force_inline proc(v: Lanes) -> u32 {
 // false when nothing there glows.
 bloom_prepare :: proc(x, y, w, h: i32) -> bool {
 	b := &bloom
-	k := i32(shown_target().shift)
-	b.w, b.h, b.x, b.y, b.k = w, h, x << u32(k), y << u32(k), k
+	k := shown_target().scale
+	b.w, b.h, b.x, b.y, b.k = w, h, x * k, y * k, k
 	n := int(w * h)
 	resize(&b.avg, n)
 	resize(&b.across, n)
@@ -136,28 +146,28 @@ bloom_unmark :: proc(x, y, w, h: i32) #no_bounds_check {
 bloom_average :: proc(y0, y1: i32) #no_bounds_check {
 	b := &bloom
 	t := shown_target()
-	k := u32(b.k)
-	s := i32(1) << k
-	half := Lanes(u32(1) << (2 * k) >> 1)
+	k := b.k
+	s := k
+	half := Lanes(u32(s * s) >> 1)
 	lit := false
 	for cy in y0 ..< y1 {
-		row := (b.y >> k + cy) & (VRAM_H - 1) / GLOW_TILE
+		row := (floor_div(b.y, k) + cy) & (VRAM_H - 1) / GLOW_TILE
 		for cx in 0 ..< b.w {
-			if !glow_tiles[row][(b.x >> k + cx) & (VRAM_W - 1) / GLOW_TILE] {
+			if !glow_tiles[row][(floor_div(b.x, k) + cx) & (VRAM_W - 1) / GLOW_TILE] {
 				b.avg[cy * b.w + cx] = 0
 				continue
 			}
 			sum: Lanes
 			for dy in 0 ..< s {
-				line := t.rgb[((b.y + cy << k + dy) & (t.h - 1)) * t.w:][:t.w]
+				line := t.rgb[wrap(b.y + cy * k + dy, t.h) * t.w:][:t.w]
 				for dx in 0 ..< s {
-					c := line[(b.x + cx << k + dx) & (t.w - 1)]
+					c := line[wrap(b.x + cx * k + dx, t.w)]
 					if c & HI_GLOW != 0 {
 						sum += lanes(c)
 					}
 				}
 			}
-			out := pack(simd.shr(sum + half, Lanes(2 * k)))
+			out := pack(lanes_div(sum + half, u32(s * s)))
 			lit ||= out != 0
 			b.avg[cy * b.w + cx] = out
 		}
@@ -190,7 +200,7 @@ bloom_blur :: proc(src, dst: []u32, w, h, y0, y1, dx, dy: i32) #no_bounds_check 
 // 256ths.
 @(private)
 bloom_split :: #force_inline proc(p, n, k: i32) -> (lo, hi, f: i32) {
-	s := i32(1) << u32(k)
+	s := k
 	q := 2 * p + 1 - s
 	lo = (q + 2 * s) / (2 * s) - 1
 	f = (q - lo * 2 * s) * 128 / s
@@ -198,7 +208,7 @@ bloom_split :: #force_inline proc(p, n, k: i32) -> (lo, hi, f: i32) {
 }
 
 // Image d (w x h, the area at the PS1's resolution) stretched bilinearly
-// to target pixel px, row of the area (target shift k), as lanes.
+// to target pixel px, row of the area (target scale k), as lanes.
 @(private)
 bloom_sample :: #force_inline proc(d: []u32, w, h, k, px, row: i32) -> Lanes #no_bounds_check {
 	x0, x1, fx := bloom_split(px, w, k)
