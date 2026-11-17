@@ -93,10 +93,13 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 	case "window":
 		switch key {
 		case "light_sprites": return "Luz nos sprites", "Os personagens pegam a cor e a luz do chão ao redor", true
+		case "lighting": return "Iluminação", "Luz na cena pela forma dela: lados claros e sombreados (GPU)", true
+		case "point_lights": return "Luzes automáticas", "Tochas, fogueiras e magias iluminam as paredes e os personagens perto delas (requer Iluminação, GPU)", true
+		case "sprite_rim": return "Contorno nos sprites", "Uma borda clara fina no lado iluminado dos personagens (GPU)", true
+		case "sprite_shadows": return "Sombras dos personagens", "Os personagens projetam uma sombra suave no chão, longe da luz (GPU)", true
 		case "pixel_art": return "Pixel art", "Arredonda as diagonais da pixel art ao ampliar (GPU)", true
 		case "colorblind": return "Daltonismo", "Corrige as cores para protanopia, deuteranopia ou tritanopia", true
 		case "reduce_flashes": return "Reduzir flashes", "Atenua os clarões de tela cheia de magias e eventos", true
-		case "hd2d": return "Estilo HD-2D", "Desfoque de miniatura, brilho, cor quente e partículas de uma vez", true
 		case "tilt_shift": return "Miniatura", "Desfoca o alto e o baixo da tela (campo e batalha)", true
 		case "scene_glow": return "Brilho da cena", "Luz suave ao redor das partes claras", true
 		case "dust_motes": return "Partículas", "Pontos de luz flutuando (campo e batalha; GPU)", true
@@ -117,7 +120,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "vignette": return "Vinheta", "Escurece os cantos do campo", true
 		case "fullscreen": return "Tela cheia", "Preenche a tela (F11 também alterna)", true
 		case "scale": return "Escala", "Ajustar, ou múltiplos inteiros de 640x480", true
-		case "detail": return "Detalhe", "Desenha a cena em 1, 2 ou 4x a resolução", true
+		case "detail": return "Detalhe", "Desenha a cena em 1, 2, 4, 6 ou 8x a resolução", true
 		case "filter": return "Filtro", "Pixels nítidos, ou suavizados", true
 		case "pause_unfocused": return "Pausa automática", "Pausa quando outra janela está ativa", true
 		case "smooth_motion": return "60 fps", "Desenha quadros intermediários: movimento a 60 fps", true

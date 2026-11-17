@@ -10,7 +10,7 @@
 //   fullscreen = false     ; desktop fullscreen; Alt+Enter or F11 toggles
 //   scale = fit            ; fit, or integer (whole multiples of 640x480)
 //   filter = nearest       ; nearest (sharp pixels) or linear (smoothed)
-//   detail = 2             ; draw the scene at 1, 2 or 4 times the PS1's
+//   detail = 2             ; draw the scene at 1, 2, 4, 6 or 8 times the PS1's
 //                          ; resolution
 //   pause_unfocused = false ; pause while another window has focus
 //   smooth_motion = false  ; draw an in-between picture for each repeated
@@ -295,6 +295,10 @@ Config :: struct {
 	window_colorblind:     Colorblind,
 	window_pixel_art:      Pixel_Art,
 	window_light_sprites:  f64,
+	window_lighting:       f64,
+	window_sprite_rim:     f64,
+	window_sprite_shadows: f64,
+	window_point_lights:   f64,
 	audio_surround:        bool,
 	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
@@ -448,6 +452,7 @@ vblank :: proc() {
 	font_replace_vblank()
 	labels_vblank()
 	assets_dump_vblank()
+	texture_pack_vblank()
 	controls_vblank()
 	button_icons_vblank()
 	tracker_vblank()
@@ -728,6 +733,14 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return false
 	case "light_sprites":
 		return parse_range(value, 0, 1, &config.window_light_sprites)
+	case "lighting":
+		return parse_range(value, 0, 1, &config.window_lighting)
+	case "sprite_rim":
+		return parse_range(value, 0, 1, &config.window_sprite_rim)
+	case "sprite_shadows":
+		return parse_range(value, 0, 1, &config.window_sprite_shadows)
+	case "point_lights":
+		return parse_range(value, 0, 1, &config.window_point_lights)
 	case "pixel_art":
 		for name, v in PIXEL_ART_KEYS {
 			if value == name {
@@ -800,6 +813,10 @@ apply_window_setting :: proc(key, value: string) -> bool {
 			w.detail = .X2
 		case "4":
 			w.detail = .X4
+		case "6":
+			w.detail = .X6
+		case "8":
+			w.detail = .X8
 		case:
 			return false
 		}

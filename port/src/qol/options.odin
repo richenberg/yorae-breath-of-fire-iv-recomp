@@ -104,7 +104,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 102
+OPTION_COUNT :: 105
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -145,8 +145,11 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "reduce_flashes", label = "Reduce flashes", help = "Dim the screen-wide flashes of spells and events", value = &config.window_reduce_flashes, apply = apply_picture},
 		{page = .Picture, section = "text", key = "font_scale", label = "Text size", help = "Size of the TrueType text (Fonte TrueType on)", value = &config.text_font_scale, lo = 0.7, hi = 1.6, step = 0.05, format = "%.0f%%", percent = true},
 		{page = .Picture, section = "window", key = "light_sprites", label = "Sprite light", help = "Characters take the colour and light of the ground around them", value = &config.window_light_sprites, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "lighting", label = "Lighting", help = "Light the scenery from its shape: lit and shaded sides (GPU)", value = &config.window_lighting, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "sprite_rim", label = "Sprite rim", help = "A thin bright edge on the characters' lit side (GPU)", value = &config.window_sprite_rim, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "point_lights", label = "Automatic lights", help = "Torches, fires and magic light the walls and characters near them (needs Lighting, GPU)", value = &config.window_point_lights, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "sprite_shadows", label = "Character shadows", help = "Characters cast a soft shadow on the ground, away from the light (GPU)", value = &config.window_sprite_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "pixel_art", label = "Pixel art", help = "Round the pixel art's diagonals as it is enlarged (GPU)", value = &config.window_pixel_art, apply = apply_picture},
-		{page = .Picture, section = "window", key = "hd2d", label = "HD-2D style", help = "Miniature blur, glow, warm grade and dust motes at once", value = &config.window_hd2d, apply = apply_hd2d},
 		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scene_glow", label = "Scene glow", help = "Soft light around the bright parts of the scene", value = &config.window_scene_glow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "dust_motes", label = "Dust motes", help = "Specks of light drifting up (field, battle; GPU)", value = &config.window_dust_motes, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
@@ -192,7 +195,7 @@ options_init :: proc() {
 		{page = .Look, section = "text", key = "descriptions", label = "Gear text", help = "Gear descriptions show hidden effects", value = &config.text_descriptions},
 		{page = .Display, section = "window", key = "fullscreen", label = "Fullscreen", help = "Fill the screen (F11 also toggles)", value = &config.window.fullscreen, apply = apply_window},
 		{page = .Display, section = "window", key = "scale", label = "Scale", help = "Fit, or whole multiples of 640x480", value = &config.window.scale, apply = apply_window},
-		{page = .Display, section = "window", key = "detail", label = "Detail", help = "Draw the scene at 1, 2 or 4x resolution", value = &config.window.detail, apply = apply_window},
+		{page = .Display, section = "window", key = "detail", label = "Detail", help = "Draw the scene at 1, 2, 4, 6 or 8x resolution (6x, 1920x1440, suits 1440p screens; 8x needs about 1.6 GB of memory)", value = &config.window.detail, apply = apply_window},
 		{page = .Display, section = "window", key = "filter", label = "Filter", help = "Sharp pixels, or smoothed", value = &config.window.filter, apply = apply_window},
 		{page = .Display, section = "window", key = "pause_unfocused", label = "Auto pause", help = "Pause while another window is active", value = &config.window.pause_unfocused, apply = apply_window},
 		{page = .Display, section = "window", key = "smooth_motion", label = "60 fps", help = "Draw in-between frames: 60 fps motion", value = &config.window_smooth_motion, restart = restart_smooth_motion},
@@ -269,6 +272,8 @@ DETAIL_TEXT := [host.Detail]string {
 	.X1 = "x1",
 	.X2 = "x2",
 	.X4 = "x4",
+	.X6 = "x6",
+	.X8 = "x8",
 }
 
 // The value as the menu shows it.
@@ -474,21 +479,160 @@ apply_picture :: proc() {
 	picture_effects_apply()
 }
 
-// HD-2D on sets its look's values, off puts them back to the defaults.
+// Picture presets: one choice that sets the picture's effects at once (the
+// Painel's first Graphics row). Colour-blind, flashes, text size, upscales
+// and the display are not part of them.
+@(private)
+Picture_Preset :: enum u8 {
+	Original,
+	HD2D,
+	CRT,
+	Sharp,
+	Custom,
+}
+
+@(private)
+PICTURE_PRESET_TEXT := [Picture_Preset][2]string {
+	.Original = {"Original", "Original"},
+	.HD2D     = {"HD-2D", "HD-2D"},
+	.CRT      = {"CRT", "CRT"},
+	.Sharp    = {"NÃ­tido", "Sharp"},
+	.Custom   = {"Personalizado", "Custom"},
+}
+
+// The values a picture preset sets.
 @(private = "file")
-apply_hd2d :: proc() {
-	on := config.window_hd2d
-	config.window_tilt_shift = on ? 0.6 : 0
-	config.window_scene_glow = on ? 0.5 : 0
-	config.window_dust_motes = on ? 0.5 : 0
-	config.window_light_sprites = on ? 0.6 : 0
-	config.window_contrast = on ? 1.1 : 1
-	config.window_saturation = on ? 1.2 : 1
-	config.window_temperature = on ? 0.3 : 0
-	config.window_vignette = on
-	render.vignette = on
+Picture_Values :: struct {
+	tilt_shift, scene_glow, dust_motes, light_sprites: f64,
+	lighting, sprite_rim, point_lights, sprite_shadows: f64,
+	contrast, saturation, temperature, brightness:     f64,
+	scanlines, crt_mask, sharpen:                      f64,
+	vignette, anti_alias:                              bool,
+	pixel_art:                                         Pixel_Art,
+}
+
+@(private = "file")
+picture_values :: proc(p: Picture_Preset) -> Picture_Values {
+	v := Picture_Values {
+		contrast   = 1,
+		saturation = 1,
+	}
+	#partial switch p {
+	case .HD2D:
+		v.tilt_shift = 0.6
+		v.scene_glow = 0.5
+		v.dust_motes = 0.5
+		v.light_sprites = 0.6
+		v.lighting = 0.6
+		v.sprite_rim = 0.5
+		v.sprite_shadows = 0.6
+		v.point_lights = 0.7
+		v.contrast = 1.1
+		v.saturation = 1.2
+		v.temperature = 0.3
+		v.vignette = true
+	case .CRT:
+		v.scanlines = 0.5
+		v.crt_mask = 0.5
+	case .Sharp:
+		v.sharpen = 0.5
+		v.anti_alias = true
+		v.pixel_art = .Sprites
+	}
+	return v
+}
+
+@(private = "file")
+picture_values_of :: proc(c: ^Config) -> Picture_Values {
+	return {
+		tilt_shift    = c.window_tilt_shift,
+		scene_glow    = c.window_scene_glow,
+		dust_motes    = c.window_dust_motes,
+		light_sprites = c.window_light_sprites,
+		lighting      = c.window_lighting,
+		sprite_rim    = c.window_sprite_rim,
+		sprite_shadows = c.window_sprite_shadows,
+		point_lights  = c.window_point_lights,
+		contrast      = c.window_contrast,
+		saturation    = c.window_saturation,
+		temperature   = c.window_temperature,
+		brightness    = c.window_brightness,
+		scanlines     = c.window_scanlines,
+		crt_mask      = c.window_crt_mask,
+		sharpen       = c.window_sharpen,
+		vignette      = c.window_vignette,
+		anti_alias    = c.window_anti_alias,
+		pixel_art     = c.window_pixel_art,
+	}
+}
+
+@(private = "file")
+picture_values_equal :: proc(a, b: Picture_Values) -> bool {
+	near :: proc(x, y: f64) -> bool {return abs(x - y) < 0.001}
+	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.pixel_art == b.pixel_art
+}
+
+// The picture preset the config now matches.
+@(private)
+picture_preset_now :: proc() -> Picture_Preset {
+	now := picture_values_of(&config)
+	for p in Picture_Preset.Original ..= Picture_Preset.Sharp {
+		if picture_values_equal(now, picture_values(p)) {
+			return p
+		}
+	}
+	return .Custom
+}
+
+// Set a picture preset's values (or, with defaults, the built-in ones),
+// apply them and mark the options changed.
+@(private)
+picture_preset_apply :: proc(p: Picture_Preset, changed: []bool, defaults: ^Config = nil) {
+	v := defaults != nil ? picture_values_of(defaults) : picture_values(p)
+	old := config
+	config.window_tilt_shift = v.tilt_shift
+	config.window_scene_glow = v.scene_glow
+	config.window_dust_motes = v.dust_motes
+	config.window_light_sprites = v.light_sprites
+	config.window_lighting = v.lighting
+	config.window_sprite_rim = v.sprite_rim
+	config.window_sprite_shadows = v.sprite_shadows
+	config.window_point_lights = v.point_lights
+	config.window_contrast = v.contrast
+	config.window_saturation = v.saturation
+	config.window_temperature = v.temperature
+	config.window_brightness = v.brightness
+	config.window_scanlines = v.scanlines
+	config.window_crt_mask = v.crt_mask
+	config.window_sharpen = v.sharpen
+	config.window_vignette = v.vignette
+	config.window_anti_alias = v.anti_alias
+	config.window_pixel_art = v.pixel_art
+	render.vignette = v.vignette
 	apply_adjust()
+	apply_sharpen()
 	picture_effects_apply()
+	// Mark the options whose field changed.
+	for o, i in options {
+		offset: uintptr
+		size: int
+		switch f in o.value {
+		case ^bool: offset, size = uintptr(f) - uintptr(&config), size_of(f^)
+		case ^f64: offset, size = uintptr(f) - uintptr(&config), size_of(f^)
+		case ^int: offset, size = uintptr(f) - uintptr(&config), size_of(f^)
+		case ^host.Scale_Mode, ^host.Filter, ^host.Detail, ^host.Aspect, ^host.Window_Size, ^Enemy_AI, ^Ko_Hp_Loss, ^Language, ^Colorblind:
+			continue
+		case ^Pixel_Art: offset, size = uintptr(f) - uintptr(&config), size_of(f^)
+		}
+		a := ([^]u8)(uintptr(&config) + offset)
+		b := ([^]u8)(uintptr(&old) + offset)
+		for k in 0 ..< size {
+			if a[k] != b[k] {
+				changed[i] = true
+				break
+			}
+		}
+	}
 }
 
 @(private = "file")
@@ -667,6 +811,10 @@ picture_effects_apply :: proc() {
 	render.reduce_flashes = config.window_reduce_flashes
 	render.pixel_art = i32(config.window_pixel_art)
 	render.light_sprites = i32(config.window_light_sprites * 256)
+	render.scene_light = f32(config.window_lighting)
+	render.sprite_rim = f32(config.window_sprite_rim)
+	render.sprite_shadows = f32(config.window_sprite_shadows)
+	render.point_lights = f32(config.window_point_lights)
 }
 
 // Colour-blind correction (render.adjust_set's colorblind).

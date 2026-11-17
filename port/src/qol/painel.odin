@@ -4,20 +4,26 @@
 // option table as the Setting screen's Extras and Screen pages and the game's
 // Options screen (options.odin), so a change made in one shows in the other.
 // It regroups that table into a few tabs (Graphics, Gameplay, Battle,
-// Controls), each split into headed sections.
+// Controls, Accessibility, Guide), each split into headed sections.
 //
 // It is host-side drawing, in the 8x8 OSD font on the 640x480 overlay, since
 // the game's own window and text routines only run while the game does.
 //
 // Pad: L1/R1 (or L2/R2) turn the tabs, Up/Down choose a row, Left/Right
-// change it, Cross flips a toggle, Square resets the row to its default,
+// change it (Cross changes nothing), Square resets the row to its default,
 // Triangle resets the tab; Circle, Start or F1 close it, writing the changed
 // options to the config file. Keyboard: the pad's keys (Q and R turn the
-// tabs), plus PageUp/PageDown and 1-4. Mouse: click a tab, a row (left raises
-// or flips, right lowers) or a button; the wheel scrolls the rows.
+// tabs), plus PageUp/PageDown and 1-6. Mouse: click a tab, a row (left raises
+// or flips, right lowers) or a button; the wheel scrolls the rows, and the
+// scrollbar at their right is clicked or dragged.
+//
+// Debug: BOF4_PAINEL=<tab>[:<present>] opens it on tab n (1-6) at that
+// present (default 120).
 package qol
 
 import "core:fmt"
+import "core:os"
+import "core:strconv"
 import "core:strings"
 import "core:time"
 import sdl "vendor:sdl2"
@@ -34,6 +40,7 @@ Tab :: enum u8 {
 	Gameplay,
 	Battle,
 	Controls,
+	Access,
 	Guide,
 }
 
@@ -43,6 +50,7 @@ TAB_NAMES := [Tab]string {
 	.Gameplay = "JOGO",
 	.Battle   = "BATALHA",
 	.Controls = "CONTROLES",
+	.Access   = "ACESSIBILIDADE",
 	.Guide    = "GUIA",
 }
 
@@ -87,6 +95,11 @@ HINT_Y :: BOX_Y + BOX_H - 44
 BUTTONS_Y :: BOX_Y + BOX_H - 24
 @(private = "file")
 SLIDER_W :: 72
+// The scrollbar: its width, and the gap left between it and the values.
+@(private = "file")
+SCROLL_W :: 4
+@(private = "file")
+SCROLL_GAP :: 6
 
 @(private = "file")
 COL_BACK :: 0xf0121a18
@@ -142,6 +155,8 @@ Line :: struct {
 HEADING_LINE :: -1
 @(private = "file")
 PRESET_LINE :: -2
+@(private = "file")
+PICTURE_PRESET_LINE :: -3
 
 @(private = "file")
 LINES_MAX :: OPTION_COUNT + 16
@@ -162,6 +177,16 @@ painel: struct {
 	closing:    bool, // a click asked to close (on the next tick)
 	tabs:       [Tab]Rect, // where the last draw put each tab
 	buttons:    [Button]Rect,
+	// The scrollbar the last draw showed (w 0: none): its track, the lines
+	// in all and shown, and the pointer's offset in the thumb while dragged.
+	bar:        Rect,
+	bar_count:  int,
+	bar_shown:  int,
+	dragging:   bool,
+	grab:       int,
+	// BOF4_PAINEL: open on this tab at this present (debug).
+	debug_tab:  int,
+	debug_at:   int,
 	next_pad:   proc(held: u16) -> u16,
 	next_key:   proc(k: sdl.KeyboardEvent) -> bool,
 }
@@ -175,12 +200,30 @@ painel_init :: proc() -> bool {
 	host.key_hook = painel_key
 	host.menu_tick = painel_tick
 	host.menu_mouse = painel_mouse
+	painel.debug_tab = -1
+	if spec, found := os.lookup_env("BOF4_PAINEL", context.temp_allocator); found {
+		tab, _, at := strings.partition(spec, ":")
+		n, ok := strconv.parse_int(tab)
+		if ok && n >= 1 && n <= TABS {
+			painel.debug_tab = n - 1
+			painel.debug_at = 120
+			if a, ok2 := strconv.parse_int(at); ok2 {
+				painel.debug_at = a
+			}
+		}
+	}
 	return true
 }
 
 // Which tab an option goes on, and the heading of its section there.
 @(private = "file")
 place :: proc(o: Option) -> (Tab, string) {
+	switch {
+	case o.section == "window" && (o.key == "colorblind" || o.key == "reduce_flashes"),
+	     o.section == "text" && o.key == "font_scale",
+	     o.section == "camera" && o.key == "screen_shake":
+		return .Access, "Acessibilidade"
+	}
 	if o.page == .Picture {
 		return .Graphics, "Imagem"
 	}
@@ -237,6 +280,11 @@ build_tabs :: proc() {
 			painel.lines[tab][n^] = {option = -1, head = head}
 			n^ += 1
 			last[tab] = head
+			// The picture preset row leads the Picture section.
+			if head == "Imagem" {
+				painel.lines[tab][n^] = {option = PICTURE_PRESET_LINE}
+				n^ += 1
+			}
 		}
 		painel.lines[tab][n^] = {option = i}
 		n^ += 1
@@ -267,6 +315,12 @@ painel_vblank :: proc() {
 	if host.menu_open {
 		return
 	}
+	if painel.debug_tab >= 0 && int(host.host_presents()) >= painel.debug_at {
+		painel.tab = Tab(painel.debug_tab)
+		painel.debug_tab = -1
+		painel_open()
+		return
+	}
 	held := host.pad_buttons()
 	both := held & (host.PAD_SELECT | host.PAD_START) == host.PAD_SELECT | host.PAD_START
 	if both && !painel.combo_held {
@@ -292,7 +346,7 @@ painel_pad :: proc(held: u16) -> u16 {
 }
 
 // host.key_hook: F1 opens or closes the Painel; while it is open PageUp,
-// PageDown and 1-4 pick the tabs.
+// PageDown and 1-6 pick the tabs.
 @(private = "file")
 painel_key :: proc(k: sdl.KeyboardEvent) -> bool {
 	sc := k.keysym.scancode
@@ -406,9 +460,6 @@ painel_tick :: proc() {
 	if pressed & host.PAD_LEFT != 0 {
 		change(-1)
 	}
-	if pressed & host.PAD_CROSS != 0 && (current() == PRESET_LINE || option_toggles(options[current()])) {
-		change(1)
-	}
 	if pressed & host.PAD_SQUARE != 0 {
 		press(.Reset_Row)
 	}
@@ -429,6 +480,14 @@ painel_mouse :: proc(ev: sdl.Event) {
 			row_step(ev.wheel.y > 0 ? -1 : 1)
 		}
 	case .MOUSEMOTION:
+		if painel.dragging {
+			if ev.motion.state & sdl.BUTTON_LMASK == 0 {
+				painel.dragging = false
+				return
+			}
+			scroll_to(int(ev.motion.y) - painel.grab)
+			break
+		}
 		if painel.tab == .Guide {
 			return
 		}
@@ -437,8 +496,25 @@ painel_mouse :: proc(ev: sdl.Event) {
 			return
 		}
 		painel.row[painel.tab] = r
+	case .MOUSEBUTTONUP:
+		painel.dragging = false
+		return
 	case .MOUSEBUTTONDOWN:
 		x, y := int(ev.button.x), int(ev.button.y)
+		// The scrollbar (a few pixels wider than drawn, to be easy to hit):
+		// a click on the thumb grabs it, elsewhere jumps there.
+		bar := painel.bar
+		if bar.w > 0 && ev.button.button == sdl.BUTTON_LEFT && inside({bar.x - 4, bar.y, bar.w + 8, bar.h}, x, y) {
+			ty, th := thumb(), thumb_h()
+			if y >= ty && y < ty + th {
+				painel.grab = y - ty
+			} else {
+				painel.grab = 0
+				scroll_to(y)
+			}
+			painel.dragging = true
+			break
+		}
 		for tab in Tab {
 			if inside(painel.tabs[tab], x, y) {
 				painel.tab = tab
@@ -461,10 +537,75 @@ painel_mouse :: proc(ev: sdl.Event) {
 	}
 }
 
+// The scrollbar's thumb: its height and where its top is now.
+@(private = "file")
+thumb_h :: proc() -> int {
+	b := painel.bar
+	return max(b.h * painel.bar_shown / max(painel.bar_count, 1), 6)
+}
+
+@(private = "file")
+thumb :: proc() -> int {
+	b := painel.bar
+	most := max(painel.bar_count - painel.bar_shown, 1)
+	return b.y + (b.h - thumb_h()) * min(bar_top(), most) / most
+}
+
+// The first line shown of the list the scrollbar is on.
+@(private = "file")
+bar_top :: proc() -> int {
+	if painel.tab == .Guide {
+		return guide.top
+	}
+	return painel.top[painel.tab]
+}
+
+// Scroll so canvas y is the top of the thumb (its proportion of the track
+// becomes the first line shown), clamped; the cursor is kept in view.
+@(private = "file")
+scroll_to :: proc(y: int) {
+	b := painel.bar
+	if b.w == 0 {
+		return
+	}
+	most := painel.bar_count - painel.bar_shown
+	span := max(b.h - thumb_h(), 1)
+	top := clamp(((y - b.y) * most + span / 2) / span, 0, most)
+	if painel.tab == .Guide {
+		guide.top = top
+		if !guide.feats {
+			guide.row = clamp(guide.row, top, top + GUIDE_ROWS - 1)
+		}
+		return
+	}
+	tab := painel.tab
+	painel.top[tab] = top
+	row := painel.row[tab]
+	if row < top {
+		painel.row[tab] = next_option(tab, top - 1, 1)
+	} else if row >= top + ROWS_SHOWN {
+		painel.row[tab] = next_option(tab, top + ROWS_SHOWN, -1)
+	}
+}
+
+// Draw a scrollbar for lines top..top+shown of count at x, from y down h
+// pixels, and keep it for the mouse; none when everything fits.
+@(private = "file")
+scrollbar :: proc(x, y, h, top, shown, count: int) {
+	if count <= shown {
+		return
+	}
+	painel.bar = {x, y, SCROLL_W, h}
+	painel.bar_count = count
+	painel.bar_shown = shown
+	font_fill(x, y, SCROLL_W, h, COL_LINE)
+	font_fill(x, thumb(), SCROLL_W, thumb_h(), painel.dragging ? COL_TEXT : COL_DIM)
+}
+
 // The option line under canvas (x, y), if any (headings do not count).
 @(private = "file")
 line_at :: proc(x, y: int) -> (int, bool) {
-	if x < BOX_X || x >= BOX_X + BOX_W || y < ROWS_Y - 3 {
+	if x < BOX_X || x >= BOX_X + BOX_W || y < ROWS_Y - 3 || (painel.bar.w > 0 && x >= painel.bar.x - 4) {
 		return 0, false
 	}
 	shown := (y - ROWS_Y + 3) / ROW_H
@@ -508,6 +649,16 @@ row_step :: proc(dir: int) {
 @(private = "file")
 change :: proc(dir: int) {
 	i := current()
+	if i == PICTURE_PRESET_LINE {
+		// Cycle the four presets; from Custom either way goes to Original.
+		now := picture_preset_now()
+		next := Picture_Preset.Original
+		if now != .Custom {
+			next = Picture_Preset((int(now) + 4 + dir) % 4)
+		}
+		picture_preset_apply(next, painel.changed[:])
+		return
+	}
 	if i == PRESET_LINE {
 		now := preset_now()
 		next: Preset = now == .Original ? .Recommended : .Original
@@ -529,6 +680,10 @@ press :: proc(b: Button) {
 		i := current()
 		if i == PRESET_LINE {
 			preset_apply(.Recommended, painel.changed[:])
+			return
+		}
+		if i == PICTURE_PRESET_LINE {
+			picture_preset_apply(.Custom, painel.changed[:], &config_defaults)
 			return
 		}
 		if option_reset(options[i]) {
@@ -625,35 +780,59 @@ painel_draw :: proc() {
 	// Tabs between the turn hints, spread evenly.
 	font_text("[Q / L1]", left, TABS_Y, COL_DIM, .Small)
 	text_right("[R / R1]", right, TABS_Y, COL_DIM, .Small)
+	// Each tab as wide as its name, the space left shared between them
+	// (the small font when the names do not fit).
 	hint_w := font_width("[Q / L1]", .Small) + 8
-	span := (right - left - 2 * hint_w) / TABS
+	tab_font: Menu_Font = .Body
+	names_w := 0
+	for tab in Tab {
+		names_w += font_width(tr(TAB_NAMES[tab], TAB_NAMES_EN[tab])) + 16
+	}
+	if names_w > right - left - 2 * hint_w {
+		tab_font = .Small
+		names_w = 0
+		for tab in Tab {
+			names_w += font_width(tr(TAB_NAMES[tab], TAB_NAMES_EN[tab]), .Small) + 16
+		}
+	}
+	gap := max((right - left - 2 * hint_w - names_w) / TABS, 0)
+	x := left + hint_w + gap / 2
 	for tab in Tab {
 		name := tr(TAB_NAMES[tab], TAB_NAMES_EN[tab])
-		cx := left + hint_w + span * int(tab) + span / 2
-		w := font_width(name) + 16
-		x := cx - w / 2
+		w := font_width(name, tab_font) + 16
+		defer x += w + gap
 		painel.tabs[tab] = {x, TABS_Y - 4, w, 18}
 		on := tab == painel.tab
 		if on {
 			font_fill(x, TABS_Y - 4, w, 18, COL_CURSOR)
 			font_fill(x, TABS_Y + 13, w, 1, COL_TOP)
 		}
-		font_text(name, x + 8, TABS_Y - 1, on ? COL_TEXT : COL_DIM)
+		font_text(name, x + 8, tab_font == .Body ? TABS_Y - 1 : TABS_Y + 1, on ? COL_TEXT : COL_DIM, tab_font)
 	}
 	font_fill(BOX_X + 8, TABS_Y + 17, BOX_W - 16, 1, COL_LINE)
 
 	tab := painel.tab
+	painel.bar = {}
 	if tab == .Guide {
 		guide_draw(left, right)
 	} else {
 	row := painel.row[tab]
 	top := painel.top[tab]
 	count := painel.line_count[tab]
+	// With a scrollbar the rows end before it.
+	right := right
+	if count > ROWS_SHOWN {
+		right = BOX_X + BOX_W - PAD_X - SCROLL_W - SCROLL_GAP
+	}
 	for r in top ..< min(count, top + ROWS_SHOWN) {
 		l := painel.lines[tab][r]
 		y := ROWS_Y + (r - top) * ROW_H
 		if l.option == PRESET_LINE {
-			draw_preset(r == row, y, left, right)
+			draw_preset(r == row, y, left, right, preset_text())
+			continue
+		}
+		if l.option == PICTURE_PRESET_LINE {
+			draw_preset(r == row, y, left, right, picture_preset_text())
 			continue
 		}
 		if l.option < 0 {
@@ -691,19 +870,23 @@ painel_draw :: proc() {
 			font_fill(sx + int(t * (SLIDER_W - 4)), y, 4, 8, COL_TEXT)
 		}
 	}
-	if top > 0 {
-		font_text("^", BOX_X + BOX_W / 2, ROWS_Y - 12, COL_DIM, .Small)
-	}
-	if top + ROWS_SHOWN < count {
-		font_text("v", BOX_X + BOX_W / 2, ROWS_Y + ROWS_SHOWN * ROW_H - 6, COL_DIM, .Small)
-	}
+	scrollbar(BOX_X + BOX_W - PAD_X - SCROLL_W, ROWS_Y - 3, ROWS_SHOWN * ROW_H, top, ROWS_SHOWN, count)
+	right = BOX_X + BOX_W - PAD_X
 
 	font_fill(BOX_X + 8, HELP_Y - 4, BOX_W - 16, 1, COL_LINE)
-	help := current() == PRESET_LINE ? tr("Original: o jogo como no PS1, sem melhorias. Recomendado: os padrões do port", "Original: the game as on the PS1, no improvements. Recommended: the port's defaults") : names_help(options[current()])
+	help: string
+	switch current() {
+	case PRESET_LINE:
+		help = tr("Original: o jogo como no PS1, sem melhorias. Recomendado: os padrões do port", "Original: the game as on the PS1, no improvements. Recommended: the port's defaults")
+	case PICTURE_PRESET_LINE:
+		help = tr("Original: sem efeitos. HD-2D: miniatura, brilho, cor quente e partículas. CRT: linhas e máscara de TV. Nítido: nitidez, antisserrilhado e pixel art.", "Original: no effects. HD-2D: miniature, glow, warm colour and dust motes. CRT: TV scanlines and mask. Sharp: sharpening, anti-aliasing and pixel art.")
+	case:
+		help = names_help(options[current()])
+	}
 	wrap(help, left, HELP_Y + 2, right - left, COL_TEXT)
 	}
 	font_text(tr("Setas mudam   L1/R1 ou Q/R: abas   Círculo, Esc ou F1: fecha", "Arrows change   L1/R1 or Q/R: tabs   Circle, Esc or F1: close"), left, HINT_Y, COL_DIM, .Small)
-	font_text(tr("X liga/desliga   Quadrado (Tab): restaura opção   Triângulo (Espaço): restaura aba", "X toggles   Square (Tab): reset option   Triangle (Space): reset tab"), left, HINT_Y + 11, COL_DIM, .Small)
+	font_text(tr("Quadrado (Tab): restaura opção   Triângulo (Espaço): restaura aba", "Square (Tab): reset option   Triangle (Space): reset tab"), left, HINT_Y + 11, COL_DIM, .Small)
 
 	// Buttons, right-aligned.
 	bx := right
@@ -772,6 +955,7 @@ TAB_NAMES_EN := [Tab]string {
 	.Gameplay = "GAMEPLAY",
 	.Battle   = "BATTLE",
 	.Controls = "CONTROLS",
+	.Access   = "ACCESSIBILITY",
 	.Guide    = "GUIDE",
 }
 
@@ -802,13 +986,14 @@ head_text :: proc(head: string) -> string {
 	case "Tela": return "Display"
 	case "Opções": return "Options"
 	case "Imagem": return "Picture"
+	case "Acessibilidade": return "Accessibility"
 	}
 	return head
 }
 
 @(private = "file")
 selectable :: proc(l: Line) -> bool {
-	return l.option >= 0 || l.option == PRESET_LINE
+	return l.option >= 0 || l.option == PRESET_LINE || l.option == PICTURE_PRESET_LINE
 }
 
 @(private = "file")
@@ -818,18 +1003,29 @@ names_help :: proc(o: Option) -> string {
 }
 
 @(private = "file")
-draw_preset :: proc(on: bool, y, left, right: int) {
+draw_preset :: proc(on: bool, y, left, right: int, value: string) {
 	if on {
 		font_fill(BOX_X + 8, y - 3, BOX_W - 16, ROW_H, COL_CURSOR)
 		font_fill(BOX_X + 8, y - 3, 2, ROW_H, COL_TOP)
 	}
 	font_text(tr("Predefinição", "Preset"), left + 8, y - 2, COL_HEAD)
-	names := PRESET_TEXT[preset_now()]
-	value := tr(names[0], names[1])
+	value := value
 	if on {
 		value = strings.concatenate({"<  ", value, "  >"}, context.temp_allocator)
 	}
 	text_right(value, right, y - 2, COL_HEAD)
+}
+
+@(private = "file")
+preset_text :: proc() -> string {
+	names := PRESET_TEXT[preset_now()]
+	return tr(names[0], names[1])
+}
+
+@(private = "file")
+picture_preset_text :: proc() -> string {
+	names := PICTURE_PRESET_TEXT[picture_preset_now()]
+	return tr(names[0], names[1])
 }
 
 @(private = "file")
@@ -926,6 +1122,7 @@ guide_draw :: proc(left, right: int) {
 		font_text(beast_name(&bestiary.beasts[r]), left + 4, y - 2, COL_TEXT)
 	}
 	font_text(fmt.tprintf("%d", bestiary.count), left + 4, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
+	scrollbar(BOX_X + 8 + GUIDE_LIST_W + 2, ROWS_Y - 3, GUIDE_ROWS * ROW_H, guide.top, GUIDE_ROWS, bestiary.count)
 	x := BOX_X + 8 + GUIDE_LIST_W + 16
 	font_fill(x - 8, ROWS_Y - 4, 1, GUIDE_ROWS * ROW_H, COL_LINE)
 
@@ -1017,6 +1214,7 @@ feats_draw :: proc(left, right: int) {
 	font_text(fmt.tprintf("%s  %d / %d", tr("Conquistas", "Achievements"), achievements_unlocked(), ACHIEVEMENT_COUNT), left + 4, ROWS_Y - 4, COL_HEAD)
 	font_text(tr("□ Bestiário", "□ Bestiary"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
 	y := ROWS_Y + ROW_H + 6
+	scrollbar(right - SCROLL_W, y - 3, (GUIDE_ROWS - 1) * ROW_H, guide.top, GUIDE_ROWS - 1, ACHIEVEMENT_COUNT)
 	n := 0
 	for pass in 0 ..< 2 {
 		for a, i in ACHIEVEMENTS {
