@@ -33,6 +33,28 @@ the community around them.
   nothing derived from the game is distributed. The page's Download button
   already picks that file out of the newest release by itself.
 
+### Interface art
+
+- The words painted into the interface art are erased by a tool now, not by
+  hand. With the TrueType font on, the port redraws a word over the picture
+  it came from, so the painted one has to go, or the two show through each
+  other. `tools/assets/ui_clean.py` takes the boxes the texture dump writes
+  beside each sheet (or, where there are none, the port's own label table),
+  and inside a box it tells a letter from what it sits on by shape rather
+  than colour: a patch of one colour that is broad, or that runs the whole
+  way across the region, or that is a long thin band, or that holds a quarter
+  of it, is the plate; nothing at all is never ink; the rest is a letter.
+  What the letters covered is read back along the row and then the column, so
+  a gradient, a border or a bar crossing the box survives.
+- 93 pictures cleaned this way, taking the folder the game loads from 26 to
+  118. The tool was measured against the 27 that had already been cleaned by
+  hand: 11 come out pixel for pixel the same, 6 needed no change, and the
+  rest differ in the colour chosen for the hole, not in a word left behind.
+  The dialogue font's own sheets are left alone, since the TrueType letters
+  are drawn from them.
+- The art itself is not in the repository, because it is derived from the
+  game's own: the tool rebuilds the clean set from any player's dump.
+
 ### Writing
 
 - The em dash and the semicolon are gone from the prose of the README, the
