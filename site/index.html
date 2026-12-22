@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yorae Project — Breath of Fire IV, native on your PC</title>
+<meta name="description" content="A native PC port of Breath of Fire IV (PlayStation) built by static recompilation. Real widescreen, HD-2D lighting, texture packs and a Brazilian Portuguese translation. Not an emulator. Bring your own disc.">
+<meta name="theme-color" content="#07090a">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://richenberg.github.io/yorae-project/">
+<link rel="icon" type="image/png" href="assets/img/icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Yorae Project — Breath of Fire IV, native on your PC">
+<meta property="og:description" content="Breath of Fire IV recompiled to a real Windows program. Real widescreen, HD-2D lighting, texture packs. No emulator.">
+<meta property="og:url" content="https://richenberg.github.io/yorae-project/">
+<meta property="og:image" content="https://richenberg.github.io/yorae-project/assets/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css">
+<noscript><style>
+  /* without the script: the pairs stack, and the script-filled blocks go */
+  .compare { display: grid; gap: 2px; aspect-ratio: auto; }
+  .compare img, .compare .cmp-b { position: static; clip-path: none; height: auto; aspect-ratio: 16/9; }
+  .compare input, .cmp-seam { display: none; }
+  .compare figcaption { position: static; grid-row: 3; }
+  .gallery, .releases { display: none; }
+</style></noscript>
+</head>
+<body>
+
+<a class="skip" href="#download">Skip to download</a>
+
+<header class="bar" id="bar">
+  <a class="bar-brand" href="#top" aria-label="Yorae Project — home">
+    <img class="bar-logo" src="assets/img/wordmark-sm.webp"
+         alt="Yorae Project" width="300" height="156">
+  </a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="#features">Features</a>
+    <a href="#gallery">Gallery</a>
+    <a href="#install">Install</a>
+    <a href="#notes">Changelog</a>
+    <a href="#source">Source</a>
+  </nav>
+  <a class="btn btn-sm" href="#download">Download</a>
+</header>
+
+<!-- ───────────────────────────── hero ───────────────────────────── -->
+<section class="hero side-a" id="top">
+  <div class="hero-video" aria-hidden="true">
+    <iframe
+      title="Gameplay footage"
+      src="https://www.youtube-nocookie.com/embed/03r_dpZ-mGg?autoplay=1&mute=1&controls=0&loop=1&playlist=03r_dpZ-mGg&playsinline=1&modestbranding=1&rel=0&start=30&iv_load_policy=3"
+      allow="autoplay; encrypted-media" frameborder="0" tabindex="-1"></iframe>
+  </div>
+  <div class="hero-veil" aria-hidden="true"></div>
+  <div class="hero-wash" aria-hidden="true">
+    <img src="assets/img/emblem.png" alt="" width="440" height="380" fetchpriority="low">
+  </div>
+  <div class="motes" aria-hidden="true"></div>
+  <div class="hero-seam" aria-hidden="true"><span class="seam-node"></span></div>
+
+  <figure class="hero-crest">
+    <img src="assets/img/emblem.png" alt="The Yorae Project emblem: a dragon over flame"
+         width="440" height="380" fetchpriority="high">
+    <figcaption>
+      <img class="wordmark-img" src="assets/img/wordmark.webp"
+           alt="Yorae Project" width="900" height="469" fetchpriority="high">
+      <span class="rule"></span>
+      <span class="wordmark-sub">Breath of Fire IV</span>
+    </figcaption>
+  </figure>
+
+  <div class="hero-inner">
+    <p class="eyebrow">I · Download</p>
+    <h1 class="display">Breath&nbsp;of&nbsp;Fire&nbsp;IV,<br>native on your PC</h1>
+    <p class="lede">
+      Yorae turns your own copy of the PlayStation disc into a real Windows
+      program, and draws it with Vulkan in true widescreen.
+      <strong>No emulator.</strong>
+    </p>
+
+    <p class="cta-row">
+      <a class="btn btn-gold" id="download" href="https://github.com/richenberg/yorae-project/releases/latest" data-release-url>Download Setup</a>
+      <a class="btn" href="#install">How to install</a>
+      <a class="btn" href="https://github.com/richenberg/yorae-project">Source on GitHub</a>
+    </p>
+
+    <dl class="facts">
+      <div class="fact">
+        <dt>Newest release</dt>
+        <dd><span data-release-name>Yorae v1.0.0</span>
+          <small data-release-date>21 Dec 2026</small></dd>
+        <dd class="fact-side"><a href="#notes">What changed ›</a></dd>
+      </div>
+      <div class="fact">
+        <dt>For Windows</dt>
+        <dd><span data-asset-name>YoraeSetup.exe</span>
+          <small>Setup fetches the build tools by itself.</small></dd>
+      </div>
+    </dl>
+
+    <p class="reqs">
+      Windows 10 or 11 · a Vulkan 1.3 graphics card · 16 GB of RAM to build ·
+      <strong>your own copy of the game</strong>
+    </p>
+  </div>
+
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── features ─────────────────────────── -->
+<section class="band side-a" id="features">
+  <div class="wrap">
+    <p class="eyebrow">II · What it does</p>
+    <h2 class="display">The game, drawn again</h2>
+    <p class="lede">
+      The MIPS code becomes native PC code running on a reimplemented
+      PlayStation. Nothing here is a filter over an emulator: the renderer
+      knows what the game is drawing, so it can light it, widen it and
+      sharpen it. Drag any slider below.
+    </p>
+  </div>
+
+  <article class="feature wrap">
+    <div class="feature-text">
+      <h3>Real widescreen, up to 32:9</h3>
+      <p>
+        The 3D camera genuinely sees wider — it is not a stretch or a crop.
+        The 2D layer keeps its shape and the battle HUD is narrowed back, so
+        text stays square at every aspect from 4:3 to ultrawide.
+      </p>
+      <ul class="ticks">
+        <li>4:3, 16:10, 16:9, 21:9, 32:9, or the monitor's own</li>
+        <li>Any window size up to 3840&times;2160</li>
+        <li>Menus and the title keep 4:3 over their own backdrop</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="shots/aspect-43.webp" alt="The game in its original 4:3 frame" width="1280" height="960" loading="lazy">
+      <img class="cmp-b" src="shots/aspect-169.webp" alt="The same place in 16:9 widescreen" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Compare 4:3 with widescreen">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>4:3</span><span>Widescreen</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap reverse">
+    <div class="feature-text">
+      <h3>HD-2D lighting</h3>
+      <p>
+        The scenery is shaded by its own geometry under a sun fixed in the
+        world. The game's own glowing draws — torches, campfires, braziers —
+        become real lights, and sprites take the light of the ground they
+        stand on.
+      </p>
+      <ul class="ticks">
+        <li>Tilt-shift, scene glow, dust motes, warm grade, vignette</li>
+        <li>Contact shadows, torch shadows, body-shaped character shadows</li>
+        <li>Every piece is a slider from 0 to 1 — or off</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="shots/hd2d-off.webp" alt="A harbour town of stilt houses with HD-2D off" width="1920" height="1080" loading="lazy">
+      <img class="cmp-b" src="shots/hd2d-on.webp" alt="The same harbour town with HD-2D lighting on" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Compare HD-2D off with HD-2D on">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>Off</span><span>HD-2D</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap">
+    <div class="feature-text">
+      <h3>Sky, weather and water</h3>
+      <p>
+        God rays stand on the real height of the ground they fall on. Cloud
+        shadows follow the floor under them. Rivers and the sea mirror the
+        scene above. Each effect is switched on per map, so a cave gets none
+        of it.
+      </p>
+      <ul class="ticks">
+        <li>God rays, cloud shadows, canopy shadows, falling leaves</li>
+        <li>Heat haze over the desert</li>
+        <li>Water reflections</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="shots/water-off.webp" alt="A pier over flat water, as on the disc" width="1920" height="1080" loading="lazy">
+      <img class="cmp-b" src="shots/water-on.webp" alt="The same pier, its walkways mirrored in the water" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Compare flat water with reflections">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>Disc</span><span>Reflections</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap reverse">
+    <div class="feature-text">
+      <h3>Lights in the dark</h3>
+      <p>
+        Fires light the walls around them and throw the scenery's shadow,
+        marched through the depth buffer. What the game drew as a flat orange
+        sprite now has a room to light.
+      </p>
+      <ul class="ticks">
+        <li>Automatic point lights from the game's own glowing draws</li>
+        <li>Torch shadows blocked by tents, crates and walls</li>
+        <li>Bloom on effects, radiant glow</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="shots/torches-off.webp" alt="A cave with the game's own lighting" width="1920" height="1080" loading="lazy">
+      <img class="cmp-b" src="shots/torches-on.webp" alt="The same cave lit by its fires" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Compare cave lighting off and on">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>Off</span><span>Lit</span></figcaption>
+    </figure>
+  </article>
+
+  <div class="wrap grid-3">
+    <article class="card">
+      <img src="shots/crt.webp" alt="A desert town under the CRT filter" width="1920" height="1080" loading="lazy">
+      <h3>Filters, including CRT</h3>
+      <p>
+        FidelityFX CAS sharpening, FXAA, a pixel-art scaler, scanlines and an
+        aperture mask — and a mode that puts the CRT on the 2D layer only,
+        leaving the 3D scenery clean.
+      </p>
+    </article>
+    <article class="card">
+      <img src="shots/preset-cinema.webp" alt="A painted stone plaza under the Cinema preset" width="1920" height="1080" loading="lazy">
+      <h3>Presets you can edit</h3>
+      <p>
+        HD-2D, HD-2D soft and strong, CRT, Sharp, Cinema, Vivid, Soft, and
+        Original. They are plain files in <code>presets/</code>, so you can
+        change one, delete it, or share your own.
+      </p>
+    </article>
+    <article class="card">
+      <img src="shots/desert.webp" alt="Heat haze over the south desert" width="1920" height="1080" loading="lazy">
+      <h3>Up to 9&times; resolution</h3>
+      <p>
+        The scene is drawn at up to nine times the PlayStation's 320&times;240
+        by a Vulkan renderer that keeps the picture on the GPU. 4&times; by
+        default, 6&times; for 1440p, 8&times; for 4K.
+      </p>
+    </article>
+  </div>
+
+  <article class="feature wrap">
+    <div class="feature-text">
+      <h3>An options panel, not an ini file</h3>
+      <p>
+        <kbd>F1</kbd>, or L3 on a controller, opens a panel with mouse,
+        keyboard and pad. Every change is applied to the paused picture at
+        once, so you can judge a slider while you move it — and drag the panel
+        aside to see what it did.
+      </p>
+      <ul class="ticks">
+        <li>Picture, Display, Sound, Gameplay, Text, Controls, Accessibility</li>
+        <li>A Guide tab: bestiary, 33 achievements, fishing records</li>
+        <li>English or Brazilian Portuguese, set apart from the game's own</li>
+      </ul>
+    </div>
+    <figure class="shot">
+      <img src="shots/panel-en.webp" alt="The options panel open over a harbour town" width="1920" height="1080" loading="lazy">
+      <figcaption>The panel over a harbour town. It is also in Portuguese.</figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap reverse">
+    <div class="feature-text">
+      <h3>Brazilian Portuguese, in a real font</h3>
+      <p>
+        The dialogue, item, skill and enemy names translated and drawn in
+        TrueType, so they stay crisp at any resolution. Words painted into the
+        art — the title screen, the world map's place names, the battle HUD —
+        are redrawn too, keeping the art around them.
+      </p>
+      <ul class="ticks">
+        <li>Subtitles for the opening movie's Japanese voice lines</li>
+        <li>Names glued together to fit the game's blocks are spaced again</li>
+        <li>Adjustable text size</li>
+      </ul>
+    </div>
+    <figure class="shot">
+      <img src="shots/text-pt.webp" alt="A dialogue box in Brazilian Portuguese" width="1920" height="1080" loading="lazy">
+      <figcaption>Portuguese dialogue, drawn in TrueType.</figcaption>
+    </figure>
+  </article>
+
+  <div class="wrap grid-3">
+    <article class="card plain">
+      <h3>Texture packs</h3>
+      <p>
+        Upscaled PNGs drawn in full colour on the GPU, sub-texel precise. A
+        collector runs the game over every map, fight, boss, spell and menu
+        and writes each texture once, sorted by kind. <kbd>F9</kbd> shows you
+        which ones are on screen.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Restored content</h3>
+      <p>
+        The Dengeki store cut from the US release, the Noritake's Town test
+        village, the items US shops stopped selling, and the Identify skill.
+        Each one is an option, off unless you want it.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Quality of life</h3>
+      <p>
+        Turbo, scene skip, instant doors and loading, seamless towns, repeat
+        last battle action, photo mode, a speedrun timer with LiveSplit
+        output, save anywhere, autosave, 33 achievements and
+        RetroAchievements.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Accessibility</h3>
+      <p>
+        Colour-blind correction, reduced flashes, camera shake off, larger
+        text, and an accessibility tab that keeps them together.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Sound</h3>
+      <p>
+        The PC release's soundtrack in place of the PS1 sequences, if you own
+        it. Positional sound that leans with the camera, and a 5.1 upmix that
+        folds back down on stereo.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Battle and balance</h3>
+      <p>
+        Encounter rate, EXP and Zenny rate, enemy AI moods, combo rules, timed
+        attacks and parries, quick victory, and a battle info window showing
+        each enemy's HP and weaknesses.
+      </p>
+    </article>
+  </div>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── gallery ──────────────────────────── -->
+<section class="band side-a" id="gallery">
+  <div class="wrap">
+    <p class="eyebrow">III · Gallery</p>
+    <h2 class="display">In motion</h2>
+    <p class="lede">
+      Captured from the port itself while running the game, across different
+      presets and aspect ratios. Click a picture to see it full size.
+    </p>
+  </div>
+  <div class="wrap gallery" data-gallery>
+    <!-- filled from shots/gallery.json, with these as the fallback -->
+  </div>
+  <noscript>
+    <p class="wrap muted">
+      The gallery needs JavaScript. You can still
+      <a href="https://github.com/richenberg/yorae-project/releases/latest">download the newest release</a> or browse
+      <a href="https://github.com/richenberg/yorae-project/releases">all releases on GitHub</a>.
+    </p>
+  </noscript>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── install ──────────────────────────── -->
+<section class="band side-b" id="install">
+  <div class="wrap">
+    <p class="eyebrow">IV · Install</p>
+    <h2 class="display">Four steps to play</h2>
+    <p class="lede">
+      The installer builds the game on your machine from your own disc. That
+      takes a few minutes the first time, and nothing of Capcom's is
+      downloaded.
+    </p>
+  </div>
+
+  <ol class="steps wrap">
+    <li>
+      <span class="num">I</span>
+      <h3>Download</h3>
+      <p>Get <strong data-asset-name>YoraeSetup.exe</strong> from the latest release and run it. Windows may warn about an unsigned program; the source is public.</p>
+    </li>
+    <li>
+      <span class="num">II</span>
+      <h3>Point it at your disc</h3>
+      <p>Pick your <code>.cue</code> + <code>.bin</code> image of the US release (SLUS-01324). If you own the GOG PC release, point it at that folder too for the soundtrack.</p>
+    </li>
+    <li>
+      <span class="num">III</span>
+      <h3>Build</h3>
+      <p>It fetches the Visual Studio Build Tools and the Odin compiler, extracts the disc, recompiles the game's code and builds the port. About 10 GB of free RAM while it works.</p>
+    </li>
+    <li>
+      <span class="num">IV</span>
+      <h3>Play</h3>
+      <p>Desktop and Start menu shortcuts are made for you. From then on the same program is the launcher: quick settings, Play, and importing old saves.</p>
+    </li>
+  </ol>
+
+  <div class="wrap cols-2">
+    <div>
+      <h3 class="mini">Before you start</h3>
+      <dl class="defs">
+        <dt>Windows</dt><dd>10 or 11, 64-bit.</dd>
+        <dt>Graphics</dt><dd>A Vulkan 1.3 driver with dynamic rendering local read and 64-bit shader integers. Without one the port draws in software.</dd>
+        <dt>Memory</dt><dd>About 10 GB free while building; much less to play.</dd>
+        <dt>Disk</dt><dd>A few GB, plus room for the disc image you already have.</dd>
+        <dt>The game</dt><dd>Your own copy of the US disc, ripped as a <code>.cue</code> with raw 2352-byte <code>.bin</code> tracks.</dd>
+      </dl>
+    </div>
+    <div>
+      <h3 class="mini">Bring your own game</h3>
+      <p>
+        This project contains <strong>no game code, art or sound</strong>.
+        Everything is generated on your machine from the disc you own. The
+        installer will not work without one, and we cannot help you find one.
+      </p>
+      <h3 class="mini">Already playing?</h3>
+      <p>
+        Run the installer again over the same folder, or press Update in the
+        launcher. Your saves, settings and presets stay where they are.
+      </p>
+      <h3 class="mini">Linux and macOS</h3>
+      <p>
+        Upstream builds and runs on Linux, and this fork's code is the same;
+        only the installer and launcher are Windows-only. Build it by hand
+        with <code>setup.sh</code>. macOS is untested.
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── changelog ────────────────────────── -->
+<section class="band side-b" id="notes">
+  <div class="wrap">
+    <p class="eyebrow">V · What's new</p>
+    <h2 class="display">Update notes</h2>
+    <p class="lede">Newest first. Each release includes everything before it.</p>
+  </div>
+  <div class="wrap releases" data-releases>
+    <p class="muted">Reading the release list…</p>
+  </div>
+  <noscript>
+    <p class="wrap muted">
+      Release notes are on the
+      <a href="https://github.com/richenberg/yorae-project/releases">GitHub releases page</a>, where you can also
+      <a href="https://github.com/richenberg/yorae-project/releases/latest">download the newest Setup</a>.
+    </p>
+  </noscript>
+  <p class="wrap"><a class="btn" href="https://github.com/richenberg/yorae-project/blob/main/CHANGELOG.md">Full changelog</a></p>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── source ───────────────────────────── -->
+<section class="band side-b" id="source">
+  <div class="wrap">
+    <p class="eyebrow">VI · Developers</p>
+    <h2 class="display">The source is open</h2>
+    <p class="lede">
+      GPL-3.0. The port is written in <a href="https://odin-lang.org/">Odin</a>,
+      on top of a reimplemented PlayStation — CPU, GTE, GPU, SPU, CD-ROM,
+      MDEC, XA, pads and memory cards — with no emulator core and no BIOS
+      image. The reverse-engineering notes in <code>docs/</code> record what
+      is known about the field engine, maps, story flags, battle, text and
+      graphics, with addresses.
+    </p>
+    <p class="cta-row">
+      <a class="btn btn-gold" href="https://github.com/richenberg/yorae-project">Browse the source</a>
+      <a class="btn" href="https://github.com/richenberg/yorae-project/issues">Report a problem</a>
+      <a class="btn" href="https://github.com/plaught-armor/bof4-recomp">Upstream project</a>
+    </p>
+    <p class="muted small">
+      Built on <a href="https://github.com/plaught-armor/bof4-recomp">plaught-armor/bof4-recomp</a>,
+      which did the recompilation this all stands on.
+    </p>
+  </div>
+</section>
+
+<footer class="foot">
+  <nav class="wrap foot-nav" aria-label="Footer">
+    <a href="#download">Download</a>
+    <a href="#features">Features</a>
+    <a href="#gallery">Gallery</a>
+    <a href="#install">Install</a>
+    <a href="#notes">Changelog</a>
+    <a href="https://github.com/richenberg/yorae-project">GitHub</a>
+    <a href="https://github.com/richenberg/yorae-project/releases">All releases</a>
+  </nav>
+  <div class="wrap foot-community">
+    <h3>Community</h3>
+    <p>
+      Questions, bug reports and test builds live on Discord, in the
+      project's own channels.
+    </p>
+    <p class="cta-row">
+      <a class="btn btn-sm" href="https://discord.gg/y8JbC4UEYw"
+         rel="noopener">Join the Discord</a>
+    </p>
+  </div>
+  <p class="wrap legal">
+    <em>Breath of Fire IV</em> is &copy; Capcom. The Yorae Project is a fan
+    project, not affiliated with or endorsed by Capcom, and distributes no
+    game code, art or sound. Licensed under GPL-3.0.
+  </p>
+</footer>
+
+<dialog class="lightbox" data-lightbox aria-label="Picture, full size">
+  <div class="lightbox-frame">
+    <img alt="">
+    <button class="lightbox-nav lightbox-prev" type="button" aria-label="Previous picture">&#8249;</button>
+    <button class="lightbox-nav lightbox-next" type="button" aria-label="Next picture">&#8250;</button>
+    <button class="lightbox-close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <div class="lightbox-bar">
+    <p class="lightbox-cap"></p>
+  </div>
+</dialog>
+
+<script src="assets/js/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,974 @@
+/* Yorae Project — "The Two Halves".
+   Ryu and Fou-Lu are two halves of the same god, and the game alternates
+   between them until they meet. The page is built on that seam: cold jade
+   ink on one side, imperial red and old gold on the other, and a living
+   line between them that returns as the section divider and as the handle
+   of every before/after pair. */
+
+:root {
+  /* ink */
+  --ink:        #07090a;
+  --ink-2:      #0c1011;
+  --ink-3:      #121718;
+  --line:       #242c2d;
+  --line-cool:  #2d4a45;
+  --line-warm:  #4a2f22;
+
+  /* Ryu — the cold half */
+  --jade:       #74d2b8;
+  --jade-lit:   #b5ead9;
+  --jade-deep:  #2b7a69;
+
+  /* Fou-Lu — the warm half */
+  --ember:      #e8784e;
+  --ember-lit:  #f6b393;
+  --imperial:   #b23a2b;
+  --gold:       #d9b25f;
+  --gold-lit:   #f2dca2;
+
+  --bone:       #f6f1e6;
+  --text:       #e6e4dd;
+  --text-dim:   #a9aca5;
+  --text-faint: #8a8e88;
+
+  --display: "Playfair Display", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  --wrap: 1180px;
+  --pad: clamp(1.25rem, 4vw, 3rem);
+  --radius: 2px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font: 400 16px/1.7 var(--body);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: var(--gold); text-decoration: none; }
+a:hover { color: var(--gold-lit); text-decoration: underline; }
+
+button, a, [role="button"] { touch-action: manipulation; }
+button { user-select: none; -webkit-user-select: none; }
+
+:focus-visible { outline: 2px solid var(--jade); outline-offset: 3px; }
+
+code, kbd {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: .86em;
+}
+code { color: var(--jade-lit); }
+kbd {
+  border: 1px solid var(--line-cool);
+  border-bottom-width: 2px;
+  border-radius: var(--radius);
+  padding: .05em .4em;
+  background: #000;
+  color: var(--jade-lit);
+}
+
+.wrap { max-width: var(--wrap); margin-inline: auto; padding-inline: var(--pad); }
+
+.skip {
+  position: absolute; left: -9999px;
+  background: var(--bone); color: #000; padding: .6rem 1rem; z-index: 100;
+}
+.skip:focus { left: 1rem; top: 1rem; }
+
+/* ─────────────────────────── type ─────────────────────────── */
+
+.display {
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1.07;
+  letter-spacing: -.015em;
+  margin: 0 0 1rem;
+  color: #f7f3ea;
+}
+h1.display { font-size: clamp(2.4rem, 6vw, 4.3rem); }
+.hero h1.display { font-size: clamp(2rem, 4vw, 3.05rem); margin-bottom: .75rem; }
+h2.display { font-size: clamp(1.95rem, 4.4vw, 3.1rem); }
+
+h3 {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 1.5rem;
+  line-height: 1.24;
+  margin: 0 0 .6rem;
+  color: #f3efe5;
+}
+h3.mini {
+  font-family: var(--body);
+  font-size: .76rem;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--jade);
+  margin-top: 2rem;
+}
+h3.mini:first-child { margin-top: 0; }
+
+/* The eyebrow carries the half its section belongs to. */
+.eyebrow {
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  color: var(--jade);
+  margin: 0 0 1.1rem;
+  display: flex; align-items: center; gap: .9rem;
+}
+.eyebrow::before {
+  content: ""; width: 2.2rem; height: 1px; flex: none;
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+.side-b .eyebrow { color: var(--ember); }
+.side-b h3.mini { color: var(--ember); }
+
+.lede {
+  font-size: clamp(1.02rem, 1.5vw, 1.2rem);
+  color: var(--text-dim);
+  max-width: 62ch;
+  margin: 0 0 1.6rem;
+}
+.lede strong { color: var(--bone); font-weight: 500; }
+
+.muted { color: var(--text-faint); }
+.small { font-size: .88rem; }
+
+/* ─────────────────────────── bar ─────────────────────────── */
+
+.bar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; gap: 1.5rem;
+  padding: .7rem var(--pad);
+  padding-top: calc(.7rem + env(safe-area-inset-top, 0px));
+  background: rgba(7, 9, 10, .72);
+  backdrop-filter: blur(14px);
+  transition: background 300ms ease;
+}
+.bar.stuck { background: rgba(7, 9, 10, .95); }
+/* the seam, lying down: jade on Ryu's side, imperial on Fou-Lu's */
+.bar::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%, var(--jade-deep) 22%, rgba(246, 241, 230, .8) 50%,
+    var(--imperial) 78%, transparent 100%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.bar.stuck::after { opacity: .9; }
+
+.bar-brand { display: flex; flex-direction: column; line-height: 1.1; }
+.bar-brand:hover { text-decoration: none; }
+/* The drawn wordmark, small: its own black outline carries it on the ink. */
+.bar-logo {
+  display: block;
+  width: auto; height: 2.5rem;
+}
+.bar-sub {
+  font-size: .58rem; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--text-faint);
+}
+.bar-nav { margin-left: auto; display: flex; gap: 1.6rem; }
+.bar-nav a { color: var(--text-dim); font-size: .88rem; }
+.bar-nav a:hover { color: var(--bone); text-decoration: none; }
+@media (max-width: 860px) { .bar-nav { display: none; } }
+
+/* ─────────────────────────── buttons ─────────────────────────── */
+
+/* Cut, not rounded: the corner is clipped the way the seam's node is, and
+   the hover does not recolour the button, it fills it from the floor up. */
+.btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: .6rem;
+  padding: .82rem 1.6rem;
+  border: 1px solid var(--line-cool);
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+  background: rgba(220, 240, 235, .03);
+  color: var(--text);
+  font-size: .78rem; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
+  overflow: hidden;
+  transition: border-color 200ms ease, color 200ms ease,
+              transform 140ms var(--ease-out);
+}
+/* The fill: a sheet of jade that rises out of the bottom edge. */
+.btn::after {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(0deg, rgba(43,122,105,.55), rgba(116,210,184,.14));
+  transform: scaleY(0); transform-origin: 50% 100%;
+  transition: transform 260ms var(--ease-out);
+}
+.btn:active { transform: translateY(1px); }
+.btn-sm {
+  padding: .5rem 1rem; font-size: .68rem;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+}
+
+/* The download is the warm half: a flat sheet of old gold, lit along its
+   top edge, with the seam's own diamond struck into it. */
+.btn-gold {
+  background: linear-gradient(177deg, var(--gold-lit) 0%, var(--gold) 34%, #c0923f 100%);
+  border-color: #f0d79a;
+  color: #1d1308;
+  box-shadow: 0 0 0 1px rgba(7,9,10,.5), 0 10px 34px rgba(232, 120, 78, .22);
+  text-shadow: 0 1px 0 rgba(255,245,215,.45);
+}
+.btn-gold::before {
+  content: "";
+  width: 7px; height: 7px; flex: none;
+  transform: rotate(45deg);
+  border: 1px solid rgba(29,19,8,.65);
+  background: rgba(255, 246, 222, .5);
+}
+.btn-gold::after {
+  background: linear-gradient(0deg, rgba(255,247,222,.9), rgba(255,236,186,.25));
+}
+.cta-row {
+  display: flex; flex-wrap: wrap; gap: .75rem;
+  margin: 1.8rem 0 1.2rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    border-color: var(--jade);
+    color: var(--bone);
+    text-decoration: none;
+  }
+  .btn:hover::after { transform: scaleY(1); }
+  .btn-gold:hover {
+    border-color: #fff4d4;
+    color: #1d1308;
+    box-shadow: 0 0 0 1px rgba(7,9,10,.5), 0 12px 46px rgba(232, 120, 78, .4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn::after { transition: none; }
+}
+/* Keyboard focus must not depend on the fill alone. */
+.btn:focus-visible {
+  outline: 2px solid var(--bone);
+  outline-offset: 3px;
+}
+
+/* ─────────────────────────── hero ─────────────────────────── */
+
+.hero {
+  position: relative;
+  min-height: min(100svh, 920px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  gap: 0;
+  padding: 3.5rem var(--pad) 5rem;
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero-video { position: absolute; inset: 0; z-index: -4; pointer-events: none; }
+.hero-video iframe {
+  position: absolute; top: 50%; left: 50%;
+  width: 177.78vh; height: 56.25vw;
+  min-width: 100%; min-height: 100%;
+  transform: translate(-50%, -50%);
+  border: 0;
+}
+/* Two washes of ink meeting in the middle: cold on the left, warm on the
+   right, both dark enough that the footage reads as texture. */
+.hero-veil {
+  position: absolute; inset: 0; z-index: -3;
+  background:
+    radial-gradient(120% 95% at 14% 46%, rgba(6,14,13,.97) 0%, rgba(6,13,12,.88) 40%, rgba(7,11,11,.56) 72%, rgba(7,9,10,.46) 100%),
+    radial-gradient(95% 90% at 94% 56%, rgba(44,13,8,.6) 0%, rgba(22,9,7,.44) 45%, rgba(7,9,10,.3) 100%),
+    linear-gradient(180deg, rgba(7,9,10,.92) 0%, rgba(7,9,10,.34) 34%, rgba(7,9,10,.9) 86%, var(--ink) 100%);
+}
+/* sumi-e wash: the emblem itself, enormous and blurred down to a stain */
+.hero-wash {
+  position: absolute; inset: 0; z-index: -2;
+  pointer-events: none; overflow: hidden;
+}
+.hero-wash img {
+  position: absolute;
+  left: 50%; bottom: -30%;
+  transform: translateX(-50%);
+  width: min(1180px, 110%);
+  max-width: none;
+  opacity: .09;
+  filter: grayscale(1) blur(3px) contrast(1.35);
+  mix-blend-mode: screen;
+}
+.motes {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(181,234,217,.55), transparent),
+    radial-gradient(1px 1px at 28% 68%, rgba(181,234,217,.4), transparent),
+    radial-gradient(1.5px 1.5px at 47% 15%, rgba(246,241,230,.4), transparent),
+    radial-gradient(1px 1px at 63% 78%, rgba(246,179,147,.5), transparent),
+    radial-gradient(2px 2px at 78% 36%, rgba(232,120,78,.45), transparent),
+    radial-gradient(1px 1px at 88% 62%, rgba(246,179,147,.45), transparent),
+    radial-gradient(1.5px 1.5px at 5% 85%, rgba(181,234,217,.35), transparent);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0); opacity: .7; }
+  to   { transform: translate3d(-18px, -26px, 0); opacity: 1; }
+}
+
+/* The seam itself: the line down the join of the two halves. */
+.hero-seam {
+  position: absolute; top: 0; left: 50%;
+  width: 1px; height: clamp(2.6rem, 5.5vh, 4.3rem);
+  z-index: 1; pointer-events: none;
+}
+.hero-seam::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg,
+    transparent 0%, var(--jade-deep) 22%, rgba(246,241,230,.9) 62%,
+    var(--imperial) 100%);
+  box-shadow: 0 0 14px rgba(246, 241, 230, .22);
+}
+.seam-node {
+  position: absolute; left: 50%; top: 100%;
+  width: 16px; height: 16px;
+  margin: -8px 0 0 -8px;
+  transform: rotate(45deg);
+  border: 1px solid var(--bone);
+  background: linear-gradient(135deg, rgba(116,210,184,.55), rgba(178,58,43,.55));
+  box-shadow: 0 0 18px rgba(246, 241, 230, .4);
+}
+
+.hero-inner { position: relative; max-width: 44rem; }
+
+/* The crest leads: emblem, wordmark, then the words. */
+.hero-crest {
+  position: relative;
+  margin: 0 0 1.1rem;
+  display: flex; flex-direction: column; align-items: center; gap: .55rem;
+}
+.hero-crest > img {
+  width: clamp(92px, 10.5vw, 128px);
+  height: auto;
+  filter: drop-shadow(0 0 60px rgba(232, 120, 78, .3));
+  animation: breathe 7s ease-in-out infinite alternate;
+}
+.hero-crest figcaption {
+  display: flex; flex-direction: column; align-items: center; gap: .55rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-crest > img { animation: none; }
+}
+
+/* Centred: the eyebrow's rule grows from both sides. */
+.hero .eyebrow { justify-content: center; }
+.hero .eyebrow::after {
+  content: ""; width: 2.2rem; height: 1px; flex: none;
+  background: linear-gradient(270deg, transparent, currentColor);
+}
+.hero .lede { margin-inline: auto; }
+.hero .cta-row { justify-content: center; margin: 1.3rem 0 1rem; }
+.hero .facts { margin-top: 1.3rem; }
+.hero .reqs { margin-top: 1.1rem; }
+.hero .facts { max-width: 40rem; margin-inline: auto; }
+
+.facts { margin: 2rem 0 0; border-top: 1px solid var(--line); }
+.fact {
+  display: grid;
+  grid-template-columns: 11rem 1fr auto;
+  gap: 1rem;
+  align-items: baseline;
+  padding: .95rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.hero .fact {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: .3rem;
+  text-align: center;
+}
+.hero .fact dt { justify-content: center; }
+.fact dt {
+  font-size: .68rem; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--jade); display: flex; align-items: center; gap: .55rem;
+}
+.fact dt::before {
+  content: ""; flex: none;
+  width: 6px; height: 6px;
+  transform: rotate(45deg);
+  border: 1px solid currentColor;
+}
+.fact:last-child dt { color: var(--ember); }
+.fact dd { margin: 0; font-size: 1.02rem; color: #f1ece1; }
+.fact dd small {
+  display: block; font-size: .8rem; color: var(--text-faint);
+  letter-spacing: 0; text-transform: none;
+}
+.fact-side { font-size: .85rem !important; }
+@media (max-width: 680px) { .fact { grid-template-columns: 1fr; gap: .25rem; } }
+
+.reqs { font-size: .8rem; color: var(--text-faint); margin: 0; }
+.reqs strong { color: var(--text-dim); font-weight: 500; }
+
+@keyframes breathe {
+  from { filter: drop-shadow(0 0 44px rgba(116, 210, 184, .2)); }
+  to   { filter: drop-shadow(0 0 86px rgba(232, 120, 78, .4)); }
+}
+/* The drawn wordmark leads the crest; the flame in its J is the page's
+   warmest point, so nothing else is allowed to glow near it. */
+.wordmark-img {
+  display: block;
+  width: clamp(208px, 26vw, 330px);
+  height: auto;
+  margin-top: -.35rem;
+  filter: drop-shadow(0 6px 28px rgba(7, 9, 10, .85));
+}
+.wordmark-sub {
+  font-size: .64rem; letter-spacing: .34em; text-indent: .34em;
+  text-transform: uppercase; color: var(--text-faint);
+}
+.rule {
+  width: 9rem; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--jade-deep) 35%, var(--imperial) 65%, transparent);
+  position: relative;
+}
+.rule::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 7px; height: 7px; margin: -4px 0 0 -4px;
+  transform: rotate(45deg);
+  border: 1px solid var(--bone);
+  background: var(--ink);
+}
+@media (max-width: 920px) {
+  .hero { padding-bottom: 3rem; }
+  .hero-crest { margin-bottom: 1.6rem; }
+  .hero-seam { display: none; }
+  .hero-wash img { right: -32%; bottom: -8%; width: 150%; opacity: .07; }
+}
+
+/* ───────────────────── the seam between sections ───────────────────── */
+/* The same line, crossing the page, keeping its node. */
+
+.seam {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  height: 2.6rem;
+  margin: 2.2rem 0;
+}
+.seam::before {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%, var(--line-cool) 18%, rgba(246,241,230,.5) 50%,
+    var(--line-warm) 82%, transparent 100%);
+}
+.seam span {
+  position: relative;
+  width: 11px; height: 11px;
+  font-size: 0;
+  transform: rotate(45deg);
+  border: 1px solid rgba(246, 241, 230, .7);
+  background: var(--ink);
+}
+/* the vertical line passing through the node, above and below it */
+.seam span::before, .seam span::after {
+  content: "";
+  position: absolute; width: 1px; height: 1.1rem;
+  left: 50%; margin-left: -1px;
+  transform: rotate(-45deg);
+}
+.seam span::before {
+  bottom: 100%; transform-origin: bottom center;
+  background: linear-gradient(180deg, transparent, rgba(246,241,230,.4));
+}
+.seam span::after {
+  top: 100%; transform-origin: top center;
+  background: linear-gradient(180deg, rgba(246,241,230,.4), transparent);
+}
+
+.band { padding: 1rem 0 2.5rem; }
+.band > .wrap + .wrap { margin-top: 2.5rem; }
+
+/* ─────────────────────────── features ─────────────────────── */
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: center;
+  margin-top: 4.5rem;
+}
+.feature.reverse .feature-text { order: 2; }
+@media (max-width: 880px) {
+  .feature { grid-template-columns: 1fr; }
+  .feature.reverse .feature-text { order: 0; }
+}
+.feature-text p { color: var(--text-dim); margin: 0 0 1rem; }
+.feature-text h3 { position: relative; padding-left: 1rem; }
+.feature-text h3::before {
+  content: ""; position: absolute; left: 0; top: .18em; bottom: .18em;
+  width: 2px;
+  background: linear-gradient(180deg, var(--jade-deep), transparent);
+}
+.feature.reverse .feature-text h3::before {
+  background: linear-gradient(180deg, var(--imperial), transparent);
+}
+
+.ticks { list-style: none; margin: 0; padding: 0; }
+.ticks li {
+  position: relative;
+  padding-left: 1.5rem;
+  color: var(--text-dim);
+  font-size: .93rem;
+  margin-bottom: .4rem;
+}
+.ticks li::before {
+  content: "";
+  position: absolute; left: .15rem; top: .6em;
+  width: 6px; height: 6px;
+  transform: rotate(45deg);
+  border: 1px solid var(--jade-deep);
+}
+.feature.reverse .ticks li::before { border-color: var(--imperial); }
+
+/* ─────────────── figures, the enlarge control, pairs ─────────────── */
+
+figure.shot, figure.compare {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #000;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+  overflow: hidden;
+}
+/* the picture's box is known before the picture arrives: nothing jumps */
+figure.shot img { aspect-ratio: 16 / 9; width: 100%; object-fit: contain; }
+figure.shot figcaption {
+  padding: .65rem .9rem;
+  font-size: .8rem;
+  color: var(--text-faint);
+  border-top: 1px solid var(--line);
+}
+
+/* only advertised once the script can actually open it */
+img.is-zoomable { cursor: zoom-in; }
+
+/* The enlarge target: its own control, so dragging a pair never opens it. */
+.zoom-btn {
+  position: absolute; top: .5rem; right: .5rem; z-index: 4;
+  width: 2.4rem; height: 2.4rem;
+  display: grid; place-items: center;
+  padding: 0;
+  border: 1px solid rgba(246, 241, 230, .35);
+  border-radius: var(--radius);
+  background: rgba(7, 9, 10, .66);
+  color: var(--bone);
+  cursor: zoom-in;
+  line-height: 0;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: .66;
+  transition: opacity 160ms ease, border-color 160ms ease,
+              background 160ms ease, transform 140ms var(--ease-out);
+}
+/* a 44px touch target without growing the visible control */
+.zoom-btn::before { content: ""; position: absolute; inset: -5px; }
+.zoom-btn:active { transform: scale(.94); }
+.zoom-btn:focus-visible { opacity: 1; }
+.zoom-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; }
+@media (hover: hover) and (pointer: fine) {
+  .zoom-btn:hover { opacity: 1; border-color: var(--bone); background: rgba(7, 9, 10, .88); }
+  figure:hover .zoom-btn, .card:hover .zoom-btn { opacity: .95; }
+}
+
+/* Both pictures share one frame, at the height of each other: the narrower
+   one sits centred between black bars, as the game shows it. Nothing is
+   cropped. Add .ultra to a pair whose wider picture is 2560x1080. */
+.compare {
+  position: relative; line-height: 0; aspect-ratio: 16/9;
+  --thumb: 2.6rem;
+}
+.compare.ultra { aspect-ratio: 64/27; }
+.compare img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain; background: #000;
+}
+/* The static state, also the one without JavaScript: split down the middle.
+   While dragging, the script writes clip-path here and transform on the seam,
+   element by element, so nothing recalculates through a parent variable. */
+.compare .cmp-b { clip-path: inset(0 0 0 50%); }
+/* The input overhangs by half a thumb on each side, so the thumb's centre
+   travels exactly from 0% to 100%, in step with the seam and the clip. The
+   thumb itself is invisible: the seam below is the handle, drawn in CSS, so
+   it looks the same in every browser. */
+.compare input[type="range"] {
+  position: absolute; top: 0; left: calc(var(--thumb) / -2);
+  width: calc(100% + var(--thumb)); height: 100%;
+  margin: 0; padding: 0;
+  background: transparent;
+  appearance: none; -webkit-appearance: none;
+  cursor: ew-resize;
+  z-index: 3;
+  touch-action: pan-y; /* the pair owns horizontal; the page keeps vertical */
+}
+.compare input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb); height: var(--thumb);
+  background: transparent; border: 0;
+}
+.compare input::-moz-range-thumb {
+  width: var(--thumb); height: var(--thumb);
+  background: transparent; border: 0;
+}
+.compare input:focus-visible { outline: none; }
+figure.compare:has(input:focus-visible) { outline: 2px solid var(--bone); outline-offset: 3px; }
+
+/* the seam, as the handle of the pair */
+.cmp-seam {
+  position: absolute; top: 0; bottom: 0; left: 50%;
+  width: 2px; margin-left: -1px; z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    transparent 0%, var(--jade-deep) 10%, var(--bone) 46%, var(--bone) 54%,
+    var(--imperial) 90%, transparent 100%);
+  box-shadow: 0 0 18px rgba(246, 241, 230, .5);
+}
+/* its node: the thing you take hold of */
+.cmp-seam::after {
+  content: "";
+  position: absolute; left: 50%; top: 50%;
+  width: 20px; height: 20px;
+  margin: -10px 0 0 -10px;
+  transform: rotate(45deg);
+  border: 1px solid var(--bone);
+  background: linear-gradient(135deg, rgba(116,210,184,.8), rgba(178,58,43,.8));
+  box-shadow: 0 0 16px rgba(246, 241, 230, .45), inset 0 0 6px rgba(0,0,0,.4);
+}
+.compare figcaption {
+  position: absolute; inset: auto 0 0 0; z-index: 2;
+  display: flex; justify-content: space-between;
+  padding: .6rem .9rem;
+  font-size: .68rem; letter-spacing: .16em; text-transform: uppercase;
+  line-height: 1;
+  pointer-events: none;
+  background: linear-gradient(0deg, rgba(0,0,0,.78), transparent);
+}
+.compare figcaption span { text-shadow: 0 1px 4px #000; }
+.compare figcaption span:first-child { color: var(--jade-lit); }
+.compare figcaption span:last-child { color: var(--ember-lit); }
+
+/* ─────────────────────────── cards ─────────────────────────── */
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.5rem;
+  margin-top: 4.5rem;
+}
+.card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--ink-2), var(--ink));
+  overflow: hidden;
+  transition: border-color 250ms ease, transform 250ms var(--ease-out);
+}
+.card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+.card h3 { font-size: 1.26rem; margin: 1.1rem 1.2rem .5rem; }
+.card p { margin: 0 1.2rem 1.3rem; color: var(--text-dim); font-size: .92rem; }
+.card.plain { padding-top: .4rem; }
+/* the plain cards carry the seam as a hairline on their edge, alternating */
+.card.plain::before {
+  content: "";
+  position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+  background: linear-gradient(180deg, var(--jade-deep), transparent 70%);
+}
+.card.plain:nth-child(even)::before {
+  background: linear-gradient(180deg, var(--imperial), transparent 70%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .card:hover { border-color: var(--line-cool); transform: translateY(-3px); }
+}
+
+.cols-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  margin-top: 3.5rem;
+}
+.cols-2 p { color: var(--text-dim); }
+
+.defs { margin: 0; }
+.defs dt {
+  font-size: .68rem; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--jade); margin-top: 1rem;
+}
+.defs dd { margin: .15rem 0 0; color: var(--text-dim); font-size: .94rem; }
+
+/* ─────────────────────────── steps ─────────────────────────── */
+
+.steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1.5rem;
+  margin: 3rem auto 0;
+  padding-inline: var(--pad);
+}
+.steps li {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--ink-2), var(--ink));
+  padding: 1.6rem 1.4rem;
+}
+/* the four steps walk from one half across to the other */
+.steps li::before {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: var(--jade-deep);
+}
+.steps li:nth-child(2)::before { background: #55705a; }
+.steps li:nth-child(3)::before { background: #7f5c35; }
+.steps li:nth-child(4)::before { background: var(--imperial); }
+.steps .num {
+  display: block;
+  font-family: var(--display);
+  font-size: 1.5rem;
+  letter-spacing: .1em;
+  color: var(--text-faint);
+  margin-bottom: .6rem;
+}
+.steps h3 { font-size: 1.26rem; }
+.steps p { margin: 0; color: var(--text-dim); font-size: .92rem; }
+
+/* ─────────────────────────── gallery ─────────────────────── */
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 1rem;
+  margin-top: 2.5rem;
+}
+.gallery button {
+  all: unset;
+  position: relative;
+  display: block; cursor: zoom-in;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #000;
+  touch-action: manipulation;
+  transition: border-color 250ms ease, transform 250ms var(--ease-out);
+}
+.gallery button:active { transform: scale(.985); }
+.gallery button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
+.gallery img { width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+.gallery figcaption {
+  padding: .55rem .8rem;
+  font-size: .78rem;
+  color: var(--text-faint);
+}
+@media (hover: hover) and (pointer: fine) {
+  .gallery button:hover { border-color: var(--bone); transform: translateY(-3px); }
+}
+
+/* ─────────────────────────── lightbox ─────────────────────── */
+
+.lightbox {
+  border: 1px solid var(--line);
+  padding: 0;
+  width: fit-content;
+  max-width: 94vw; max-height: 94vh;
+  background: var(--ink-2);
+  color: var(--text);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .85);
+  opacity: 1;
+  /* enters in 200ms, leaves in 150ms: the response is quicker than the ask */
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out),
+              overlay 200ms var(--ease-out) allow-discrete,
+              display 200ms var(--ease-out) allow-discrete;
+}
+.lightbox:not([open]) { opacity: 0; transition-duration: 150ms; }
+@starting-style { .lightbox[open] { opacity: 0; } }
+.lightbox::backdrop {
+  background: rgba(3, 5, 5, .92);
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out),
+              overlay 200ms var(--ease-out) allow-discrete,
+              display 200ms var(--ease-out) allow-discrete;
+}
+.lightbox:not([open])::backdrop { opacity: 0; transition-duration: 150ms; }
+@starting-style { .lightbox[open]::backdrop { opacity: 0; } }
+
+/* a modal is not anchored to a trigger, so it scales from its own centre */
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox:not([open]) { transform: scale(.97); }
+  @starting-style { .lightbox[open] { transform: scale(.97); } }
+}
+
+.lightbox-frame { position: relative; line-height: 0; background: #000; }
+.lightbox img {
+  max-height: 78vh; max-width: 100%; width: auto;
+  margin-inline: auto;
+}
+.lightbox-bar {
+  display: flex; align-items: center; gap: .9rem;
+  padding: .55rem .8rem calc(.6rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.lightbox-cap {
+  margin: 0; font-size: .85rem; color: var(--text-dim);
+  flex: 1 1 14rem; min-width: 0; line-height: 1.5;
+}
+/* An enlarged pair is the page's own figure, moved in whole: the same two
+   pictures, the same seam, at the split the reader left it on. */
+.lightbox .compare.is-zoomed {
+  width: min(calc(94vw - 2px), 138vh); /* the dialog's own border included */
+  margin: 0 auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.lightbox .compare.is-zoomed.ultra { width: min(calc(94vw - 2px), 186vh); }
+.lightbox .compare.is-zoomed figcaption { font-size: .74rem; padding: .8rem 1rem; }
+.lightbox .zoom-btn { display: none; }
+.lightbox [hidden] { display: none; }
+.lightbox-nav, .lightbox-close {
+  position: absolute; z-index: 3;
+  display: grid; place-items: center;
+  border: 1px solid rgba(246, 241, 230, .22);
+  background: rgba(7, 9, 10, .62);
+  color: var(--bone);
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity 160ms ease, border-color 160ms ease,
+              transform 140ms var(--ease-out);
+}
+.lightbox-nav {
+  top: 50%; transform: translateY(-50%);
+  width: 2.75rem; height: 3.4rem;
+  font-size: 1.3rem;
+  opacity: .72;
+}
+.lightbox-nav:active { transform: translateY(-50%) scale(.95); }
+.lightbox-prev { left: .4rem; }
+.lightbox-next { right: .4rem; }
+.lightbox-close {
+  top: .4rem; right: .5rem;
+  width: 2.5rem; height: 2.5rem;
+  font-size: 1.3rem;
+}
+/* 44px of touch target without growing the control */
+.lightbox-close::before { content: ""; position: absolute; inset: -3px; }
+.lightbox-close:active { transform: scale(.95); }
+@media (hover: hover) and (pointer: fine) {
+  .lightbox-nav:hover, .lightbox-close:hover { opacity: 1; border-color: var(--bone); }
+}
+@media (max-width: 620px) {
+  .lightbox-nav { height: 3rem; font-size: 1.1rem; } /* stays 44px wide to tap */
+}
+
+/* ─────────────────────────── releases ─────────────────────── */
+
+.releases { margin-top: 2.5rem; }
+.release {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 1.5rem;
+  padding: 1.6rem 0;
+  border-top: 1px solid var(--line);
+}
+.release:last-child { border-bottom: 1px solid var(--line); }
+@media (max-width: 680px) { .release { grid-template-columns: 1fr; gap: .4rem; } }
+.release-tag {
+  font-family: var(--display); font-size: 1.4rem; color: var(--bone);
+  display: flex; align-items: baseline; gap: .6rem;
+}
+.release-when { display: block; font-size: .75rem; color: var(--text-faint); }
+.newest {
+  font-family: var(--body); font-size: .6rem; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--jade);
+}
+.release-body { color: var(--text-dim); font-size: .94rem; }
+.release-body h4 {
+  font-family: var(--body); font-size: .7rem; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--ember); margin: 1.2rem 0 .3rem;
+}
+.release-body h4:first-child { margin-top: 0; }
+.release-body ul { margin: 0; padding-left: 1.1rem; }
+
+/* ─────────────────────────── footer ─────────────────────────── */
+
+.foot {
+  position: relative;
+  margin-top: 4rem;
+  padding: 2.5rem 0 calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  background: #050708;
+}
+.foot::before {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%, var(--jade-deep) 24%, rgba(246,241,230,.45) 50%,
+    var(--imperial) 76%, transparent 100%);
+}
+.foot-nav {
+  display: flex; flex-wrap: wrap; gap: 1.4rem;
+  font-size: .85rem;
+}
+.foot-nav a { color: var(--text-dim); }
+.foot-nav a:hover { color: var(--bone); }
+.legal {
+  margin-top: 1.4rem;
+  font-size: .8rem;
+  color: var(--text-faint);
+  max-width: 68ch;
+}
+/* Kept for the community block (a Discord invite) when there is one. */
+.foot-community { margin-top: 1.6rem; }
+.foot-community h3 { font-size: 1.1rem; margin-bottom: .3rem; }
+.foot-community p { margin: 0; font-size: .85rem; color: var(--text-faint); max-width: 48ch; }
+.foot-community .cta-row { margin: .9rem 0 0; }
+
+/* ───────────────────────── reduced motion ───────────────────────── */
+/* Gentler, not nothing: colour and opacity stay, movement goes. */
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .btn:active, .zoom-btn:active, .gallery button:active,
+  .gallery button:hover, .card:hover,
+  .lightbox-close:active { transform: none !important; }
+  .lightbox-nav:active { transform: translateY(-50%) !important; }
+  .lightbox, .lightbox:not([open]) { transform: none !important; }
+}
