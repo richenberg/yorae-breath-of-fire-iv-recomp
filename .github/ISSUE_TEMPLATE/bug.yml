@@ -1,0 +1,87 @@
+name: Bug report
+description: Something looks wrong, crashes, or does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the **Known issues** table in the
+        [README](../blob/main/README.md#known-issues) first — it lists what is
+        already known, and what to turn off to work around it.
+
+        **Never attach game files** (`.bin`, `.cue`, extracted textures, audio
+        or video). A photo of your screen is fine; disc data is not.
+
+        Portuguese is welcome. / Pode escrever em português.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: photo
+    attributes:
+      label: A photo
+      description: |
+        Press **F12** in game; it writes to `port/fotos/`. Drag the file in here.
+        For something that only shows in motion, a short clip.
+    validations:
+      required: false
+
+  - type: textarea
+    id: ini
+    attributes:
+      label: Your port/bof4.ini
+      description: |
+        Paste the whole file. Most visual problems come from a combination of
+        options, and this is the fastest way to reproduce yours. If you filled
+        in RetroAchievements, delete the `user` and `token` lines first.
+      render: ini
+    validations:
+      required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: Where in the game
+      placeholder: e.g. the fairy village, talking to the elder — map 081a
+    validations:
+      required: true
+
+  - type: dropdown
+    id: options-off
+    attributes:
+      label: Does it still happen with the Panel's options off?
+      options:
+        - "Yes — with everything off it still happens"
+        - "No — it stops when I turn something off (said below)"
+        - "I have not tried"
+    validations:
+      required: true
+
+  - type: textarea
+    id: machine
+    attributes:
+      label: Your machine
+      description: GPU and driver version, Windows version, resolution and the scale you run at.
+      placeholder: |
+        GPU: RTX 3060, driver 566.36
+        Windows 11 24H2
+        3440x1440, scale 4x
+    validations:
+      required: true
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: |
+        Console output if it crashed. If you recorded the session with
+        `port/gravar_sessao.bat`, say so — that folder makes it reproducible
+        here, but it holds your save, so only share it if you want to.
+    validations:
+      required: false

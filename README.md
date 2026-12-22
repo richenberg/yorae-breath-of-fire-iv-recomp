@@ -1,8 +1,39 @@
-# Breath of Fire IV for PC
+<div align="center">
 
-A native PC port of **Breath of Fire IV** (PlayStation, US release SLUS-01324) for Windows, made by statically recompiling the game's code. It is not an emulator: the game's MIPS code becomes native PC code running on a reimplemented PS1. This project builds on plaught-armor's [bof4-recomp](https://github.com/plaught-armor/bof4-recomp) and adds:
+<img src="site/assets/img/emblem.png" alt="" width="190">
 
-- **Options panel** (F1 or hold Select+Start), in English or Portuguese, with mouse and keyboard
+# Yorae Project
+
+### *Breath of Fire IV*, native on your PC
+
+A native Windows port of **Breath of Fire IV** (PlayStation, US release SLUS-01324),
+made by **statically recompiling** the game's code.
+It is not an emulator: the game's MIPS code becomes native PC code
+running on a reimplemented PS1.
+
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-74d2b8?style=flat-square)](LICENSE)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-d9b25f?style=flat-square)](#installing-windows)
+[![Written in Odin](https://img.shields.io/badge/Written%20in-Odin-e8784e?style=flat-square)](https://odin-lang.org/)
+[![Renderer: Vulkan](https://img.shields.io/badge/Renderer-Vulkan%201.3-b23a2b?style=flat-square)](docs/graphics.md)
+
+**[Project page](https://richenberg.github.io/yorae-project/)**&nbsp; ·&nbsp;
+**[Download](https://github.com/richenberg/yorae-project/releases/latest)**&nbsp; ·&nbsp;
+**[What changed](CHANGELOG.md)**&nbsp; ·&nbsp;
+**[Modding notes](docs/README.md)**
+
+<img src="site/shots/hd2d-on.webp" alt="The HD-2D look: tilt-shift, scene glow and lit sprites" width="88%">
+
+</div>
+
+> **This repository contains no game code or data.** You need your own copy of
+> the US disc, as a `.cue` + `.bin` image. Everything is generated from it on
+> your machine.
+
+## What it adds
+
+This project builds on plaught-armor's [bof4-recomp](https://github.com/plaught-armor/bof4-recomp) and adds:
+
+- **Options panel** (F1, or L3 / the Guide button on a controller), in English or Portuguese, with mouse and keyboard
 - **Real widescreen**, including ultrawide (21:9, 32:9), at any resolution
 - **Brazilian Portuguese translation** of the game's text, item, skill and enemy names, drawn in a crisp TrueType font
 - **The PC release's soundtrack** (GOG), if you own it
@@ -12,9 +43,17 @@ A native PC port of **Breath of Fire IV** (PlayStation, US release SLUS-01324) f
 - **Restored cut content** (Panel options): the **Dengeki store** cut from the US release, reopened in a forest south-west of Mt. Glom; the **Noritake's Town** test village, with its shop and Manillo, through the same forest; the **items** US shops stopped selling; the **Identify** skill (Scias learns it at level 3); and subtitles for the **opening movie's Japanese voice lines**
 - **HD texture and video packs**: extract the art, upscale it, and the game loads it
 
-## Installing (Windows)
+## How it looks
 
-**This repository contains no game code or data.** You need your own copy of the US disc, as a `.cue` + `.bin` image.
+| The original look | Widescreen and HD-2D |
+|---|---|
+| <img src="site/shots/ps1-before.webp" alt="The game as the PlayStation drew it" width="420"> | <img src="site/shots/ps1-after.webp" alt="The same scene in widescreen with the port's effects" width="420"> |
+| **A battle** | **Ultrawide, 21:9** |
+| <img src="site/shots/battle.webp" alt="A battle with the port's HUD" width="420"> | <img src="site/shots/aspect-219.webp" alt="The field at 21:9" width="420"> |
+
+More, side by side, on the **[project page](https://richenberg.github.io/yorae-project/)**.
+
+## Installing (Windows)
 
 1. Download this repository (Code › Download ZIP) and unzip it.
 2. Double-click **`Install.bat`**.
@@ -31,13 +70,39 @@ In game: **F1** opens the options panel, **F10** photo mode, **F12** saves a pho
 - Put the upscaled versions (same names, 2x to 16x) in `port/upscale/carregar/`.
 - Opening movie: `tools/assets/extract_video.py` writes its frames to `port/upscale/video/frames/`; put the upscaled frames in `port/upscale/video/hd/`.
 
-## Legal
+## Known issues
 
-Breath of Fire IV is © Capcom. This project is not affiliated with or endorsed by Capcom. No game code, art or sound is distributed: everything is generated from the player's own copy (see [docs/projeto/adr/0004](docs/projeto/adr/0004-distribuicao-por-instalador-que-compila-localmente.md)). Licensed under GPL-3.0.
+This is a first public release of a large change to a 25-year-old game, and
+some of what it adds is still rough. None of these stop a playthrough, and
+every one of them is an option you can turn off in the Panel (F1).
 
----
+| What you may see | Where | Work around it |
+|---|---|---|
+| Shadows in battle drawn over sprites or scenery, or not moving with the clouds | Battle, with HD-2D shadows on | Panel › Picture › turn **Shadows** off |
+| Bright patches or flicker on a character's sprite | A few scenes, with sprite lighting on | Panel › Picture › turn **Lit sprites** off |
+| Menus or selectors out of place, oversized, or not following the aspect ratio | Fairy village menus, the "Camp" selector, some Yes/No prompts | Play that screen at 4:3 (Panel › Picture › Aspect) |
+| Words still drawn as the original low-resolution art | Name entry, the world map's Menu tab, a few battle labels | — |
+| Frame rate dropping in one cutscene | The dragon scene in the crater, with a texture pack loaded | Unload the texture pack for that scene |
+| Thin dark lines on stone and path edges | With an upscaled texture pack | Use a pack upscaled without sharpening |
+| A visible square on screen | With the CRT filter on | Panel › Picture › turn **CRT** off |
+| A missing or blue patch of scenery | One world map area | — |
+| An item name missing its space ("Espada do Rei") | Portuguese translation | — |
 
-# Upstream notes (bof4-recomp)
+The project's own list, with what has been tried for each, is kept out of
+this repository. If you hit something that is not here, please open an issue.
+
+## Getting help
+
+- **[Discord](https://discord.gg/y8JbC4UEYw)** — questions, screenshots, help installing.
+- **[Issues](https://github.com/richenberg/yorae-project/issues)** — bugs and requests. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: a bug report needs your `port/bof4.ini` and, where it is something you can see, a photo (**F12**).
+
+## Building from source
+
+The installer does all of this for you. These are the upstream project's own
+notes, for building by hand or on Linux.
+
+<details>
+<summary><b>Open the build guide</b></summary>
 
 A native PC port of Breath of Fire IV (PlayStation, US release SLUS-01324),
 made by statically recompiling the game's MIPS code to [Odin](https://odin-lang.org/).
@@ -52,7 +117,7 @@ See [docs/port-changes.md](docs/port-changes.md) for the full list.
 the disc. The recompiled code (`port/src/rec`) is generated from it on your
 machine by `setup.sh` (`setup.bat` on Windows).
 
-## Building
+### Building
 
 Requirements:
 
@@ -111,7 +176,7 @@ missing means defaults). Most can also be changed in game, from the
 camp menu's Setting > Extras page. Memory cards are
 `port/bof4_slot1.mcd` and `port/bof4_slot2.mcd`.
 
-## Layout
+### Layout
 
 | Path | What |
 |---|---|
@@ -121,14 +186,20 @@ camp menu's Setting > Extras page. Memory cards are
 | `docs/` | reverse-engineering and modding notes: start at [docs/README.md](docs/README.md) |
 | `tests/` | `run.py`: replays recorded sessions and routes headless and compares every present against a recorded reference, see [tests/README.md](tests/README.md) |
 
-## Modding
+### Modding
 
 [docs/architecture.md](docs/architecture.md) explains how the port runs the
 game and how to hook a game function. The other guides record what is known
 about the game's field engine, maps and story flags, battle, text, and
 graphics, with addresses.
 
-## License
+### License
 
 GPL-3.0; see [LICENSE](LICENSE). Breath of Fire IV is © Capcom. This project
 is not affiliated with or endorsed by Capcom.
+
+</details>
+
+## Legal
+
+Breath of Fire IV is © Capcom. This project is not affiliated with or endorsed by Capcom. No game code, art or sound is distributed: everything is generated from the player's own copy (see [docs/projeto/adr/0004](docs/projeto/adr/0004-distribuicao-por-instalador-que-compila-localmente.md)). Licensed under GPL-3.0; see [LICENSE](LICENSE).

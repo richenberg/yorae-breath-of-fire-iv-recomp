@@ -5,11 +5,23 @@
 !/.gitignore
 !/README.md
 !/CHANGELOG.md
+!/CONTRIBUTING.md
 !/LICENSE
 !/setup.sh
 !/setup.bat
 !/Install.bat
 !/docs/
+!/site/
+!/.github/
+
+# A design-review agent's own tooling (.github/skills, 2.3 MB and 61 files,
+# with its agents and hooks). It is not part of the port, it only works with
+# the tools used here, and the game is installed by Code > Download ZIP, so
+# it would ride along in every download. Only the workflows, the issue
+# templates and the pull request template go up.
+/.github/skills/
+/.github/agents/
+/.github/hooks/
 !/tools/
 !/tests/
 !/ps-recomp
@@ -19,8 +31,12 @@
 /port/*
 !/port/build.sh
 !/port/build.bat
+!/port/gravar_sessao.bat
 !/port/src/
 !/port/assets/
+!/port/vendor/
+/port/vendor/*.lib
+/port/vendor/ra_obj/
 /port/src/rec/
 /tools/bof4tools
 /tools/odin/
@@ -28,3 +44,29 @@
 __pycache__/
 /tools/installer/bootstrap/BoF4-Installer.exe
 /tools/installer/background.*
+
+# Raw material and debug captures: kept on disk, never in the repository.
+# The page ships the web copies (site/shots/*.webp, 2.4 MB); the full-size
+# PNGs they are made from are 69 MB and would ride along in every Code >
+# Download ZIP, which is how the game is installed. Only the recipe goes up.
+/docs/capturas/*
+!/docs/capturas/site/
+/docs/capturas/site/*
+!/docs/capturas/site/tiles.tsv
+/docs/Correções/
+/docs/Corrigidos/
+/docs/LauncherBG/
+/docs/Game Launcher Ref.jpg
+
+# The icon the game had before the current one.
+/port/assets/icon/antigo/
+
+# The project's own working notes: the autonomous work queue and the list of
+# UI words still waiting on art. They are in Portuguese, they name saves and
+# folders that only exist here, and they are a log of attempts, not
+# documentation. The README's "Known issues" table is the public version.
+/docs/projeto/fila-autonoma.md
+/docs/projeto/ui-texto-pendente.md
+
+# The site's own build leftovers, never its source.
+/site/shots/*.png

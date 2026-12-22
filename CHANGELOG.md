@@ -1,14 +1,260 @@
-# Changes from upstream bof4-recomp
+# Changelog
 
-This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-armor/bof4-recomp) (forked at `019605d`). What the upstream port already changes from the PS1 game is in [docs/port-changes.md](docs/port-changes.md); this file lists what this fork adds on top. The full catalogue with status and notes (in Portuguese) is [docs/projeto/melhorias.md](docs/projeto/melhorias.md), and the decisions behind it are in [docs/projeto/adr/](docs/projeto/adr/).
+Releases of the **Yorae Project**, a native PC port of *Breath of Fire IV*
+(PlayStation, US release SLUS-01324) built by static recompilation. Versions
+follow [semantic versioning](https://semver.org/); the format follows
+[Keep a Changelog](https://keepachangelog.com/).
+
+Every option named below can be turned off. The catalogue after the releases
+lists, in full, everything this project changes from upstream
+[plaught-armor/bof4-recomp](https://github.com/plaught-armor/bof4-recomp)
+(forked at `019605d`); what upstream already changes from the PS1 game is in
+[docs/port-changes.md](docs/port-changes.md).
+
+## Unreleased
+
+Nothing here changes the game: this is the repository, the project page and
+the community around them.
+
+### Project page
+
+- The cover is now a single centred column: the dragon emblem leads as a
+  crest, with the wordmark under it, and the seam falls from the top edge
+  into the diamond above it instead of dividing two columns.
+- Buttons redrawn: the corner is cut rather than rounded, the hover fills
+  the button from the floor up instead of recolouring it, the download
+  carries the seam's own diamond, and keyboard focus has a ring of its own.
+- The download sits above the release facts, so it is on screen without
+  scrolling at 1440x900.
+- The gallery was rebuilt. Six of its pictures were packed from broken
+  renders (one came out almost black), eight had no web copy at all, and the
+  camera stood on empty ground in several more: the shot tool judged a spot
+  by how bright it was, so a lit expanse of field and sky scored full marks.
+  It now judges by light, edges and colour variety together, remembers the
+  spot it chose so a before/after pair cannot drift apart, and the two halves
+  of each pair come from the same place. The water pair moved to the pier,
+  where there is open water to mirror.
+
+### README
+
+- A centred header (emblem, badges, the four links that matter), a table of
+  four before/after shots, and the upstream build guide folded into a
+  `<details>` block instead of running loose below the project's own text.
+- **Known issues**: a table of the nine things still rough — battle shadows
+  over sprites, sprite lighting flicker, menus out of place at some aspect
+  ratios, words still drawn as the original low-resolution art, the frame
+  rate in the crater cutscene with a texture pack, dark edges from upscaling,
+  the CRT square, a missing patch of scenery, and one Portuguese item name
+  run together — each with where it shows and what to turn off meanwhile.
+  Better that a player reads it here than finds it alone.
+- A **Getting help** section: Discord for questions, issues for bugs.
+
+### Repository
+
+- `.gitignore` lets `site/` and `.github/` through; without them neither the
+  project page nor the release workflow would have been published, and the
+  README's pictures would have been broken links.
+- Debug captures, raw correction material and the launcher art stay out. The
+  29 full-size PNGs behind the page's pictures (77 MB) stay out too: the game
+  is installed by Code > Download ZIP, so they would ride along in every
+  download. The page ships the 5.5 MB of WebP in `site/shots/`, and only
+  `docs/capturas/site/tiles.tsv`, the recipe that places the camera, goes up.
+- `.github/skills/` stays out as well, and now its `agents/` and `hooks/`
+  with it: 2.3 MB of a design-review agent's own tooling that only works with
+  the tools used here, nothing to do with the port. The workflows, the issue
+  templates and the pull request template go up.
+- The project's own working notes stay out: the autonomous work queue and the
+  list of UI words still waiting on art are a log of attempts that names
+  saves and folders which exist on one machine. The README's "Known issues"
+  table is their public form.
+- The game's previous icon (`port/assets/icon/antigo/`) stays out.
+- `port/gravar_sessao.bat` goes up, and says in English as well as Portuguese
+  what it records: it writes a session that can be replayed frame for frame
+  here, which is the difference between a bug report that can be fixed and
+  one that cannot.
+
+### Contributing
+
+- `CONTRIBUTING.md`: how to write a bug report that can be acted on (a photo
+  from F12, the whole `bof4.ini`, where in the game, whether it survives with
+  the options off, the machine), how to record a session, what makes a
+  suggestion likely to happen, and what a pull request has to clear — it
+  builds, the tests pass, anything that changes the game is an option that is
+  off by default, and a line goes in this file. Portuguese is welcome.
+- Issue forms for a **bug**, an **install or build problem** and a
+  **suggestion**, each asking for what is needed up front; the chooser also
+  links the Discord and the known issues. A pull request template with the
+  same checks. Every one of them opens by saying that game files are never
+  attached.
+
+### Community
+
+- A Discord section for the project: its own category and channels, a role
+  handed out by onboarding, and a release announcement workflow
+  (`.github/workflows/discord-release.yml`) that needs a `DISCORD_WEBHOOK`
+  secret to speak.
+
+## v1.0.0 — 2026-12-21
+
+First public release.
+
+### Picture
+
+- **Real widescreen** from 4:3 to 32:9, including ultrawide, at any window
+  size up to 3840x2160. The 3D view widens, the 2D layer keeps its shape, and
+  the HUD is narrowed back so its text stays square. Menus and the title keep
+  4:3 over their own backdrop.
+- **Resolution scale** of 1x to 9x the PlayStation's 320x240, drawn by a
+  Vulkan 1.3 renderer that keeps the picture on the GPU; 4x with smoothing is
+  the default, 6x suits 1440p and 8x suits 4K.
+- **HD-2D pass**: tilt-shift, scene glow, dust motes, warm grade and vignette,
+  with soft and strong variants.
+- **HD-2D lighting**: the 3D scenery shaded by its own geometry, a sun fixed
+  in the world, automatic point lights from the game's own glowing draws
+  (torches, campfires, braziers), torch shadows marched through the depth
+  buffer, contact shadows where walls meet floors, body-shaped character
+  shadows, rim light and relief on sprites, and sprites lit by the ground
+  around them.
+- **Sky and weather**: god rays standing on the real ground height, cloud
+  shadows that follow the floor under them, canopy shadows, falling leaves and
+  heat haze, each turned on per map by the map tag table.
+- **Water reflections**: the scene mirrored in rivers, lakes and the sea.
+- **Filters**: FidelityFX CAS sharpening, FXAA, a pixel-art scaler (EPX with a
+  diagonal cut), CRT scanlines and aperture mask, and a "CRT on 2D only" mode
+  that leaves the 3D scenery clean.
+- **Colour**: brightness, contrast, saturation and temperature.
+- **Picture presets** as editable files in `presets/`: HD-2D, HD-2D soft,
+  HD-2D strong, CRT, Sharp, Cinema, Vivid, Soft, and Original built in. Saving
+  from the panel writes a new file.
+- **Smooth motion** at 60, 120 or 240 Hz, and a free third-person camera.
+
+### Options panel
+
+- An overlay on **F1**, or L3 / the Guide button on a controller, with mouse,
+  keyboard and pad. Tabs: PICTURE, DISPLAY, SOUND, GAMEPLAY, TEXT, CONTROLS,
+  ACCESSIBILITY and GUIDE; keys 1-9 pick them.
+- Every change is seen at once on the paused picture, so a slider can be
+  judged while it moves. The box can be dragged aside to compare.
+- The GUIDE tab holds the bestiary, the 33 achievements and the fishing
+  records (all 30 kinds, with the points the game keeps).
+- A hidden CHEATS tab behind `[cheats] enabled`: infinite HP and AP, max
+  Zenny, one-hit enemies and room teleport.
+
+### Text and translation
+
+- **Brazilian Portuguese translation** of the game's dialogue, item, skill and
+  enemy names, drawn in a crisp TrueType font at any resolution.
+- Words painted into the art are redrawn too: the title screen, the world
+  map's place names and legends, the battle HUD's commands and the save
+  screen's clock. A redrawn word keeps the art around it instead of a plate.
+- Portuguese names glued together to fit the game's name block are spaced out
+  again in menus and messages ("ErvaMédica" to "Erva Médica").
+- Subtitles for the opening movie's Japanese voice lines.
+- Text size, and the panel in English or Portuguese independently of the game.
+
+### Texture and video packs
+
+- **Texture packs**: upscaled PNGs in `port/upscale/carregar/` drawn in full
+  colour on the GPU, sub-texel precise, following the game's texture window,
+  kept in GPU memory and loaded in the background while play goes on.
+- **Collection without playing**: `tools/assets/collect_textures.py` runs the
+  game over every map, dungeon fight, boss, spell and menu and writes each
+  texture once, sorted into `cenario/`, `efeitos/`, `sprites/` and `ui/`.
+- **F9 inspection**: saves the picture with a numbered box round every
+  upscaled texture on screen and a file naming each one.
+- **Opening movie**: frames extracted and upscaled frames loaded back.
+
+### Audio
+
+- The **PC release's soundtrack** (GOG MP3s) in place of the PS1 sequences.
+- Positional sound: an effect leans to the side of the screen its object is
+  on and fades with distance as the camera turns.
+- Surround 5.1 upmix, folded back down on a stereo output.
+
+### Restored and cut content
+
+- The **Dengeki store** cut from the US release, reopened in a forest
+  south-west of Mt. Glom.
+- **Noritake's Town**, the test village, with its shop and Manillo.
+- The **items** US shops stopped selling, and the **Identify** skill (Scias
+  learns it at level 3).
+- **Uncensored scenes**, patched in from the player's own copy of the
+  "Breath of Fire IV Uncensored" patcher and the Japanese disc. Nothing is
+  shipped here.
+
+### Convenience and accessibility
+
+- Turbo, hold-Start scene skip, instant doors and loading, seamless towns,
+  faster text, repeat last battle action, quick victory.
+- Photo mode (F10, F12 saves), FPS counter, a speedrun timer with LiveSplit
+  autosplitter output, save anywhere and autosave.
+- 33 local achievements, and RetroAchievements through rcheevos (the official
+  129-achievement set), off by default.
+- Battle info: each living enemy already met, its HP and its weaknesses.
+- Battle and balance options: encounter rate, EXP and Zenny rate, enemy AI
+  moods, combo rules, timed attacks and parries.
+- Colour-blind correction, reduced flashes, camera shake off, text size.
+
+### Install
+
+- A **one-file installer** (`YoraeSetup.exe`) that fetches the source, picks
+  the disc image, the GOG folder and the install folder, gets the Visual
+  Studio Build Tools and the Odin compiler, recompiles on the player's machine
+  and makes Desktop and Start menu shortcuts.
+- Once installed it becomes the game's **launcher**: quick settings, Play, and
+  importing saves from the Windows/GOG release or an emulator's card image.
+
+### Documentation
+
+- Player guides: `docs/painel.md` (every panel tab, option, default and ini
+  key) and `docs/diferencas-do-original.md` (what changes from the PS1 game,
+  and which changes are optional), both in Portuguese.
+- Reverse-engineering notes in `docs/`, starting at
+  [docs/README.md](docs/README.md).
+
+---
+
+# Everything this fork changes from upstream
+
+In no particular order, kept as the work was done. The full catalogue with
+status and notes (in Portuguese) is
+[docs/projeto/melhorias.md](docs/projeto/melhorias.md), and the decisions
+behind it are in [docs/projeto/adr/](docs/projeto/adr/).
+
+## Documentation
+- Player-facing guides in Portuguese: `docs/painel.md` (every Painel tab, section and option with defaults, ini keys, presets and controls) and `docs/diferencas-do-original.md` (what the port changes from the PS1 game, and which changes are optional).
 
 ## Install and launch
 
-- Borderless launcher and installer (`Install.bat`, or the one-file `BoF4-Installer.exe` that downloads the source): picks the disc image, the GOG folder and the install folder, gets Visual Studio Build Tools (winget) and Odin `dev-2026-10`, recompiles on the player's machine, copies the game and makes shortcuts. Installed, it is the game's launcher: quick settings, Play, and Import saves (the Windows/GOG release's BOF4-NN.DAT converted into card 1, or an emulator's card image; the old card kept as a backup). Its background is the game's key art fetched from the Steam store page (never shipped), or an original one.
+- Borderless launcher and installer (`Install.bat`, or the one-file `BoF4-Installer.exe` that downloads the source): picks the disc image, the GOG folder and the install folder, gets Visual Studio Build Tools (winget) and Odin `dev-2026-10`, recompiles on the player's machine, copies the game and makes shortcuts. Installed, it is the game's launcher: quick settings, Play, and Import saves (the Windows/GOG release's BOF4-NN.DAT converted into card 1, or an emulator's card image; the old card kept as a backup). New look (19/11/2026): warm black, gold-edged fields and buttons, a glowing gold Install/Play button, the dragon emblem on the right (`tools/installer/emblem.png`, copied with the game; the backdrops in `tools/installer/backgrounds/` (from `docs/LauncherBG`, resized; the installer uses the first, the launcher one at random; a `background.jpg` still overrides them); separate Desktop and Start menu choices and the free space on the install drive. The Steam store art is no longer fetched.
 - Executable icon (original art).
 - README in English.
 
 ## Options panel (F1 or hold Select+Start)
+- Picture presets now carry "CRT on 2D only" ("CRT so no 2D", `[window] crt_selective`), which they used to leave alone: the key stayed on behind every preset, so the CRT preset laid its mask on the characters, menus and text and left the 3D scenery clean, with no hint in the panel why. Every built-in preset sets it off; turn it on afterwards for the 2D-only look (the preset then reads "Custom"). The files in `presets/` were rewritten with the key.
+- Fixed big battlers' painted shadows (Gonghead) showing cut and faded at higher detail: their all-black parts were taken for the game's blob shadow and shrunk; black texels of sprites no longer take relief, point lights or rim light either.
+- The battle option that hides damage numbers is now called "Show damage" ("Mostrar dano"), and says that turning it off hides the game's own numbers.
+- Sprite rim can be a soft-light blend ("Soft rim", `[window] rim_soft`, off): the lit edge brightens the art's own colour instead of turning it white.
+- World map in widescreen: past the game's dark oval the wider picture showed bits of the map in the corners; they are now black, as the cleared screen is in 4:3; the black starts just inside the oval's edge, so the thin light rim of the game's stretched oval no longer shows (checked at 21:9 and 16:9).
+- Faerie village (maps 081a-081c) tagged as forest: falling leaves and tree shadows there.
+- Fixed a faint "HP"/"AP" showing inside the battle's name and menu boxes: a redrawn word was matched against boxes that tile a few texels through a texture window.
+- "Seal thin cracks" (`[window] sub_nclip`, off by default): GTE NCLIP takes the exact projection's sub-pixel corners when whole pixels get a sliver's winding wrong, so thin triangles the game culled by rounding no longer leave cracks in high resolution (the canyon floor).
+- Texture pack: a partly clear pixel of an upscaled picture over an opaque game texel now blends with that texel instead of with what lies under the polygon, so soft alpha edges no longer open holes (blue streaks of the canyon's backdrop through the Penhasco cliffs).
+- Battle damage and healing numbers, and the HUD's HP and AP digits, are drawn from a finer TrueType map (8 samples a texel, was 4) so they no longer look jagged at high detail; `labels.tsv` takes a per-word `scale` column. With TrueType off nothing changes.
+- With the TrueType font on and the texture pack off, the cleaned interface pictures (`upscale/carregar/ui/`) still load, so redrawn words no longer leave holes in buttons (memory card screen).
+- A dragged Painel is no longer cut at the edges of the 4:3 picture: it can be moved over the sides of a wide window.
+- FPS counter, timer and notices are half as big, and notices sit in the window's bottom-left corner instead of the 4:3 picture's.
+- Picture presets are files in `presets/` (one each, file-name order; written with the built-in ones when the folder is missing), so they can be edited, shared or deleted; Original stays built in. The Painel's "Save preset" button writes the picture now as `presets/Minha N.ini`; `[preset.<name>]` sections of bof4.ini count too.
+- A change made in the Painel is seen at once: the paused game picture is worked out again with the new values (move a slider and watch).
+- Picture presets HD-2D soft and HD-2D strong: the HD-2D effects at about 60% and 150%, to find the sweet spot.
+- Tabs regrouped: PICTURE, DISPLAY, SOUND, GAMEPLAY (battle, balance and enemies are sections of it), TEXT (TrueType font, text size, language, scene skip), CONTROLS, ACCESSIBILITY, GUIDE; keys 1-9 pick them.
+- Mouse: the wheel scrolls the list wherever the pointer is (3 lines a notch); clicking the "<" of the chosen row lowers the value (it used to raise it); the scrollbar is twice as wide; dragging the title bar moves the whole box, to compare the picture before and after a change.
+- Picture presets: HD-2D adds 50% sharpening and turns heat haze off (presets now set heat haze); CRT has no scanlines (only the mask); new Cinema, Vivid and Soft presets. "Nítido" no longer shows mis-encoded.
+- Renamed: "Detalhe" → "Escala de resolução", "Miniatura" → "Profundidade de campo", "Foco" → "Foco no líder", "Música do PC" → "Música em alta qualidade" (help names the GOG PC release).
+- "Hold Start to skip" shows only once a scene has run 10 s (or while Start is held), no longer after every button press, in the window's bottom-right corner.
+- The FPS counter and the timer sit in the window's corners (on a wide window, beyond the 4:3 picture).
+- The Painel draws the symbols Inter lacks (□ △ ○ ★ ☆ ✓ ✕, arrows, the long dash) from a small subset of DejaVu Sans built in (`assets/fonts/DejaVuSans-Symbols.ttf`, license beside it): the Guide's hints and the achievements' stars no longer show as "?".
+- Guide tab: a third page (Square after the achievements), the fishing records: each of the 30 fish kinds with its record in points as the game keeps it (the ones Gyosil's rank sums), caught ones first, names from the game's own item names (so in the game's language), the total on top.
 
 - Overlay with tabs (Graphics, Game, Battle, Controls, Accessibility, Guide), mouse and keyboard, reset to defaults, Portuguese or English, Inter font.
 - Presets: Original, Recommended, Custom (picture options are left out of presets).
@@ -16,19 +262,55 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - Accessibility tab (colour-blind, reduce flashes, text size, camera shake); a scrollbar (click or drag) on tabs and Guide lists longer than the box; picture presets (Original, HD-2D, CRT, Sharp, Custom) at the top of Graphics replace the HD-2D style switch; values change only with Left/Right (or a click), Cross no longer toggles.
 
 ## Text and translation
+- TrueType text has no shadow (the game's font draws one a texel right and down; at high resolutions it read as a blur round the letters).
+- TrueType text is drawn from a finer map (8x8 samples a texel, was 4x4): rounder letters at high resolution scales. The replacement map doubled to 32 MB to hold it (full, it silently dropped the redrawn words, e.g. the world map's in Portuguese); a full map is now logged.
+- With TrueType text off, the texture pack leaves out the interface pictures in `upscale/carregar/ui/` (cleaned of their words for the TrueType redraw), so the game's own pictures, with their text, show; turning the option on or off reloads the pack.
+- The title screen's redrawn words are tied to their own art (labels.tsv art sums): they no longer appear as "ST/OPC" over the world map's Menu panel, which uses the same VRAM, and the panel's "Entrar"/"Acampar" legends show again.
+- Translation extractor (`tools/translation/extract.py`): a control code's operand bytes are kept whole. A speaker code (`17 C 00`) ended the translated string at its 00 operand, so 2300 of the PT-BR table's lines (most dialogue opened by a speaker) held only the code and showed an empty box; regenerating the table from the discs brings them back.
 - Title screen copyright lines and world map words in TrueType (`labels.tsv`): the region banner ("Deserto do Sul"), the place names of both name atlases (the node bubble's and the lists'), the legends' words ("··Mapa", "··Acampar", "··Buscar"...) and the panels' Menu tabs; Portuguese names follow the translation's (Crash → Acidente). The copyright text stays the same in both languages. Room for replacement maps doubled (`REPLACE_WORDS`), which the name atlases needed.
 - Battle HUD in TrueType: command buttons (Attack, Special, Use Item, Guard), Enter Command, Menu, Enemy(s), HP./AP. on the portrait and the turn order (1st); the save screen's play-time digits. Words drawn as flat screen polygons can be redrawn too.
 - A redrawn word whose cleaned picture is in the texture pack shows that picture round its letters (no plate); otherwise its plate covers the old word and the rest of the game's art (a button's body) stays. Multi-line words are stacked by the font's height.
+- Redrawn picture-words no longer get a plate (a filled box hiding the old word) by default: a word that had one is drawn with an outline in the box's colour, as the game's letters are (light letters, dark stroke: Info, Next on the EXP screen). `[text] label_plates = true` brings the boxes back. `docs/projeto/ui-texto-pendente.md` lists the interface textures that still carry their words, to clean in the texture pack.
+- Painel: its sliders follow the mouse (click or drag on the slider sets the value, on the option's step), and on a controller it opens with L3 (left stick click) or the Guide button (Xbox, PS, Home), at a press. Holding Select+Start no longer opens it: it paused the game or opened its menu.
+- Fixed: pieces of the title screen's words ("ST", "OPÇ", "IO") showed in other menus (the world map's Menu panel, the EXP screen, battle). VRAM keeps the title's page after it, and later screens draw those texels through their own CLUT; a title word now applies only with the title's CLUT.
+- Fixed (likely, not seen in game): TrueType letters ("SIO" of the title's PRESSIONE) over a battle sprite mid-animation (an Eye Goo). A redrawn word now applies only to a draw that starts at the word (within 4 texels); a piece starting inside it is other art reading the title's texels left in VRAM. Glyph sheets (taller than 24 texels) are drawn a letter at a time and keep matching.
+- Fixed: with the CRT grille on, the widescreen sides of 2D screens (the title) came out as a flat blue left and pink right, framing the 4:3 picture. A side was the picture's outer column stretched, which carries one phosphor's tint; with the grille it is now the band's colour with the grille and lines laid over it.
+- Fixed: black strokes on the widened sides of field maps in widescreen at higher detail (080f by the dry bush, 080c's bracket and stick). Lines were all treated as interface and pulled toward the 4:3 middle, but the field draws lines in its 3D world too (the desert's cracks); in the field's 3D scene lines now stay where the game puts them (the battle HUD's are still narrowed).
+- Portuguese item and skill names glued together to fit the names block ("ErvaMédica", "EspadaDoRei") are drawn with their spaces in menus ("Erva Médica", "Espada do Rei"; do/de/da/dos/das in small letters). Only strings of letters with a capital right after a small letter. In messages the name slots (code 7: an item got, a skill learnt) are spaced in place.
 
 - Brazilian Portuguese translation from the PT-BR fan translation's texts (not its patch), item, skill and enemy names included; game language chosen in the panel.
 - Game text in a TrueType font (Mulish), title words in Crimson Pro, picture-words (menus, battle labels, HP/AP digits) redrawn in TrueType with the game's colours; labels only apply over their own art (hash-checked). Words drawn inside a larger box (the battle gauge's Hp and Ap) are marked `loose` in `labels.tsv`, and a rectangle over several of them is drawn in pieces, each with its own word. The slash between numbers (301/301) is TrueType too. A word's plate is drawn only round the new word (as wide as it, not the old one); outlines are round, so a letter's outline is not cut where its cell ends. A loose word keeps the box parts showing through its cell (the colours its surroundings show too); where a redrawn word has no letter, a cleaned picture of the box from a texture pack shows (erase the old words in an image editor, keep the name).
+- The battle option "Show damage" is now "Hide damage" (`[battle] hide_damage`, off = as in the original); the old `damage_numbers` key still reads, inverted.
+- Battle commands (Attack, Special, Use Item, Guard) keep the dark stroke round their letters with cleaned button art (labels.tsv outline -4).
 
 ## Widescreen
+- With TV lines or the CRT mask on, a plain side (the title screen's) takes the picture's outermost column stretched, lines and all: no box round the 4:3 picture and no stray dots copied from its edge. The sides are judged plain by the picture before the TV lines.
+- Narrowed rectangles read only their own texel columns (the shader clamps each pixel's column to the rectangle): no more one-pixel red seams down the world map's panels, and no gaps between neighbouring pieces (the EXP screen's panels).
+- Out of battle, the message box's see-through fill narrows with its frame: it no longer shows as a dark band past the box's right side.
+- After a movie (4:3), the widescreen sides open out from the picture's edges over half a second, starting with the first lit picture (the title's Press Start), instead of the window jumping to its full width.
 
 - Aspect (4:3 to 32:9 or the monitor's) and window size; the 3D view widens, 2D keeps its shape.
 - Field and battles widened, their HUD narrowed back (rectangles stay rectangles so their TrueType text holds); menus and title stay 4:3 with their own backdrop on the sides, or a plain colour when the edge is plain.
 
 ## Picture
+- Character shadows no longer blink. The sun-blocked test (`sun_occlusion`) was marched from every single pixel of the shadow and could take all of it away at once, so the answer changed from pixel to pixel and from frame to frame: on a stair, and wherever another party member walked through the march's way (a sprite lays its feet's depth over its whole silhouette). The shadow now asks once, at its feet, with three taps across as a sprite's own sun light already does, over the same window of drawing walks sun_occ itself takes (asking for the exact walk turned it on and off with the drawing order, since the ground in front of a character is drawn after it), and a blocked sun weakens the shadow instead of erasing it.
+- The ground test that keeps a character's shadow off walls reads three rows down the screen instead of one and fades the shadow by how many of them say "wall", with a margin past the depth step. One row and a bare comparison called a tie a wall: on a facade, whose depth hardly moves over three rows, the step rounded to equal in some bands of rows and not in others, leaving stripes of shadow that walked with the camera.
+- A torch's shadow is no longer a hard-edged streak at the feet: its blur radius started at zero there, so all 25 taps fell on one texel. It is laid over the finished picture without a depth test, which made that hard edge read as a stray line across the scene.
+- "CRT on 2D only" now means the same picture on both renderers and across the whole window: the software renderer ignored it and striped everything, and in widescreen the sides took the scanlines and the mask even where the picture itself was spared, so the field showed a clean 4:3 inside a striped border. The sides now follow the picture, and the software path reads the pixel's own depth as the frame pass does.
+- Scene glow and the glow of effects are added only to the scene: text, dialogue boxes and menus no longer get a halo (a coloured name like "Sarai" glowed).
+- Depth of field (the old tilt-shift "Miniatura") blurs only the scene: dialogue boxes, menus and the HUD at the top and bottom of the screen stay sharp.
+- Light on sprites darkens a character at most to 80% (was 55%): dark painted ground such as a cart's ruts, and the character's own shadow at its feet where the ground is sampled, no longer turn it dark.
+- The "Sharp" window filter keeps hard pixels only when the picture is enlarged; when a fine resolution scale is shrunk into a smaller window (6x in a 1080-line window), it is smoothed, since nearest-pixel shrinking dropped whole rows and made text and edges jagged.
+- Lighting: gentle slopes of the ground (mounds, dunes) are shaded much less, so at high strengths they no longer show as hard light and dark triangles.
+- Dust motes are held to the world where there is ground under them (as the cloud shadows are): walking leaves them behind instead of carrying them along; over the sky they keep to the screen.
+- Grey, dim additive dust (footstep and running puffs) no longer counts as a glow (bloom of effects, scene glow) nor as an automatic light; scene glow is off on the world map, whose bright parchment glowed all over.
+- Automatic lights: the world map's glows no longer become point lights, which flickered over the map like a campfire.
+- Cloud shadows on the world map are drawn at about a seventh of their size (it is a map, not a place); elsewhere unchanged.
+- Sky beams stand on the ground where their foot falls (a ledge below or above the leader), not on the leader's level; floors more than 3 tiles off are ignored.
+- New picture option "CRT on 2D only" (`[window] crt_selective`, off by default; Vulkan): the scanlines and CRT mask only where the picture has no depth (character sprites, sprite props, menus, text, 2D screens), leaving the 3D scenery clean.
+- Torch shadows: with them on, scenery between a face and a torch or fire (a tent, a crate) holds back up to 70% of that light's added glow, by a march through the depth buffer.
+- Cloud shadows on a floor lower than the leader's (a terrace below) are placed by the depth buffer instead of the leader's level, so they stay put on it.
+- Sun blocked: the test is the mean of three points across the character (a penumbra), so walking into the shade darkens in steps instead of all at once.
 
 - FidelityFX CAS sharpening; brightness, contrast, saturation, temperature.
 - HD-2D style: tilt-shift, scene glow, dust motes, warm grade, vignette; Focus under the fixed cameras (tilt-shift); colour grade under every camera.
@@ -42,11 +324,16 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - Defaults: detail 4x with the smooth filter.
 - Contact shadows (Vulkan renderer, `[window] contact_shadows`, 0 to 1; HD-2D preset 50%): soft darkening where walls meet the floor and around the feet of rocks, bushes and other scenery, from each pixel's full view depth (kept for the frame in the depth buffer while it is not testing depths) compared with 24 fixed taps around it in the final conversion; only pixels with scene depth are touched (never the HUD, menus, text or movies), with no noise pattern, so nothing crawls as the camera turns. Field and battle only. At 0 the picture is unchanged.
 - HD-2D shadows retuned: character shadows are a wider, softer body-shaped patch (1.3x wider round the feet, at least 45% up the screen, 5x5 blur growing to 4 texels at the far end); new Original shadow option (`[window] blob_shadow`, 0 to 1, default 100% = the game's look; HD-2D preset 40%; 0% hides it) draws the game's round shadow lighter and at 80% size while Character shadows is on (a jump still uses its place); contact shadows twice as strong at the same setting (crease full from 1.2% of depth instead of 1.5%). Fix: the depth buffer's walk key wrapping (every ~18 minutes) now also empties the GPU copy, so no stale depths can match for a frame.
+- God rays (Vulkan renderer, `[window] god_rays`, 0 to 1; HD-2D preset 40%): shafts of sunlight coming down from above the top of the picture, slanted away from the Lighting's sun (its side on screen), split into beams by a slow-moving low-frequency noise and spreading a little lower down, warm, strongest at the top and fading downward; only the scenery is lit, and a march up each beam dims it where something nearer or dark stands in the way, so tall things cast shade into the shafts. Halved under Reduce flashes; field and battle only, never on the HUD, menus, text or movies.
+- Radiant glow (Vulkan renderer, `[window] glow_rays`, 0 to 1; off in the presets): the earlier "god rays", soft shafts streaming from the bright parts of the scene from the sun's side. An older config's `god_rays` value is carried over to it (and to the new god rays).
+- Heat haze (Vulkan renderer, `[window] heat_haze`, 0 to 1; off by default and in the presets): the air shimmers a little, more toward the top and the edges of the picture and much less in its middle (about 12% there, where the party stands); only the scenery moves (characters, text and menus stay still). On every map for now, with a hook to limit it to desert maps later.
 
 ## Upscaling
+- Turning upscales on in play says "Loading textures..." and then how many loaded: the pack (~900 MB) loads in the background for a few seconds, and without a notice it looked as if turning it back on did nothing.
 - Vulkan renderer keeps its planes on the GPU: what a draw leaves stays there, only the tiles the GPU lacks go up, and only the tiles the CPU then touches come back (CPU texture uploads go up as pixels, a 24-bit picture needs nothing back); the window's picture is read from the GPU. On the title screen at 4x, copies between CPU and GPU fall from about 22 GB to 1.8 GB per 1000 frames, with nothing coming back (`vk:` line of `BOF4_TRACE=perf`).
 - Vulkan renderer fills rectangles (GP0 02) on the GPU too, so the planes no longer come back to the CPU for them: in busy title-screen stretches, all that still comes back is the frame shown in the window.
 - Vulkan renderer's smooth-motion passes draw in place on the GPU, which keeps a copy of only the tiles a pass changes, instead of copying the whole picture to the GPU and back for each pass: in the field and in battle at 4x, copies fall from about 45 GB to 5 GB per 1000 frames (all of it the frame shown), and the game runs about 20% faster.
+- Vulkan renderer: the sprites' ambient light (`light_sprites`) no longer reads the whole frame back from the GPU each present, only the 12,288 pixels its grid samples. At 6x during the opening movie, data read back falls from about 2 GB to 28 MB per 1000 frames (none after the first 1000), and in the field from a full frame to about 49 KB per present.
 - New Detail option 8x (`[window] detail = 8`): the scene drawn at 8 times the PS1's resolution (2560×1920), for 4K screens. Needs about 1.6 GB of memory; with the Vulkan renderer the field and battle reach about 44 frames per second unthrottled on the test machine, so it does not yet hold 60 (see the next entry).
 - New Detail option 6x (`[window] detail = 6`): the scene drawn at 6 times the PS1's resolution (1920×1440), matching 1440p screens. The hi-res target now takes any whole scale, not only powers of two: wrapping, tiles and the rasterizers' sub-pixel steps (corners taken 3 times finer at 6x) work in multiples of the scale, on the CPU and in the Vulkan shaders alike.
 - With the Vulkan renderer the window shows the game's picture straight from the GPU (its own compositor for the picture, the widescreen sides, the on-screen display, menus and movies) instead of copying each frame to the CPU and back into an SDL texture. Unthrottled, in the field at 8x the game goes from about 53 to 93 frames per second and in battle from 51 to 75; at 4x the field goes from 102 to 142. `BOF4_CANVAS=sdl` brings back SDL's renderer.
@@ -68,11 +355,16 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - Texture pack lookups follow the game's texture window (E2), so a frame tiled from a few texels (the Memory Card grid) is not drawn from the picture's other art.
 
 ## Audio
+- Positional sound (`[audio] positional`, off by default; JOGO page Field): a sound effect tied to an object leans to the side of the screen it is on and fades with distance, as the camera turns (a host gain per SPU voice; the game's volumes untouched). On the field, the sounds the game ties to an object (fountains and the like); in battle, a sound that starts during an action follows the acting combatant as it runs to its target and back.
 
 - The PC release's soundtrack (GOG MP3s) in place of the PS1 sequences.
 - Surround 5.1 (`[audio] surround`): the stereo mix upmixed as a matrix decoder does (centre, subwoofer, delayed rear ambience); a stereo output folds it back down.
 
 ## Convenience and accessibility
+- RetroAchievements (`[retroachievements] enabled`, user, token; off by default): the official set (game 11292, 129 achievements) through rcheevos v12.5.0 (`port/vendor/`, MIT; built by `vendor/build_ra.bat`, which `build.bat` runs once). Softcore only (the port is not a validated client). The game loads by the US disc's hash, so a patched disc still counts. Achievements are not checked while a cheat, the room warp, a debug warp or the autopilot is on. Server calls use the system's curl.exe on a worker thread; unlocks show as on-screen messages.
+- Battle info (`[battle] enemy_info`, off by default): at the command menu, a window with each living enemy already met in an earlier battle, its HP now and at most and the elements it is weak to, and a log of the last hits the enemies and the party took. Enemies met for the first time show nothing until scanned with Identify.
+- Speedrun timer (`[speedrun] timer`, off by default): the game's own play clock (hours to frames, as the save keeps it) in the top-left corner. `[speedrun] livesplit` keeps that clock, the map and the game mode in a signed block of the port's memory for a LiveSplit autosplitter (`docs/livesplit/bof4.asl`); nothing is sent anywhere.
+- Hidden CHEATS tab in the Painel, shown only with `[cheats] enabled = true`: infinite HP (field and battle; a knocked-out member stays out), infinite AP in battle, Max Zenny (999,999), one-hit enemies (1 HP in battle) and a room warp (`warp_map`, hex map id: a save loaded resumes on that map, keeping its tile). All off by default; no achievement is earned while one is on.
 
 - Turbo (F / R3), scene skip (hold Start), FPS counter, photo mode (F10, F12 saves), pause when unfocused exposed.
 - Battle: R2 repeats last round's spell or skill.
@@ -85,6 +377,47 @@ This project builds on [plaught-armor/bof4-recomp](https://github.com/plaught-ar
 - `tools/uncensor.py <patcher folder>` restores the scenes the US release censored from the player's copy of the "Breath of Fire IV Uncensored" patcher (GPLv2; not shipped here): its patches go into the player's own disc image in place (a grown map moved to the track's end, the game's file table pointed there), then setup recompiles. With `--jp <Japanese Track 1 .bin>` the third scene too (Emperor Soniel, AREAD145), built from the Japanese release exactly as the patcher's transfer1 does (output checked byte for byte), with the patcher's GAME2 pointer fix in GAME.EMI. Only the moved files' table entries change in the executable; the patcher's own executable deltas only re-lay its rebuilt image and are not applied.
 
 ## Fixes
+- Crater and the translucent dragon at the start of the game (Vulkan): the scene copies part of VRAM every frame. Those copies now stay on the GPU (`vk_move`, including copies that wrap past VRAM's edge) instead of bringing up to ~12 GB per 1000 frames back to the CPU, and the upscale pack's VRAM check hashes each texel area once, only for areas the queued draws read, and an area rewritten all the time (a screen copy) at most every 100 ms. On Vulkan, a draw that takes texels VRAM's pending draws just wrote only waits for those CPU draws (not for the GPU), and a VRAM draw over texels the queued GPU draws read puts them on the device first instead of drawing the queue (`vk_freeze`). Uncapped, the crater's worst stretch went from ~28 to ~55 frames/s, the end of the scene from ~37 to ~55-65, and the stretch before it from ~46 to ~80. The dragon now shows translucent as in the software renderer (it came out dark).
+- Test autopilot: `area N` makes every later random battle take its enemies from `BWORLD/AREAB<N>.EMI` (the map's own area otherwise), and each battle's enemies are logged, so any random formation can be reached without a save (`fight start` until the group shows). Debug only: nothing changes without the command. Example: `area 91` gives the Gonghead / Scavengr / Shadow groups on 080c.
+- Replays (`BOF4_REPLAY` with `BOF4_DEBUG_DIR`) retake the F12 snapshots the recording marked, at the same presents.
+- Movies showed only white (sound only) with GPU drawing and a resolution scale above 1: once the window's texture had been fed from the device, a picture from the CPU (a 24-bit movie frame) was dropped. The texture now goes back to a CPU-written buffer.
+- Room warp (CHEATS): a party that lands in a wall or off the grid of the new map is sent, by the game's own map request, to the nearest floor cell.
+- `BOF4_HIDDEN=1` runs the game with its window hidden (Vulkan still on), for test runs that should not cover other programs.
+- `fps_counter = true` in `bof4.ini` was ignored (a general `[window]` rule caught it first); the FPS counter now starts on from the file too.
 - The game keeps running when its window loses focus (pause when unfocused is off by default).
 
+- The scene glow (`scene_glow`) applies only to the field and battles: the title (Capcom logo) and menus no longer turn white at high glow.
 - Title words drawn clean (no grain), "Attack" no longer drawn as "Memory Card", "slot 1" no longer clipped, "?" no longer doubled, Memory Card label's black box, side lines on the title in widescreen.
+- Map tags (`assets/map_tags.tsv`, `qol/map_tags.odin`): each map's id with tags (sky, desert, cave, interior, night). God rays show only on `sky` maps and the heat haze only on `desert` maps; an unlisted map has neither. `BOF4_MAP_TAGS=1` prints each map's id and tags as it loads, to fill the table.
+- Night maps (tag `night` in `assets/map_tags.tsv`): a darker (70%), cool, paler colour grade; no god rays; the moon (lower, from another side) in place of the sun; the scene light at 70% and the sprite rim at 60%; the automatic lights (fires, lamps) at 1.6x, up to 100%. No map is tagged `night` yet.
+- God rays held to the world, Octopath-style: a few cones of hazy light placed on the map (a fixed hash per 8-tile cell, 14% of cells), each rising from its foot on the leader's ground level, leaning a little toward the sun, projected with the game's view (`qol/sun.odin` sky_beams; `CAM_TARGET` is in units twice the view's). Each cone opens as it falls, is strongest high and dissolves before the ground, where it leaves a warm pool; inside, a broad and a thin streak side by side, and each breathes slowly. The scene round a beam is dimmed a little (up to 43% at full strength) so the beam glows by contrast. `BOF4_SKY_DEBUG=1` prints the beams.
+- God ray cones softer and fainter: a wider, smoother body, the streaks inside much weaker, gain 1.2 to 0.85.
+- God rays end on the ground: each cone runs down to its foot and stops there in a warm pool, fading only up into the sky; shorter (2400 up), and faded out as its foot leaves the view, so a beam is never seen cut by the screen; cells of 6 tiles, 28% with a beam.
+- God rays slanted on screen as Octopath's (0.85 across per pixel down, from the sun's side as the view shows it; their feet stay on the world's ground), 260 PS1 pixels long; the pool on the ground and the light at the foot much softer.
+- God rays less slanted (0.45 across per pixel down) and 320 pixels long; strongest high, thinning out as they come down to almost nothing by the ground (the pool there faint).
+- Cloud shadows (Vulkan renderer, `[window] cloud_shadows`, 0 to 1; HD-2D preset 50%): soft dark patches of drifting noise on the ground, held to the world (each pixel taken to the ground plane at the leader's level through the inverse of the plane's projection, `qol/sun.odin` ground_map), about 10 tiles across, darkening up to 55%; only on `sky` maps that are not `night`. The god rays are weaker under a cloud, so they show in the gaps.
+- Cloud shadows rounder: five turned octaves of smooth noise, the place warped by another, softer edges (no grid showing).
+- Cloud shadows fixed: their noise hashed with integers (the sin hash broke them into triangular shards on the GPU); now three turned octaves, gently warped, as big soft round masses with clear sky between (about 12 tiles).
+- Map tags filled in for 169 maps (143 sky, 27 desert, 16 cave, 6 interior, 4 night), from `tools/assets/map_survey.py`, which photographs every field map with the autopilot (`docs/capturas/mapas/<id>.jpg`).
+- `map_survey.py --dark` retries the maps whose picture came out black at other tiles (66 of 91 now show the map); `tools/assets/map_tags_picker.py` makes `docs/capturas/mapas/escolher.html`, a page with a box per tag for each map left out of the table, building the lines to paste.
+- Map tags: 149 more maps tagged by hand from the picker page; 318 in all.
+- Cave and interior maps (tags `cave`, `interior`): light, not colour (no grade). A cave: scene light 85%, sprite rim 70%, the automatic lights (torches) 1.5x, contact shadows (AO) 1.6x, dust motes 1.6x; an interior: scene light 95%, rim 85%, lamps 1.25x, AO 1.4x, dust 1.3x. Night wins over both. Before/after pictures in `docs/capturas/caverna_interior/`.
+- Map tags fixed: 046b is an open cliff (`sky`, was `cave`), 0495 a tower over a void (no tag, was `interior`).
+- Light shafts in caves (tag `cave_rays`: 0409, 0438, 0457, 0496): the sky's god rays, same slanted soft cones, falloff and thinning toward the ground, but faint (a haze you barely notice) and in the lantern's warm tint, with a slight lift where they land; the dust motes inside them sparkle softly. At most three; cells looked for further out (7x7) and more often (45%), and a beam is left out when its foot is on raised rock (a wall's top), within 700 units of the leader, or when it crosses the leader on screen, so the lantern's light round the leader is unchanged. With the god rays option; none at night. Captures in `docs/capturas/raios_caverna/` (0444_depois.jpg: the sky's beams on a forest, for comparison).
+- Tree shadows (`canopy_shadows`) keep to the ground: what stands above it (the crowns themselves, walls, rocks) takes less the higher it is, none from 160 units up, so crown tops are no longer darkened.
+- Torch shadows (Vulkan, `[window] torch_shadows`, panel "Torch shadows"; HD-2D 60%, needs character shadows on): near a torch or fire (the automatic point lights) a character casts a second ground shadow away from it, longer the farther away, fading with the distance and the light's strength; the sun's shadow weakens by up to 80% of the torch's, so by a fire its shadow wins. The cave lantern casts none (the leader carries it). `BOF4_TORCH_DEBUG=1` prints the lights and the shadow's way. Pictures in `docs/capturas/sombra_tochas/`.
+- Torch shadows clearer: a silhouette the body's width (not widened), longer (from the whole sprite's 0.6 share of its height at the light to 1.4 at its reach), sharper (less blur toward its end) and darker, held to its end. A shadow running down the screen was cut off by the depth test just past the feet (the ground there is nearer than the sprite's plane); torch shadows are no longer depth-tested there (the ground test still keeps them off walls).
+- Torch shadows as one body: every part of a character (its head is often drawn apart from its body) is cast from the same pivot, the art's own bottom (its lowest solid texel's row, kept per anchor across the frame), so the silhouette starts at the feet instead of below them, with no second piece by the waist. They are drawn at the end of the walk, after the ground nearer the camera that the game draws after the sprite and that covered the first part of a shadow running down the screen, and only over that walk's scene. Sharp at the feet, softer toward the end.
+- Shade from the sun (Vulkan, `[window] sun_occlusion`, panel "Shade from the sun"; HD-2D 100%): a character under a roof, an arch or beside a wall on the sun's side loses the sun's light on it (relief, rim) and its sun shadow on the ground (the game's blob stays); torches and the cave lantern still light it. Each sprite part marches a short way toward the sun in view space through the depth buffer (10 steps, two blocked in a row count). One place per character: a body's height above its feet's row, which both of its stacked quads share, so the whole character is in or out as one (sprites without that plane fall back to each part's box); no fade over frames (the GPU keeps no state per sprite). In shade the character is also darker and cooler (up to 20% off, a multiply), so it reads as in shade. `BOF4_SUN_OCCL_DEBUG=1` tints the shaded characters magenta and prints the view. Picture: `docs/capturas/sol_bloqueado/1003_no_sol_x_na_sombra.jpg`.
+- Sprite relief and rim: no line across a character where its two stacked quads meet. Texels past a quad's own were taken as the sprite's clear edge, so the seam lit up as an edge; they now count as solid.
+- Sprite relief reworked: it never darkens the art. The side facing the light gets the light screened over it (warm white from the sun), most toward the dome's edge, so characters look lit rather than shaded; in caves the leader's lantern does this instead of the sun (orange, by its reach, the lamp held at the chest; `render.lamp_view`, `lamp_scr`).
+- Forests (tag `forest`, 42 maps tagged from the map survey): falling leaves (`[window] falling_leaves`, panel "Falling leaves", HD-2D 50%), a few green to yellow-brown leaves tumbling down and across on the wind, over the scene only; tree shadows (`[window] canopy_shadows`, "Tree shadows", HD-2D 50%), dappled crown shade held to the world (as the cloud shadows), smaller and sharper, with sun flecks, swaying a little, weaker on raised things; not on night maps. Vulkan only. Pictures in `docs/capturas/florestas/`.
+- Water reflections (prototype; tag `water` on 13 maps: 045d, 045e, 046f, 0484, 0491, 04aa, 0806, 080d, 080e, 084a, 1011, 1019, 101b): `[window] water_reflections`, panel "Water reflections", HD-2D 60%. Water is known by its texture: on a tagged map each textured 3D face is classed once by the texel rectangle it takes (water when a third of its sampled texels are water-coloured), marked in the primitive and kept in the depth buffer's lowest bit, so plants, splashes, clothes and blue stone no longer count as water; `assets/water_textures.tsv` overrides a texture yes or no (`BOF4_WATER_DEBUG=1` prints the keys). On a water pixel (lying on the ground) `frame.comp` turns the camera's ray up at the water and walks it across the screen a PS1 pixel a step; each pixel on the way is taken to the world by its own depth, mirrored in the water's plane and projected back, and the one whose mirror lands on the water pixel is the reflection. Things standing clear of the ground count from 4 units above the water; things seen only by their raw depth (a bridge, a bank) from 40; foam (pale, water-coloured) mirrors nothing. Heights come from each point's own place, so sprites (coarse or flat depth) mirror whole and at their true size, not in pieces or streaks. The walk takes four PS1 pixels a step (at most 40) and halves down to the crossing, once per 2×2 block of pixels (shared in the workgroup); the water's own bright texels no longer mirror as white specks. Caustics on the water (same strength): two nets of light lines held to the world, drifting slowly apart, the lower one smaller and fainter, cells of 150 units, each line a soft core with a wide soft glow, brightening in proportion to the water's colour. At 6x, open sea goes from ~130 to ~90 fps uncapped, a river very little. A slow, mostly sideways ripple; stronger the flatter the view (Fresnel); faint at the screen's edges. Vulkan only. Pictures in `docs/capturas/reflexo_agua/`.
+- Widescreen: a field's sky backdrop (textured rectangles narrower than the screen, drawn before the scene, as in 0400) is no longer narrowed like the interface; it stretches with the scene and fills the wide picture's sides instead of leaving them black.
+- Detail 9x (`[window] detail = 9`, 2880×2160 for the 320×240 picture, for 4K screens): about 2.2 GB of video memory; the render scale's cap (`RENDER_SCALE_MAX`) replaces the old limit of 8.
+- Widescreen sides of 2D screens (title, menus): the outer bands' colour is worked out in the frame pass on the GPU, so the frame is no longer read back each present for it.
+- Cave lantern (Vulkan renderer; maps tagged `cave`, not `lava` or `night`), Octopath-style: the leader carries a lamp. Each scene pixel is taken to the ground plane (the cloud shadows' ground map) and darkened by its distance from the camera's target: a warm pool about 5 tiles across round the leader, fading smoothly into a cool penumbra at 60% (never black); glowing pixels are spared. The flame flickers faintly (less with reduce flashes); strength follows the automatic lights option (off at 0). `render.lantern_hook` (`qol/map_tags.odin` cave_lantern), `frame.comp` (clouds.yzw).
+- World place per pixel (Vulkan renderer, `frame.comp` world_at): a scene pixel standing clearly nearer than the ground plane under it (a wall, a raised floor, a person) is taken to the world from its own depth through the inverse of the view (`qol/sun.odin` world_map); the rest stays on the smooth ground plane. The cave lantern measures the true distance from the lamp (height counting 0.6), so the floor the leader stands on is lit and a lower floor beside it falls into the dark; the cloud shadows fall on raised ground where it stands. The lamp is on the leader's field object, not the camera's target, so it holds under the game's fixed cameras. The frame pass now keeps the depths of the last walk that had them, so contact shadows (AO) no longer drop out when a later walk (the HUD, text) runs without depth: AO shows in many frames it was missing from. `BOF4_LAMP_DEBUG=1` prints the lamp's place and the depth keys.
+- Cave lantern in the see-through hole: the hole the game cuts round the leader shows the floor past the wall (with no depth of its own), which took the full light while the wall round it took its own, so the lantern drew a hard orange ring. Now both the hole and the occluders before the leader near it on screen take the light by their distance from the leader on screen (0.62 of the reach at the hole's edge), so the light runs on across the edge; the step there is back to the game's own see-through edge (040b: about 3.4x, was 7x).
+- Lava glows (Vulkan renderer; tag `lava` in `assets/map_tags.tsv`, on 0422, 0423 and 0424): on those maps the bright warm texels of the world's faces are lit from within (not shaded by the scene light, red and orange raised), and the post pass leaves them out of the contact shadows, the cloud shadows and the dimming round god rays, and blooms them with the glow effects; each lava face is a point light, so the rock and the party nearby take its orange, with a slow swell (about 0.3 Hz) rather than a fire's flicker. Its strength follows the point lights option (off at 0); halved swell under reduce flashes.
+- Sprite relief (Vulkan renderer, `[window] sprite_relief`, 0 to 1; HD-2D preset 60%; panel GRÁFICOS › Imagem, next to the sprite rim): each sprite texel's normal is guessed in the draw shader from the art itself, with no textures made: its distance to the sprite's clear edge each way (up to 4 texels) bends it outward as a dome, and its four neighbours' brightness adds fine relief. The sun shades it about its flat value (lit side up to 1.3x, far side down to 0.7x), and the automatic lights light the side turned toward them. The cave lantern (a post pass) does not use it. No measurable frame-rate cost. Pictures in `docs/capturas/relevo_sprites/`.

@@ -1,0 +1,46 @@
+name: Install or build problem
+description: Install.bat failed, or the game will not start
+labels: [install]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The installer recompiles the game on your machine, so most failures
+        here are about tools, RAM or the disc image — not about the game.
+
+        **Never attach game files.** The installer's log names paths; that is
+        fine. The disc itself is not.
+
+  - type: textarea
+    id: step
+    attributes:
+      label: Where it stopped
+      description: Which step of the installer, and what it said.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: The installer writes one next to Install.bat. Paste it or drag it in.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: disc
+    attributes:
+      label: Your disc image
+      description: How you made it, and the file names (not the files).
+      placeholder: e.g. redump .cue + two .bin tracks, SLUS-01324
+    validations:
+      required: true
+
+  - type: textarea
+    id: machine
+    attributes:
+      label: Your machine
+      description: Windows version, free RAM, free disk space, GPU.
+    validations:
+      required: true

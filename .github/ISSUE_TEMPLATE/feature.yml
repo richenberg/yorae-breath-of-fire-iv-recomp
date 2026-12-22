@@ -1,0 +1,36 @@
+name: Suggestion
+description: An option or feature you would like
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Say what it should do from the player's side. Two things make a
+        suggestion much more likely to happen: it can be **turned off**, and
+        it does not need art or text nobody has.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What it would make better while playing.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: original
+    attributes:
+      label: Does it change the original game?
+      options:
+        - "No — it only adds comfort or picture quality"
+        - "Yes — it changes how the game plays, so it would be off by default"
+        - "Not sure"
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Discord
+    url: https://discord.gg/y8JbC4UEYw
+    about: Questions, help installing, screenshots and chat. Faster than an issue.
+  - name: Known issues
+    url: https://github.com/richenberg/yorae-project#known-issues
+    about: What is already known to be rough, and what to turn off meanwhile.
