@@ -284,7 +284,7 @@
         img.width = w;
         img.height = h;
         img.style.aspectRatio = w + ' / ' + h;
-        img.style.width = 'min(calc(94vw - 2px), ' + (78 * w / h).toFixed(2) + 'vh)';
+        img.style.width = 'min(calc(94vw - 2px), ' + (72 * w / h).toFixed(2) + 'vh)';
         img.alt = d.zoomAlt || '';
         img.src = d.zoomSrc;
       }

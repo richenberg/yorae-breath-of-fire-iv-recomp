@@ -64,6 +64,19 @@ the community around them.
 
 ### Project page
 
+- The three cards on filters, presets and resolution scale moved out of the
+  feature run and into "Every comparison, and the full list", where the rest
+  of the catalogue is. The two shots they repeat there, the CRT one and the
+  heat haze one, were dropped from "On their own", which now holds the battle
+  and the menu.
+- The CRT screenshot showed no CRT. `tools/assets/site_shots.py` took it with
+  `crt_selective = true` and the mask at 0.8, so the mask fell only on 2D
+  pixels and that scene has none worth seeing; and even with the mask on
+  everything, one screen pixel of grain averages away to nothing when the
+  frame is shrunk to a card. The shot is taken with scanlines and the mask
+  over the whole picture now, and the script grew a `crop` option that keeps
+  a 640 by 360 box of the frame and blows it back up pixel for pixel, so the
+  card shows a magnified piece of the real render.
 - The cover is now a single centred column: the dragon emblem leads as a
   crest, with the wordmark under it, and the seam falls from the top edge
   into the diamond above it instead of dividing two columns.
@@ -105,6 +118,22 @@ the community around them.
   from the pictures, and described the wrong place: the god rays pair is a
   jungle path by the shore, not the shallows, and the preset pair is a
   temple platform, not a plaza.
+- The name sits over the enlarged picture now, on a strip of its own, with
+  the description on the strip below it, rather than the two stacked
+  together under the frame, where the name read as a first line of the
+  description. The picture gives up 6vh of height to make room, and an
+  enlarged pair the same, so the three still fit in the dialog's 94vh.
+- **Everything** gained the four pictures that have no before and after to
+  hold them against: the CRT filter, heat haze over the desert, a battle
+  with the redrawn HUD, and the camp menu in TrueType. Without them the
+  section claimed to be the whole of it while the CRT, among others, was
+  only a line of text. Its written list gained the hidden Cheats tab and
+  the documentation.
+- The CRT picture was captioned as the mask over the whole picture, which
+  is not what it shows. `tools/assets/site_shots.py` takes it with
+  `crt_selective = true`, so the scanlines fall on the 2D layer only, and
+  in a frame of open scenery that leaves the passer-by carrying them alone.
+  The caption says so now.
 
 ### README
 

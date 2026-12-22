@@ -224,36 +224,6 @@
     </figure>
   </article>
 
-  <div class="wrap grid-3">
-    <article class="card">
-      <img src="shots/crt.webp" alt="A desert town under the CRT filter" width="1920" height="1080" loading="lazy">
-      <h3>Filters, including CRT</h3>
-      <p>
-        FidelityFX CAS sharpening, FXAA, a pixel-art scaler, scanlines and an
-        aperture mask, and a mode that puts the CRT on the 2D layer only,
-        leaving the 3D scenery clean.
-      </p>
-    </article>
-    <article class="card">
-      <img src="shots/preset-cinema.webp" alt="A painted stone plaza under the Cinema preset" width="1920" height="1080" loading="lazy">
-      <h3>Presets you can edit</h3>
-      <p>
-        HD-2D, HD-2D soft and strong, CRT, Sharp, Cinema, Vivid, Soft, and
-        Original. They are plain files in <code>presets/</code>, so you can
-        change one, delete it, or share your own.
-      </p>
-    </article>
-    <article class="card">
-      <img src="shots/desert.webp" alt="Heat haze over the south desert" width="1920" height="1080" loading="lazy">
-      <h3>Up to 9&times; resolution</h3>
-      <p>
-        The scene is drawn at up to nine times the PlayStation's 320&times;240
-        by a Vulkan renderer that keeps the picture on the GPU. 4&times; by
-        default, 6&times; for 1440p, 8&times; for 4K.
-      </p>
-    </article>
-  </div>
-
   <article class="feature wrap">
     <div class="feature-text">
       <h3>An options panel, not an ini file</h3>
@@ -359,9 +329,10 @@
     <p class="lede">
       The section above shows the four that carry the most. Here is the
       rest of them, every before and after the port can be photographed in,
-      and under those the whole of what v1.0.0 adds, grouped the way the
-      options panel groups it. Drag any seam. The corner of a picture opens
-      it full size, with its name on it.
+      then filters, presets and resolution scale, two more shots on their
+      own, and under those the whole of what v1.0.0 adds, grouped the way the
+      options panel groups it. Drag any seam. The corner of a picture opens it full size, with its name on
+      it.
     </p>
   </div>
 
@@ -478,6 +449,62 @@
     </article>
   </div>
 
+  <div class="wrap grid-3">
+    <article class="card">
+      <img src="shots/crt.webp" alt="A close-up of a desert town gate under the CRT filter, its scanlines and aperture mask on every pixel" width="1920" height="1080" loading="lazy">
+      <h3>Filters, including CRT</h3>
+      <p>
+        FidelityFX CAS sharpening, FXAA, a pixel-art scaler, scanlines and an
+        aperture mask. Magnified here, because the mask is one pixel wide: a
+        selective mode lays it on the 2D layer only and leaves the 3D scenery
+        clean, while the plain mode, shown, puts it over everything.
+      </p>
+    </article>
+    <article class="card">
+      <img src="shots/preset-cinema.webp" alt="A painted stone plaza under the Cinema preset" width="1920" height="1080" loading="lazy">
+      <h3>Presets you can edit</h3>
+      <p>
+        HD-2D, HD-2D soft and strong, CRT, Sharp, Cinema, Vivid, Soft, and
+        Original. They are plain files in <code>presets/</code>, so you can
+        change one, delete it, or share your own.
+      </p>
+    </article>
+    <article class="card">
+      <img src="shots/desert.webp" alt="Heat haze rising over the south desert" width="1920" height="1080" loading="lazy">
+      <h3>Up to 9&times; resolution</h3>
+      <p>
+        The scene is drawn at up to nine times the PlayStation&rsquo;s
+        320&times;240 by a Vulkan renderer that keeps the picture on the GPU.
+        4&times; by default, 6&times; for 1440p, 8&times; for 4K. Over the
+        sand, the air bends.
+      </p>
+    </article>
+  </div>
+
+  <div class="wrap">
+    <h3 class="mini">On their own</h3>
+    <p class="muted">
+      Two more, with no seam to drag: holding these against the disc would
+      say less than looking at them.
+    </p>
+  </div>
+  <div class="wrap singles">
+    <article class="single" id="single-battle">
+      <h3>Battle, with the redrawn HUD</h3>
+      <figure class="shot">
+        <img src="shots/battle.webp" alt="A battle, with the port&rsquo;s redrawn HUD" width="1920" height="1080" loading="lazy">
+        <figcaption>The HUD is narrowed back at every aspect, so its commands and numbers stay square from 4:3 to 32:9.</figcaption>
+      </figure>
+    </article>
+    <article class="single" id="single-menu">
+      <h3>Menus, drawn in TrueType</h3>
+      <figure class="shot">
+        <img src="shots/menu.webp" alt="The camp menu, drawn in a TrueType font" width="1920" height="1080" loading="lazy">
+        <figcaption>Menus and the title keep 4:3 over their own backdrop, at any window size.</figcaption>
+      </figure>
+    </article>
+  </div>
+
   <div class="wrap">
     <h3 class="mini">Everything v1.0.0 adds</h3>
   </div>
@@ -518,6 +545,7 @@
         <li>The box drags aside, so you can see what a slider did</li>
         <li>A Guide tab: bestiary, 33 achievements, all 30 fishing records</li>
         <li>English or Brazilian Portuguese, set apart from the game&rsquo;s own</li>
+        <li>A hidden Cheats tab behind a key in the ini: infinite HP and AP, max Zenny, one-hit enemies, room teleport</li>
       </ul>
     </div>
     <div class="index-group">
@@ -595,6 +623,14 @@
         <li>Desktop and Start menu shortcuts made for you</li>
         <li>Afterwards it is the launcher: quick settings, Play, Update</li>
         <li>Imports saves from the Windows and GOG release, or an emulator card</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Documentation</h3>
+      <ul class="ticks">
+        <li>A player guide to every panel tab, option, default and ini key</li>
+        <li>A list of what the port changes from the PS1 game, and what is optional</li>
+        <li>Reverse-engineering notes in <code>docs/</code>, with addresses</li>
       </ul>
     </div>
   </div>
@@ -772,6 +808,7 @@
 </footer>
 
 <dialog class="lightbox" data-lightbox aria-label="Picture, full size">
+  <p class="lightbox-title"></p>
   <div class="lightbox-frame">
     <img alt="">
     <button class="lightbox-nav lightbox-prev" type="button" aria-label="Previous picture">&#8249;</button>
@@ -779,10 +816,7 @@
     <button class="lightbox-close" type="button" aria-label="Close">&times;</button>
   </div>
   <div class="lightbox-bar">
-    <div class="lightbox-meta">
-      <p class="lightbox-title"></p>
-      <p class="lightbox-cap"></p>
-    </div>
+    <p class="lightbox-cap"></p>
   </div>
 </dialog>
 

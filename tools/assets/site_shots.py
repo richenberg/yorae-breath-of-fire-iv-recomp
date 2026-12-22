@@ -216,13 +216,21 @@ quit
 
 def shot(slug, map_id, caption, ini="", script=FIELD, settle=150, turn=40,
          aspect="16:9", size="1920x1080", detail=4, language="en",
-         widescreen="true", window="", text="", timeout=480, env=None):
-    """One picture: a slug, where to stand and what to turn on."""
+         widescreen="true", window="", text="", timeout=480, env=None,
+         crop=None):
+    """One picture: a slug, where to stand and what to turn on.
+
+    crop=(x, y, w, h) keeps that box of the frame and blows it back up to
+    the frame's size, pixel for pixel. For a filter whose grain is one
+    screen pixel wide (the CRT mask): shrunk to a card on the page the
+    grain would average away to nothing, so the card shows a magnified
+    piece of the real render instead of the whole scene.
+    """
     return dict(slug=slug, map_id=map_id, caption=caption, ini=ini,
                 script=script, settle=settle, turn=turn, aspect=aspect,
                 size=size, detail=detail, language=language,
                 widescreen=widescreen, window=window, text=text,
-                timeout=timeout, env=env or {})
+                timeout=timeout, env=env or {}, crop=crop)
 
 
 # Maps picked from docs/capturas/mapas/ for what each one shows well.
@@ -291,9 +299,10 @@ SHOTS = [
          detail=6),
 
     # --- CRT
-    shot("crt", TOWN, "The CRT filter: aperture mask on the 2D layer only.",
-         ini="crt_mask = 0.8\ncrt_selective = true\ncolor_grade = true\n"
-             "contrast = 1.1\n", detail=4),
+    shot("crt", TOWN, "The CRT filter: scanlines and aperture mask.",
+         ini="scanlines = 0.8\ncrt_mask = 0.8\ncrt_selective = false\n"
+             "color_grade = true\ncontrast = 1.1\n", detail=4,
+         crop=(700, 280, 640, 360)),
 
     # --- heat haze
     shot("desert", DUNES, "Heat haze over the south desert.",
@@ -437,6 +446,16 @@ def interest(path):
     return share * (edges ** 0.5) * (colour ** 0.5)
 
 
+def magnify(path, box):
+    """Keep box = (x, y, w, h) of the picture and scale it back to the
+    picture's size with nearest neighbour, so a one-pixel grain survives."""
+    from PIL import Image
+    x, y, w, h = box
+    with Image.open(path) as img:
+        size = img.size
+        img.crop((x, y, x + w, y + h)).resize(size, Image.NEAREST).save(path)
+
+
 def take(s, tile=None, out_dir=None):
     out = os.path.join(out_dir or OUT, s["slug"] + ".png")
     tmp = tempfile.mkdtemp(prefix="bof4_site_")
@@ -477,6 +496,8 @@ def take(s, tile=None, out_dir=None):
         if not shots:
             return False
         shutil.copy(shots[-1], out)
+        if s.get("crop"):
+            magnify(out, s["crop"])
         return True
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
