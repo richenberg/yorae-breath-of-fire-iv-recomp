@@ -36,6 +36,10 @@ the community around them.
   carries the seam's own diamond, and keyboard focus has a ring of its own.
 - The download sits above the release facts, so it is on screen without
   scrolling at 1440x900.
+- The Discord is reachable from the top of the page: a fourth button in the
+  hero and a link in both navigation bars, so it is one click away at any
+  scroll position instead of only in the footer. "Source on GitHub" shortened
+  to "GitHub" so the four buttons still sit on one line.
 - The gallery was rebuilt. Six of its pictures were packed from broken
   renders (one came out almost black), eight had no web copy at all, and the
   camera stood on empty ground in several more: the shot tool judged a spot
