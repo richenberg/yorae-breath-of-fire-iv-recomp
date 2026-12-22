@@ -1,16 +1,16 @@
 # Contributing
 
 Thanks for taking the time. This is a small project, so the most useful
-thing you can send is a **good bug report** — most of what is still wrong is
+thing you can send is a **good bug report**. Most of what is still wrong is
 something nobody here can reproduce.
 
-Portuguese is welcome in issues and pull requests; so is English.
+Portuguese is welcome in issues and pull requests, and so is English.
 
 ## Before anything
 
 **Never attach game files.** No `.bin`, no `.cue`, no extracted textures,
 audio or video, no `port/src/rec`. This repository contains no game code or
-data and must stay that way. A photo of your own screen is fine; a dump of
+data and must stay that way. A photo of your own screen is fine. A dump of
 the disc is not.
 
 ## Reporting a bug
@@ -18,12 +18,12 @@ the disc is not.
 Open an [issue](https://github.com/richenberg/yorae-project/issues) and
 include:
 
-1. **A photo.** Press **F12** in game; it writes to `port/fotos/`. For
+1. **A photo.** Press **F12** in game and it writes to `port/fotos/`. For
    something that only shows in motion, a short clip.
 2. **Your `port/bof4.ini`**, pasted whole. Almost every visual problem comes
    from a combination of options, and this is the fastest way to reproduce
    it. The file holds no personal data (the only exception is a
-   RetroAchievements user name and token, if you filled them in — delete
+   RetroAchievements user name and token, if you filled them in, so delete
    those two lines before pasting).
 3. **Where you were**: the map or town, and what you were doing. If you know
    the map id (Panel › Debug › map tags), even better.
@@ -78,7 +78,7 @@ original game), and it does not need art or text nobody has.
 | `port/src/scene` | field and scene hooks |
 | `ps-recomp/` | the PS1 reimplementation and the recompiler (shared upstream) |
 | `tools/` | setup, extractors, the installer, Ghidra scripts |
-| `docs/` | reverse-engineering notes; start at [docs/README.md](docs/README.md) |
+| `docs/` | reverse-engineering notes, starting at [docs/README.md](docs/README.md) |
 | `tests/` | `run.py` and its recorded routes |
 
 [docs/architecture.md](docs/architecture.md) explains how the port runs the
@@ -88,7 +88,7 @@ game and how to hook a game function. Read that before your first change.
 
 Anything structural is written down as an ADR in
 [docs/projeto/adr/](docs/projeto/adr/). If your change contradicts one, say
-so in the pull request — they are not sacred, but they should be argued with.
+so in the pull request. They are not sacred, but they should be argued with.
 
 ## License
 
