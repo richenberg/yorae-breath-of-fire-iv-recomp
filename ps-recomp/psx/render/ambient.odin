@@ -33,6 +33,21 @@ ambient_wanted :: proc() -> bool {
 	return light_sprites != 0
 }
 
+// The pixels ambient_feed reads of a w x h frame, as offsets into it (so the
+// frame can be fetched from the device a point at a time: gpu_frame_points).
+ambient_points :: proc(w, h: i32, out: ^[dynamic]int) {
+	clear(out)
+	if w < AMB_W || h < AMB_H {
+		return
+	}
+	for y4 in 0 ..< i32(AMB_H * 4) {
+		y := y4 * h / (AMB_H * 4)
+		for x4 in 0 ..< i32(AMB_W * 4) {
+			append(out, int(y * w + x4 * w / (AMB_W * 4)))
+		}
+	}
+}
+
 ambient_feed :: proc(pix: []u32, w, h: i32) #no_bounds_check {
 	if light_sprites == 0 || w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
 		ambient.ok = false
@@ -84,7 +99,9 @@ ambient_tint :: proc(vs: []Vertex, m: ^Prim_Mode) {
 	mean := max((amb[0] + amb[1] + amb[2]) / 3, 1)
 	// Hue: each channel against the mean; brightness: the ground's against
 	// a mid level, kept within a sensible range.
-	lit := clamp(f32(mean) / AMB_MID, 0.55, 1.05)
+	// At least 0.8: dark painted ground (a cart's ruts) and the sprite's own
+	// shadow at its feet are not shade, and darkened it too much.
+	lit := clamp(f32(mean) / AMB_MID, 0.8, 1.05)
 	if m.raw {
 		m.raw = false
 		for &v in vs {

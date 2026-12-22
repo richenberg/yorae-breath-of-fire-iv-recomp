@@ -624,3 +624,15 @@ input_script_load :: proc(hold: u64) -> bool {
 	}
 	return ok
 }
+
+// Whether any controller's Guide button (Xbox, PS, Home) or left stick
+// button (L3, which the PS1 digital pad never sees) is held: the port's own
+// (the Painel opens with them), never a console button.
+input_painel_held :: proc() -> bool {
+	for p in input.pads {
+		if p != nil && (sdl.GameControllerGetButton(p, .GUIDE) != 0 || sdl.GameControllerGetButton(p, .LEFTSTICK) != 0) {
+			return true
+		}
+	}
+	return false
+}

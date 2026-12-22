@@ -88,6 +88,12 @@ gpu_vk: struct {
 	// Whether each of the last FRAME_MARKS conversions has a lit pixel
 	// (conversion n's is bright[n % FRAME_MARKS]) and the conversions made.
 	bright:      [FRAME_MARKS]bool,
+	// Each conversion's outer bands (frame.comp, for the widescreen sides
+	// of a 2D screen): mean colour and whether plain, left and right; and
+	// the last means, which the next conversion counts its odd pixels
+	// against.
+	bands:       [FRAME_MARKS]Frame_Bands,
+	band_prev:   [2]u32,
 	marks:       int,
 	// Bytes copied host to device and back since the last .Perf report
 	// (vk_traffic_take), and the submits.
@@ -108,6 +114,9 @@ gpu_vk: struct {
 	// A pass's main picture, saved per nesting level over the tiles the
 	// pass changes (vk_pass_keep), made at the first pass.
 	kept:        [2]core.Vk_Buf,
+	// A device buffer the main picture's box goes through on a move
+	// (vk_move), made at the first.
+	move_tmp:    core.Vk_Buf,
 	// The pictures' formats can be blitted (vk_fill stretches a column).
 	fill_blit:   bool,
 }
@@ -300,6 +309,58 @@ vk_pass_keep :: proc(level: int, mask: u128, to: bool) #no_bounds_check {
 		if to {
 			g.dev_new[i] |= r
 		}
+	}
+}
+
+// Whether vk_move moves on the device.
+vk_moves :: proc() -> bool {
+	t := &targets[1]
+	return target_count == 2 && t.vk && !vk_passing(t)
+}
+
+// move_image on the device: the hi-res main picture's box under VRAM area
+// sx, sy, w x h onto dx, dy (neither wrapping), through a device buffer
+// (the two may overlap), without bringing it to the CPU. A screen copied
+// each frame (the crater's scenes) took the box down and up again.
+vk_move :: proc(sx, sy, dx, dy, w, h: i32) #no_bounds_check {
+	g := &gpu_vk
+	t := &targets[1]
+	k := t.scale
+	if g.move_tmp.buf == 0 {
+		g.move_tmp = core.vk_buf_create(len(t.rgb) * 4, {.STORAGE_BUFFER, .TRANSFER_SRC, .TRANSFER_DST}, {.DEVICE_LOCAL})
+	}
+	src := vk_tiles(t, sx * k, sy * k, (sx + w) * k, (sy + h) * k)
+	dst := vk_tiles(t, dx * k, dy * k, (dx + w) * k, (dy + h) * k)
+	cmd := g.cmd
+	core.vk_begin(cmd, g.fence)
+	vk_uploads(t)
+	core.vk_barrier(cmd)
+	// The device's picture must be the truth over both boxes first (the
+	// destination's tiles keep what the box does not cover).
+	stale: Vk_Tiles
+	for i in 0 ..< len(stale) {
+		stale[i] = (src[i] | dst[i]) &~ g.dev_ok[i]
+	}
+	vk_copy_tiles(t, &stale, true)
+	core.vk_barrier(cmd)
+	r := vk.BufferImageCopy {
+		bufferRowLength = u32(w * k),
+		imageSubresource = {aspectMask = {.COLOR}, layerCount = 1},
+		imageOffset = {sx * k, sy * k, 0},
+		imageExtent = {u32(w * k), u32(h * k), 1},
+	}
+	vk.CmdCopyImageToBuffer(cmd, g.img[0], .GENERAL, g.move_tmp.buf, 1, &r)
+	core.vk_barrier(cmd)
+	r.imageOffset = {dx * k, dy * k, 0}
+	vk.CmdCopyBufferToImage(cmd, g.move_tmp.buf, g.img[0], .GENERAL, 1, &r)
+	core.vk_barrier(cmd)
+	g.submits += 1
+	core.vk_submit(cmd, g.fence, 0, 0)
+	fence := g.fence
+	core.vk_check(vk.WaitForFences(core.vkc.device, 1, &fence, true, max(u64)), "vkWaitForFences")
+	for i in 0 ..< len(stale) {
+		g.dev_ok[i] |= stale[i] | dst[i]
+		g.dev_new[i] |= dst[i]
 	}
 }
 
@@ -656,10 +717,20 @@ Vk_Draw_Uni :: struct {
 	pl_wide: f32,
 	// Contact shadows' walk key in the depth buffer (0 none).
 	ao_key: u32,
-	pl_pad: [2]f32,
+	// The lava's glow (light.odin lava_glow, 0 off).
+	lava:   f32,
+	// Sprite relief (light.odin sprite_relief, 0 off).
+	relief: f32,
 	pl_pos: [POINT_LIGHTS][4]f32,
 	pl_col: [POINT_LIGHTS][4]f32,
 	pl_scr: [POINT_LIGHTS][4]f32,
+	// The lantern on screen (PS1 pixels from the drawing offset), its
+	// reach there and strength (w 0 none), for the sprite relief.
+	lamp_scr: [4]f32,
+	// Sun blocked (light.odin sun_occlusion): strength (0 off), the
+	// projection (distance, centre), widescreen factor.
+	occ: [4]f32,
+	occ_wide: [4]f32,
 }
 // std430 puts draw_pc.glsl's vec4 arrays on 16 bytes.
 #assert(offset_of(Vk_Draw_Uni, pl_pos) == 192)
@@ -670,6 +741,25 @@ Vk_Frame_Uni :: struct {
 	area, size_k, fx, dof, vig: [4]i32,
 	grade:                      [4][4]i32,
 	hd, crt:                    [4]i32,
+	// God rays (strength, their origin x, y in area pixels) and the heat
+	// haze's strength (post.odin Post.rays, rays_at, haze).
+	rays:                       [4]i32,
+	// The sky rays' strength and slope (post.odin Post.sky, sky_slope).
+	sky:                        [4]i32,
+	// The sky's beams (post.odin Post.beams, beam_w).
+	beams:                      [SKY_BEAMS][4]i32,
+	beam_w:                     [SKY_BEAMS / 4][4]i32,
+	// Cloud shadows: strength (x), and the screen-to-ground map by rows.
+	clouds:                     [4]i32,
+	ground:                     [3][4]f32,
+	// World per pixel (post.odin Post.world) and the lantern's place
+	// (x, y, z; w 1 when the world map holds).
+	world:                      [3][4]f32,
+	lamp:                       [4]f32,
+	// The see-through focus on screen, its hole's radius, its depth.
+	focus:                      [4]f32,
+	// Forests: the crowns' shadows and the falling leaves (256ths).
+	forest:                     [4]i32,
 }
 
 // frame.comp's and bloom.comp's push constants (shaders/frame_pc.glsl).
@@ -792,7 +882,7 @@ vk_init :: proc() -> bool {
 		g.blur[i] = core.vk_buf_create(VRAM_W * VRAM_H * 4, {.STORAGE_BUFFER}, {.DEVICE_LOCAL})
 	}
 	g.frame_uni = core.vk_buf_create(size_of(Vk_Frame_Uni), {.STORAGE_BUFFER}, HOST)
-	g.frame_lit = core.vk_buf_create(size_of(u32), {.STORAGE_BUFFER}, HOST)
+	g.frame_lit = core.vk_buf_create(size_of(u32) * FRAME_LIT_WORDS, {.STORAGE_BUFFER}, HOST)
 	g.cmd, g.fence = core.vk_cmd_create()
 	g.prims = core.vk_buf_create(size_of(prim_queue.prims), {.STORAGE_BUFFER}, HOST)
 	g.ports = core.vk_buf_create(size_of(prim_queue.portals), {.STORAGE_BUFFER}, HOST)
@@ -1009,6 +1099,37 @@ vk_copy :: proc(t: ^Target, x0, y0, x1, y1: i32, to: bool) {
 // Upload the VRAM cells the queued draws read (raster.reads) that changed
 // since last uploaded: the GPU's copy is idle between
 // submits (vk_target_submit waits for each), so they go straight into it.
+// Put the queue's read cells under VRAM area x, y, w x h on the device
+// now, as they stand, before a VRAM draw writes them (raster_queue's
+// Vram_War): the queue's draws then need not be drawn first. False when
+// the queue is not the device's (a pass). The read cells are none VRAM's
+// queued draws write (raster_queue keeps them apart), so they are final.
+vk_freeze :: proc(x, y, w, h: i32) -> bool #no_bounds_check {
+	g := &gpu_vk
+	if !gpu_vk.on || vk_passing(&targets[1]) {
+		return false
+	}
+	gpu := ([^]u16)(g.vram.ptr)
+	box: Cells
+	cells_add(&box, x, y, w, h)
+	for cy in 0 ..< i32(len(Cells)) {
+		row := box[cy] & raster.reads[cy] &~ raster.frozen[cy]
+		raster.frozen[cy] |= row
+		for row != 0 {
+			a := i32(intrinsics.count_trailing_zeros(row))
+			run := i32(intrinsics.count_trailing_zeros(~(row >> u32(a))))
+			row &~= (~u128(0) >> u32(128 - run)) << u32(a)
+			cx, cw := a * 8, run * 8
+			for vy in cy * 8 ..< cy * 8 + 8 {
+				i := vy * VRAM_W + cx
+				copy(g.shadow[i:][:cw], vram[i:][:cw])
+				mem.copy(&gpu[i], &vram[i], int(cw) * 2)
+			}
+		}
+	}
+	return true
+}
+
 @(private = "file")
 vk_vram_sync :: proc() #no_bounds_check {
 	g := &gpu_vk
@@ -1019,14 +1140,14 @@ vk_vram_sync :: proc() #no_bounds_check {
 	}
 	pack_check(proc(at: int, v: u32) {
 		append(&gpu_vk.pack_patches, [2]u32{u32(at), v})
-	})
+	}, &raster.reads)
 	if replace.dirty {
 		maps := ([^]u32)(g.vram.ptr)[VRAM_W * VRAM_H / 2:]
 		copy(maps[:len(replace.map_)], replace.map_[:])
 		replace.dirty = false
 	}
 	for cy in 0 ..< i32(len(Cells)) {
-		row := raster.reads[cy]
+		row := raster.reads[cy] &~ raster.frozen[cy]
 		for row != 0 {
 			a := i32(intrinsics.count_trailing_zeros(row))
 			run := i32(intrinsics.count_trailing_zeros(~(row >> u32(a))))
@@ -1041,11 +1162,13 @@ vk_vram_sync :: proc() #no_bounds_check {
 			}
 		}
 	}
+	raster.frozen = {}
 }
 
 // Draw the queue (raster_run, before its read cells are dropped) and wait
 // for it: the planes hold what it drew on return.
 @(private)
+
 vk_target_submit :: proc() #no_bounds_check {
 	g, q := &gpu_vk, &prim_queue
 	if q.prim_n == 0 {
@@ -1090,9 +1213,11 @@ vk_target_submit :: proc() #no_bounds_check {
 		w = t.w,
 		pixel_art = pixel_art,
 		light = scene_light,
-		rim = sprite_rim,
+		rim = sprite_rim + (sprite_rim_soft && sprite_rim > 0 ? 2 : 0),
 		light_dir = light_dir(),
 		ao_key = ao_key,
+		lava = lava_glow(),
+		relief = sprite_relief,
 	}
 	if pn, pp, pcol, pscr := point_lights_now(); pn > 0 {
 		u := (^Vk_Draw_Uni)(g.uni.ptr)
@@ -1100,6 +1225,45 @@ vk_target_submit :: proc() #no_bounds_check {
 		u.pl_h, u.pl_of = view_projection()
 		u.pl_wide = f32(gte.wide_k)
 		u.pl_pos, u.pl_col, u.pl_scr = pp^, pcol^, pscr^
+	}
+	// The walk's depths: contact shadows' key, or the depth-tested walk's.
+	occ_key := ao_key != 0 ? ao_key : see.z_key
+	if sun_occl_debug {
+		@(static) m: int
+		m += 1
+		if m % 120 == 1 {fmt.eprintfln("sun_occl submit: k %v key %x ao %x z %x 3d %v sh %v", sun_occlusion, occ_key, ao_key, see.z_key, scene_3d, sprite_shadows)}
+	}
+	if sun_occlusion > 0 && occ_key != 0 && scene_3d && (sprite_shadows > 0 || sprite_relief > 0 || sprite_rim > 0) {
+		u := (^Vk_Draw_Uni)(g.uni.ptr)
+		h, of := view_projection()
+		if h > 0 {
+			u.occ = {sun_occlusion, h, of.x, of.y}
+			u.occ_wide = {f32(gte.wide_k), sun_occl_debug ? 1 : 0, transmute(f32)occ_key, 0}
+			if sun_occl_debug {
+				@(static) n: int
+				n += 1
+				if n % 60 == 1 {fmt.eprintfln("sun_occl: k %v h %v of %v light %v key %x", sun_occlusion, h, of, light_dir(), occ_key)}
+			}
+		}
+	}
+	{
+		// The scenery's shade from the point lights (hi_draw pl_occ), with
+		// the torch shadows on: the walk's depths' key, 0 for none.
+		u := (^Vk_Draw_Uni)(g.uni.ptr)
+		u.occ_wide.w = torch_shadows > 0 && occ_key != 0 && scene_3d ? transmute(f32)occ_key : 0
+	}
+	if lv := lamp_view; lv.w > 0 && lv.z > 64 && sprite_relief > 0 {
+		u := (^Vk_Draw_Uni)(g.uni.ptr)
+		h, of := view_projection()
+		if h > 0 {
+			// The lamp held at the leader's chest (LAMP_UP view units up
+			// the screen); its pool's reach, half the frame pass's
+			// LAMP_REACH (world units, twice the view's).
+			LAMP_UP :: 80
+			LAMP_REACH_VIEW :: 650
+			wide := f32(gte.wide_k)
+			u.lamp_scr = {of.x + wide * h * lv.x / lv.z, of.y + h * lv.y / lv.z - h * LAMP_UP / lv.z, h * LAMP_REACH_VIEW / lv.z, lv.w}
+		}
 	}
 	push := Vk_Draw_Push {
 		prims     = g.prims.addr,
@@ -1272,22 +1436,47 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 	f.host_ok = !frames_on_device
 	g.marks += 1
 	post := post_now()
+	if post.rays > 0 {
+		post.rays_at = rays_origin(w, h)
+	}
+	if post.sky > 0 {
+		post.sky_slope = sky_slope()
+	}
 	cols: [4][4]i32
 	for j in 0 ..< 3 {
 		cols[j] = {post.grade.m[0][j], post.grade.m[1][j], post.grade.m[2][j], 0}
 	}
 	cols[3] = {post.grade.add[0], post.grade.add[1], post.grade.add[2], 0}
+	// The depths the frame pass reads: the contact shadows' walk, or for the
+	// world per pixel a walk drawing with depth (see.z_key) when there is
+	// none.
+	zk := post.ao > 0 || post.world_on ? frame_z_key : 0
+	if world_debug && cpu.vblanks() % 60 == 0 {
+		fmt.eprintfln("world: ao_key %x z_key %x frame_z_key %x ao %d world %v targets %d scene_3d %v", ao_key, see.z_key, frame_z_key, post.ao, post.world_on, target_count, scene_3d)
+	}
 	(^Vk_Frame_Uni)(g.frame_uni.ptr)^ = {
 		area   = {x, y, w, h},
-		size_k = {t.w, t.h, t.scale, post.ao > 0 ? i32(ao_key >> 16) : 0},
-		fx     = {i32(bloom_effects), BLOOM_GAIN, i32(post.grade.on), 0},
-		dof    = {post.focus, DOF_BAND, DOF_RAMP, 0},
-		vig    = {i32(post.vignette), VIGNETTE_FROM, VIGNETTE_MOST, sharpen},
+		size_k = {t.w, t.h, t.scale, i32(zk >> 16)},
+		fx     = {i32(bloom_effects), BLOOM_GAIN, i32(post.grade.on), i32(g.band_prev[0])},
+		dof    = {post.focus, DOF_BAND, DOF_RAMP, i32(g.band_prev[1])},
+		vig    = {i32(post.vignette) | (world_map && gte.wide_k < 1 ? 2 : 0), VIGNETTE_FROM, VIGNETTE_MOST, sharpen},
 		grade  = cols,
 		hd     = {post.tilt, post.glow, post.motes, i32(cpu.vblanks() & 0x3fffffff)},
-		crt    = {post.scan, post.mask, i32(post.aa), post.ao},
+		crt    = {post.scan, post.mask, i32(post.aa) | (crt_selective ? 2 : 0), post.ao},
+		rays   = {post.rays, post.rays_at.x, post.rays_at.y, post.haze},
+		sky    = {post.sky, post.sky_slope, post.sky_dim, post.sky_cave ? 1 : 0},
+		beams  = post.beams,
+		beam_w = transmute([SKY_BEAMS / 4][4]i32)post.beam_w,
+		clouds = {post.clouds, post.lamp, i32(post.lamp_at.x), i32(post.lamp_at.z)},
+		world  = post.world,
+		focus  = post.focus_scr,
+		forest = {post.canopy, post.leaves, post.water, 0},
+		lamp   = {post.lamp_at.x, post.lamp_at.y, post.lamp_at.z, post.world_on ? 1 : 0},
+		ground = {{post.ground[0][0], post.ground[0][1], post.ground[0][2], 0}, {post.ground[1][0], post.ground[1][1], post.ground[1][2], 0}, {post.ground[2][0], post.ground[2][1], post.ground[2][2], 0}},
 	}
-	intrinsics.volatile_store((^u32)(g.frame_lit.ptr), 0)
+	for i in 0 ..< FRAME_LIT_WORDS {
+		intrinsics.volatile_store(&([^]u32)(g.frame_lit.ptr)[i], 0)
+	}
 	cmd := g.cmd
 	core.vk_begin(cmd, g.fence)
 	if !passing {
@@ -1365,6 +1554,24 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 	fence := g.fence
 	core.vk_check(vk.WaitForFences(core.vkc.device, 1, &fence, true, max(u64)), "vkWaitForFences")
 	g.bright[f.mark % FRAME_MARKS] = intrinsics.volatile_load((^u32)(g.frame_lit.ptr)) != 0
+	// The bands: per side r, g, b sums, pixels and pixels off the last mean.
+	lw := ([^]u32)(g.frame_lit.ptr)
+	b: Frame_Bands
+	for side in 0 ..< 2 {
+		o := 1 + side * 5
+		n := intrinsics.volatile_load(&lw[o + 3])
+		if n == 0 {
+			continue
+		}
+		r, gg, bb := intrinsics.volatile_load(&lw[o]) / n, intrinsics.volatile_load(&lw[o + 1]) / n, intrinsics.volatile_load(&lw[o + 2]) / n
+		b.mean[side] = r << 16 | gg << 8 | bb
+		// Plain as band_plain: all but 4% near the mean (the last one's: a
+		// still 2D screen's bands do not change).
+		b.plain[side] = b.mean[side] == g.band_prev[side] && intrinsics.volatile_load(&lw[o + 4]) * 100 < n * 4
+		g.band_prev[side] = b.mean[side]
+	}
+	b.known = true
+	g.bands[f.mark % FRAME_MARKS] = b
 	if !frames_on_device {
 		g.down += px * 4
 	}
@@ -1441,6 +1648,44 @@ vk_frame_take :: proc(slot: int) -> []u32 {
 	return ([^]u32)(f.buf.ptr)[:f.px]
 }
 
+// vk_frame_take for only the pixels at `offsets` (gpu_frame_points): a few
+// thousand 4-byte copies instead of the whole frame.
+@(private)
+vk_frame_points :: proc(slot: int, w: i32, offsets: []int) -> []u32 {
+	g := &gpu_vk
+	f := &g.frames[slot]
+	if f.w != w || f.px == 0 || len(offsets) == 0 {
+		return nil
+	}
+	if f.host_ok || f.dev.buf == 0 {
+		return ([^]u32)(f.buf.ptr)[:f.px]
+	}
+	@(static) regions: [dynamic]vk.BufferCopy
+	clear(&regions)
+	for o in offsets {
+		if o >= 0 && o < f.px {
+			b := vk.DeviceSize(o * 4)
+			append(&regions, vk.BufferCopy{b, b, 4})
+		}
+	}
+	if len(regions) == 0 {
+		return nil
+	}
+	core.vk_begin(g.cmd, g.fence)
+	vk.CmdCopyBuffer(g.cmd, f.dev.buf, f.buf.buf, u32(len(regions)), &regions[0])
+	host := vk.MemoryBarrier {
+		sType         = .MEMORY_BARRIER,
+		srcAccessMask = {.MEMORY_WRITE},
+		dstAccessMask = {.HOST_READ},
+	}
+	vk.CmdPipelineBarrier(g.cmd, {.ALL_COMMANDS}, {.HOST}, {}, 1, &host, 0, nil, 0, nil)
+	core.vk_submit(g.cmd, g.fence, 0, 0)
+	fence := g.fence
+	core.vk_check(vk.WaitForFences(core.vkc.device, 1, &fence, true, max(u64)), "vkWaitForFences")
+	g.down += len(regions) * 4
+	return ([^]u32)(f.buf.ptr)[:f.px]
+}
+
 // Frame slot `slot`'s conversion on the device (frames_on_device): its
 // buffer, w x h pixels tightly packed; 0 when there is none.
 gpu_frame_device :: proc(slot: int) -> (buf: vk.Buffer, w, h: i32) {
@@ -1449,6 +1694,29 @@ gpu_frame_device :: proc(slot: int) -> (buf: vk.Buffer, w, h: i32) {
 		return 0, 0, 0
 	}
 	return f.dev.buf, f.w, f.h
+}
+
+// The frame pass's results buffer: the lit flag, then each side's band
+// sums (frame.comp).
+@(private)
+FRAME_LIT_WORDS :: 11
+
+// A conversion's outer bands, left and right: mean colour and whether
+// plain (all but a few pixels near it).
+Frame_Bands :: struct {
+	mean:  [2]u32,
+	plain: [2]bool,
+	known: bool,
+}
+
+// Conversion `mark`'s bands; known false when they have since been reused.
+@(private)
+vk_frame_bands :: proc(mark: int) -> Frame_Bands {
+	g := &gpu_vk
+	if mark < 0 || mark >= g.marks || g.marks - mark > FRAME_MARKS {
+		return {}
+	}
+	return g.bands[mark % FRAME_MARKS]
 }
 
 // Whether conversion `mark` (Vk_Frame.mark) has a pixel above black;
@@ -1461,4 +1729,5 @@ vk_frame_bright :: proc(mark: int) -> (bright, known: bool) {
 	}
 	return g.bright[mark % FRAME_MARKS], true
 }
+
 

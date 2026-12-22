@@ -6,6 +6,19 @@ package qol
 @(private)
 painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 	switch section {
+	case "speedrun":
+		switch key {
+		case "timer": return "Cronômetro", "O relógio de jogo no canto superior esquerdo (para speedrun)", true
+		case "livesplit": return "LiveSplit", "Deixa o relógio de jogo onde um autosplitter do LiveSplit o lê (docs/livesplit)", true
+		}
+	case "cheats":
+		switch key {
+		case "infinite_hp": return "HP infinito", "O HP do grupo fica sempre cheio, no campo e na batalha", true
+		case "infinite_ap": return "AP infinito", "O AP do grupo fica sempre cheio na batalha", true
+		case "max_zenny": return "Zenny no máximo", "O dinheiro fica em 999.999", true
+		case "one_hit": return "Inimigos com 1 HP", "Na batalha os inimigos ficam com 1 HP: qualquer golpe derruba", true
+		case "warp_map": return "Teleporte de sala", "Mapa (hex) em que um save recomeça ao ser carregado; Off desliga (o grupo sai de dentro de parede para o chão mais próximo)", true
+		}
 	case "field":
 		switch key {
 		case "encounter_rate": return "Encontros", "Batalhas aleatórias: 0 nenhuma, x2 o dobro", true
@@ -17,12 +30,13 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "battle":
 		switch key {
+		case "enemy_info": return "Info. de batalha", "No menu de comandos: HP e fraquezas dos inimigos já vistos e os últimos golpes", true
 		case "combo_mastery": return "Treino de combos", "Combos feitos encadeiam mais vezes, até sempre", true
 		case "speed": return "Velocidade", "Velocidade das batalhas em tempo real", true
 		case "quick_turns": return "Turnos rápidos", "Sem espera entre uma ação e outra", true
 		case "quick_idle": return "Espera curta", "Sem espera quando a rodada só fica parada", true
 		case "quick_victory": return "Vitória rápida", "Contagens curtas; resultados avançam sozinhos", true
-		case "damage_numbers": return "Números", "Números de dano e de cura", true
+		case "hide_damage": return "Esconder dano", "Esconde os números de dano e de cura (desligado: como no original)", true
 		case "sure_learn": return "Aprender certo", "Ver uma habilidade inimiga a ensina, sem Guard", true
 		case "guard_ap": return "AP ao defender", "Defender na rodada recupera um quinto do AP máximo", true
 		case "examine": return "Examinar", "Lista habilidades a aprender no início da batalha", true
@@ -80,9 +94,10 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		}
 	case "audio":
 		switch key {
+		case "positional": return "Som posicional", "Os efeitos sonoros pendem para o lado da tela de onde vêm e diminuem com a distância", true
 		case "surround": return "Som surround 5.1", "Distribui o estéreo em 5.1: centro, subwoofer e ambiente atrás", true
-		case "pc_music": return "Música do PC", "Trilha da versão de PC (pc_dir no bof4.ini indica a pasta)", true
-		case "music_volume": return "Volume da música", "Volume da trilha do PC", true
+		case "pc_music": return "Música em alta qualidade", "Trilha em alta qualidade da versão de PC da GOG, no lugar da do PS1 (pc_dir no bof4.ini indica a pasta)", true
+		case "music_volume": return "Volume da música", "Volume da trilha em alta qualidade", true
 		case "latency_ms": return "Latência", "Menor responde antes; aumente se chiar", true
 		}
 	case "turbo":
@@ -96,17 +111,30 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "lighting": return "Iluminação", "Luz na cena pela forma dela: lados claros e sombreados (GPU)", true
 		case "point_lights": return "Luzes automáticas", "Tochas, fogueiras e magias iluminam as paredes e os personagens perto delas (requer Iluminação, GPU)", true
 		case "sprite_rim": return "Contorno nos sprites", "Uma borda clara fina no lado iluminado dos personagens (GPU)", true
+		case "sprite_relief": return "Relevo nos sprites", "Volume suave nos personagens, estimado da própria arte, iluminado pelo sol e pelas luzes (GPU)", true
 		case "sprite_shadows": return "Sombras dos personagens", "Os personagens projetam uma sombra suave no chão, longe da luz (GPU)", true
+		case "sun_occlusion": return "Sombra do sol bloqueado", "Debaixo de um telhado, arco ou parede, os personagens perdem a luz e a sombra do sol (GPU)", true
+		case "torch_shadows": return "Sombras das tochas", "Perto de uma tocha ou fogueira, os personagens projetam uma segunda sombra, oposta a ela (GPU)", true
 		case "blob_shadow": return "Sombra original", "A sombra redonda do jogo sob os personagens com Sombras dos personagens ligada (0% a esconde; GPU)", true
 		case "pixel_art": return "Pixel art", "Arredonda as diagonais da pixel art ao ampliar (GPU)", true
 		case "colorblind": return "Daltonismo", "Corrige as cores para protanopia, deuteranopia ou tritanopia", true
 		case "reduce_flashes": return "Reduzir flashes", "Atenua os clarões de tela cheia de magias e eventos", true
-		case "tilt_shift": return "Miniatura", "Desfoca o alto e o baixo da tela (campo e batalha)", true
+		case "tilt_shift": return "Profundidade de campo", "Desfoca o alto e o baixo da cena, como numa maquete (campo e batalha; não afeta menus e texto)", true
 		case "scene_glow": return "Brilho da cena", "Luz suave ao redor das partes claras", true
 		case "contact_shadows": return "Sombra de contato", "Escurece de leve onde as paredes encontram o chão e ao pé das coisas (campo e batalha; GPU)", true
+		case "god_rays": return "Raios de luz", "Feixes de sol descendo do céu, inclinados conforme o sol e barrados pelo que estiver no caminho (campo e batalha; GPU)", true
+		case "glow_rays": return "Brilho radiante", "Feixes suaves de luz saindo das partes claras da cena, do lado do sol (campo e batalha; GPU)", true
+		case "canopy_shadows": return "Sombra das árvores", "Sombras recortadas das copas balançando no chão, nas florestas (campo; GPU)", true
+		case "water_reflections": return "Reflexo na água", "O cenário espelhado na água, ondulando, nos mapas com água (campo; GPU)", true
+		case "falling_leaves": return "Folhas caindo", "Folhas rodando e caindo com o vento, nas florestas (campo; GPU)", true
+		case "cloud_shadows": return "Sombra de nuvens", "Sombras de nuvens passando devagar pelo chão, em mapas a céu aberto; os raios de luz aparecem entre elas (campo e batalha; GPU)", true
+		case "heat_haze": return "Tremor de calor", "O ar ondula de leve, mais ao fundo (campo e batalha; GPU)", true
 		case "dust_motes": return "Partículas", "Pontos de luz flutuando (campo e batalha; GPU)", true
 		case "anti_alias": return "Antisserrilhado", "Suaviza bordas serrilhadas (FXAA)", true
 		case "scanlines": return "Linhas de TV", "Linhas escuras de TV de tubo (CRT)", true
+		case "rim_soft": return "Contorno suave", "O contorno clareia a cor de baixo (luz suave) em vez de pintar de branco (GPU)", true
+		case "sub_nclip": return "Fechar frestas finas", "Triângulos finos que o jogo descarta pelo arredondamento ao pixel são mantidos (frestas em alta resolução); muda um pouco o descarte do jogo", true
+		case "crt_selective": return "CRT só no 2D", "Scanlines e máscara só nos personagens, menus e texto, não no cenário 3D (GPU)", true
 		case "crt_mask": return "Máscara CRT", "Colunas vermelha, verde e azul de TV de tubo", true
 		case "brightness": return "Brilho", "Brilho da imagem", true
 		case "contrast": return "Contraste", "Contraste da imagem", true
@@ -116,13 +144,13 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "aspect": return "Proporção", "Formato da tela: a imagem do jogo fica centralizada", true
 		case "widescreen": return "Widescreen", "Amplia a visão 3D para a proporção (experimental: o 2D estica)", true
 		case "size": return "Tamanho da janela", "Tamanho da janela fora da tela cheia", true
-		case "fps_counter": return "Contador de FPS", "Quadros desenhados por segundo, no canto superior direito", true
-		case "depth_of_field": return "Foco", "Suaviza o que fica longe do líder", true
+		case "fps_counter": return "Contador de FPS", "Quadros desenhados por segundo, no canto superior direito da janela", true
+		case "depth_of_field": return "Foco no líder", "Suaviza o que fica longe do líder", true
 		case "color_grade": return "Cor da cena", "Colore cada cidade conforme sua luz", true
 		case "vignette": return "Vinheta", "Escurece os cantos do campo", true
 		case "fullscreen": return "Tela cheia", "Preenche a tela (F11 também alterna)", true
 		case "scale": return "Escala", "Ajustar, ou múltiplos inteiros de 640x480", true
-		case "detail": return "Detalhe", "Desenha a cena em 1, 2, 4, 6 ou 8x a resolução", true
+		case "detail": return "Escala de resolução", "Desenha a cena em 1, 2, 4, 6, 8 ou 9x a resolução (6x, 1920x1440, para 1440p; 9x, 2880x2160, para 4K; 8x e 9x pedem cerca de 1,6 e 2 GB de memória de vídeo)", true
 		case "filter": return "Filtro", "Pixels nítidos, ou suavizados", true
 		case "pause_unfocused": return "Pausa automática", "Pausa quando outra janela está ativa", true
 		case "smooth_motion": return "60 fps", "Desenha quadros intermediários: movimento a 60 fps", true

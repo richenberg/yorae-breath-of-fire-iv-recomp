@@ -300,6 +300,9 @@ translate_vblank :: proc() {
 		translate_load()
 	}
 	tr.tick += 1
+	if want {
+		name_slots_space()
+	}
 	if tr.tick % 30 == 0 && len(tr.names) > 0 {
 		names_swap(want)
 	}
@@ -379,6 +382,9 @@ names_swap :: proc(want: bool) {
 @(private = "file")
 translate_text_draw :: proc() {
 	c := &cpu.state
+	if config.game_language != .English && text_draw_spaced() {
+		return
+	}
 	if config.game_language == .English || len(tr.enemies) == 0 || cpu.lhu(GAME_MODE) != 5 {
 		tr.text_draw()
 		return
@@ -412,4 +418,113 @@ translate_text_draw :: proc() {
 	}
 	tr.text_draw()
 	cpu.sw(c.r[29] + 16, src)
+}
+
+// A name glued together to fit the translation's names block ("EspadaDoRei":
+// it has no room for spaces) with its spaces ("Espada do Rei"): a word of
+// letters only (the accent codes, below 0x80, count as small letters), a
+// capital right after a small letter starting each next word; the joining
+// words do/de/da/dos/das in small letters. ok false when raw is not one.
+@(private = "file")
+name_spaced :: proc(raw: []u8, out: ^[48]u8) -> (m: int, ok: bool) {
+	small :: proc(b: u8) -> bool {return b >= 'a' && b <= 'z' || accent_rune(b) != 0}
+	big :: proc(b: u8) -> bool {return b >= 'A' && b <= 'Z'}
+	if len(raw) < 4 || len(raw) > 24 {
+		return 0, false
+	}
+	breaks := 0
+	for b, k in raw {
+		if !small(b) && !big(b) {
+			return 0, false
+		}
+		if k > 0 && big(b) && small(raw[k - 1]) {
+			breaks += 1
+		}
+	}
+	if breaks == 0 {
+		return 0, false
+	}
+	for b, k in raw {
+		if k > 0 && big(b) && small(raw[k - 1]) {
+			out[m] = ' '
+			m += 1
+			e := k + 1
+			for e < len(raw) && !big(raw[e]) {e += 1}
+			w := string(raw[k:e])
+			if w == "Do" || w == "De" || w == "Da" || w == "Dos" || w == "Das" {
+				out[m] = 'd'
+				m += 1
+				continue
+			}
+		}
+		out[m] = b
+		m += 1
+	}
+	return m, true
+}
+
+// TEXT_DRAW (menus): a glued name drawn spaced, from the ring as the
+// enemies' names are. False when the string is not one.
+@(private = "file")
+text_draw_spaced :: proc() -> bool {
+	c := &cpu.state
+	src := cpu.lw(c.r[29] + 16)
+	n := u32(0)
+	for n < 25 && cpu.lbu(src + n) != 0 {
+		n += 1
+	}
+	out: [48]u8
+	m, ok := name_spaced(cpu.mem_slice(src, n), &out)
+	if !ok {
+		return false
+	}
+	if tr.ring + u32(m) + 1 > RING_END {
+		tr.ring = RING_AT
+	}
+	at := tr.ring
+	for k in 0 ..< m {
+		cpu.sb(at + u32(k), u32(out[k]))
+	}
+	cpu.sb(at + u32(m), 0)
+	tr.ring = (at + u32(m) + 4) &~ 3
+	cpu.sw(c.r[29] + 16, at)
+	if c.r[7] & 0xff == n {
+		c.r[7] = c.r[7] &~ 0xff | u32(m)
+	}
+	tr.text_draw()
+	cpu.sw(c.r[29] + 16, src)
+	return true
+}
+
+// The name slots messages draw with code 7 (an item got, a skill learnt;
+// 32 bytes each, button_text.odin): a glued name there spaced in place,
+// where it fits. Only a slot holding a name (letters to a NUL inside it).
+@(private = "file")
+NAME_SLOTS_AT :: 0x8011a64c
+@(private = "file")
+NAME_SLOT_SIZE :: 32
+@(private = "file")
+NAME_SLOTS :: 8
+
+@(private = "file")
+name_slots_space :: proc() {
+	for i in u32(0) ..< NAME_SLOTS {
+		at := NAME_SLOTS_AT + i * NAME_SLOT_SIZE
+		n := u32(0)
+		for n < NAME_SLOT_SIZE && cpu.lbu(at + n) != 0 {
+			n += 1
+		}
+		if n == NAME_SLOT_SIZE {
+			continue
+		}
+		out: [48]u8
+		m, ok := name_spaced(cpu.mem_slice(at, n), &out)
+		if !ok || u32(m) >= NAME_SLOT_SIZE {
+			continue
+		}
+		for k in 0 ..< m {
+			cpu.sb(at + u32(k), u32(out[k]))
+		}
+		cpu.sb(at + u32(m), 0)
+	}
 }

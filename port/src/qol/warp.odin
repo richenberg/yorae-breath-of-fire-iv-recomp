@@ -42,14 +42,50 @@ warp: struct {
 	// original ^ patched over them, to correct the checksum.
 	done:  u32,
 	delta: u8,
+	// BOF4_WARP set: it wins over the CHEATS tab's warp.
+	from_env: bool,
+	// The CHEATS tab's warp patched a save: once the party stands on the
+	// new map, move it off a wall (warp_vblank); vblanks left to wait.
+	settle:   int,
+}
+
+// How long warp_vblank waits for the field after a warped load.
+@(private = "file")
+SETTLE_VBLANKS :: 60 * 60
+@(private = "file")
+W_OBJ_POS :: 0xc
+@(private = "file")
+OBJ_DIRECTION_W :: 0x4c
+// How far (cells) warp_vblank looks for a floor round the saved tile.
+@(private = "file")
+SETTLE_REACH :: 48
+
+// The CHEATS tab's room warp: map m (0 none), the save's section and tile
+// kept.
+@(private)
+warp_set_map :: proc(m: int) {
+	if warp.from_env {
+		return
+	}
+	if m <= 0 || m > 0xffff {
+		bios.card_read_hook = nil
+		return
+	}
+	warp.bytes[0] = 0
+	warp.bytes[1], warp.bytes[2] = u8(m), u8(m >> 8)
+	warp.count = 3
+	bios.card_read_hook = warp_read
 }
 
 @(private)
 warp_init :: proc() -> bool {
 	spec := os.get_env("BOF4_WARP", context.temp_allocator)
 	if spec == "" {
+		// The CHEATS tab's room warp ([cheats] warp_map), read before this.
+		cheats_warp_apply()
 		return true
 	}
+	warp.from_env = true
 	if !parse_warp(spec) {
 		fmt.eprintln("BOF4_WARP: expected map[.section][:x,z], map in hex, the rest in decimal; got", spec)
 		return false
@@ -118,7 +154,62 @@ warp_read :: proc(name: string, file_pos: u32, buf: u32, length: u32) {
 	}
 	at := buf + WARP_CHECKSUM - file_pos
 	cpu.sb(at, cpu.lbu(at) ~ u32(warp.delta))
+	if !warp.from_env {
+		warp.settle = SETTLE_VBLANKS
+	}
 	if .Game in core.trace.active {
 		core.tracef(.Game, "warp: %s resumes on map %02x%02x.%d", name, warp.bytes[2], warp.bytes[1], warp.bytes[0])
+	}
+}
+
+// Once per vblank (cheats_vblank): after the CHEATS tab's warp, the save's
+// tile belongs to the old map and may lie in a wall or off the grid on the
+// new one. When the player first has control, a leader not on floor is
+// sent by the game's map request to the nearest floor cell (attribute high
+// nibble 0) of its layer on the same map.
+@(private)
+warp_vblank :: proc() {
+	if warp.settle == 0 {
+		return
+	}
+	warp.settle -= 1
+	if !player_control() {
+		return
+	}
+	warp.settle = 0
+	pos := leader_obj() + W_OBJ_POS
+	layer := cpu.lbu(pos + 12)
+	g, ok := grid_of(layer)
+	if !ok {
+		return
+	}
+	lx := (i32(cpu.lw(pos)) + 0x8000) >> 16
+	lz := (i32(cpu.lw(pos + 8)) + 0x8000) >> 16
+	if attr_at(g, lx, lz) >> 4 == 0 {
+		return
+	}
+	best, best_d := [2]i32{-1, -1}, max(i32)
+	for z in max(lz - SETTLE_REACH, 0) ..< min(lz + SETTLE_REACH + 1, g.h) {
+		for x in max(lx - SETTLE_REACH, 0) ..< min(lx + SETTLE_REACH + 1, g.w) {
+			if attr_at(g, x, z) >> 4 != 0 {
+				continue
+			}
+			// Not a lone floor cell inside walls: a neighbour is floor too.
+			if attr_at(g, x + 1, z) >> 4 != 0 && attr_at(g, x - 1, z) >> 4 != 0 && attr_at(g, x, z + 1) >> 4 != 0 && attr_at(g, x, z - 1) >> 4 != 0 {
+				continue
+			}
+			if d := (x - lx) * (x - lx) + (z - lz) * (z - lz); d < best_d {
+				best, best_d = {x, z}, d
+			}
+		}
+	}
+	if best.x < 0 {
+		return
+	}
+	// The game's own map request to the same map, on the floor cell: it
+	// places the party and the camera as an arrival does.
+	script_request(u32(cpu.lhu(MAP_ID)), u32(cpu.lbu(MAP_SECTION)), best.x << 8, best.y << 8, u32(cpu.lbu(leader_obj() + OBJ_DIRECTION_W) & 7))
+	if .Game in core.trace.active {
+		core.tracef(.Game, "warp: leader moved off a wall from %d,%d to %d,%d", lx, lz, best.x, best.y)
 	}
 }

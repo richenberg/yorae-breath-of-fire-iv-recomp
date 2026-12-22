@@ -22,10 +22,12 @@ import stbtt "vendor:stb/truetype"
 
 import render "ps:psx/render"
 
+// Map entries per texel, log2 (labels.tsv's scale column may ask for more:
+// a small glyph seen large, as the battle's damage digits).
 @(private = "file")
 SCALE :: 2
 @(private = "file")
-S :: 1 << SCALE
+SCALE_MAX :: 4 // hi_draw.glsl reads 16ths of a texel
 
 @(private = "file")
 Label :: struct {
@@ -48,6 +50,7 @@ Label :: struct {
 	// Memory Card is a battle's Attack), so the map is built only over this.
 	art:            u32,
 	loose:          bool, // labels.tsv loose: drawn inside a larger box
+	scale:          u32, // labels.tsv scale: log2 map entries per texel
 	// A cleaned picture (texture pack) covers the box: no plate needed.
 	cleaned:        bool,
 	lang:           i32,
@@ -106,6 +109,7 @@ labels_init :: proc() -> bool {
 			ink = i32(r(f, 12, -1)), outline = i32(r(f, 13, -1)), size = r(f, 14, 1), dx = r(f, 15, 0), dy = r(f, 16, 0),
 			art = len(f) > 17 ? u32(n(f[17])) : 0,
 			loose = len(f) > 18 && f[18] == "1",
+			scale = len(f) > 19 ? u32(clamp(n(f[19]), SCALE, SCALE_MAX)) : SCALE,
 		})
 	}
 	return true
@@ -154,7 +158,9 @@ labels_vblank :: proc() {
 		// so it is built only from a CLUT with contrast, and again when the
 		// CLUT changes.
 		clut_sum, flat := clut_state(&l)
-		cleaned := render.pack_covers(l.page_x, l.page_y, u32(l.bpp == 8 ? 1 : 0), l.clut_x, l.clut_y, l.u, l.v, l.u + l.w - 1, l.v + l.h - 1)
+		// [text] label_plates off: no plate round any word, as over a cleaned
+		// picture; a word that had a plate is outlined in its colour instead.
+		cleaned := !config.text_label_plates || render.pack_covers(l.page_x, l.page_y, u32(l.bpp == 8 ? 1 : 0), l.clut_x, l.clut_y, l.u, l.v, l.u + l.w - 1, l.v + l.h - 1)
 		if sum == 0 || flat || (sum == l.sum && clut_sum == l.clut_sum && lang == l.lang && cleaned == l.cleaned) || (l.art != 0 && sum != l.art) {
 			continue
 		}
@@ -168,7 +174,9 @@ labels_vblank :: proc() {
 		l.cleaned = cleaned
 		entries := l.title ? label_map(&l, f, l.text[lang]) : label_map_ui(&l, f, l.text[lang])
 		tp := u32(l.bpp == 8 ? 1 : 0)
-		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, SCALE, entries, l.back, l.loose)
+		// A title word applies only with its own CLUT: the title's page keeps
+		// its words in VRAM, drawn later through another CLUT (world map Menu).
+		render.replace_set(l.page_x, l.page_y, tp, l.u, l.v, l.w, l.h, l.scale, entries, l.back, l.loose, l.title ? l.clut_x : -1, l.clut_y)
 		l.sum, l.lang, l.clut_sum, l.cleaned = sum, lang, clut_sum, cleaned
 	}
 }
@@ -247,6 +255,7 @@ nearest :: proc(l: ^Label, class: []u8, tx, ty: i32, want: u8) -> (i32, i32) {
 
 @(private = "file")
 label_map :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
+	S := i32(1) << l.scale
 	mw, mh := l.w * S, l.h * S
 	entries := make([]u32, mw * mh, context.temp_allocator)
 
@@ -447,6 +456,7 @@ label_map :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 // scaled by size), shifted by (dx, dy) texels; pad keeps room for an outline.
 @(private = "file")
 word_cover :: proc(l: ^Label, f: ^Font, text: string, pad: i32, px_scale: f32) -> []u8 {
+	S := i32(1) << l.scale
 	mw, mh := l.w * S, l.h * S
 	cover := make([]u8, mw * mh, context.temp_allocator)
 	lines := strings.split(text, "|", context.temp_allocator)
@@ -463,12 +473,12 @@ word_cover :: proc(l: ^Label, f: ^Font, text: string, pad: i32, px_scale: f32) -
 			width += f32(aw) * scale
 		}
 		sx := min(f32(mw - 2 * pad - 1) / max(width, 1), 1)
-		pen := (f32(mw) - width * sx) / 2 + l.dx * S
+		pen := (f32(mw) - width * sx) / 2 + l.dx * f32(S)
 		// Lines a little over the letters' height apart, centred together (a
 		// smaller size draws them closer, not each in its half of the box).
 		pitch := min(line_h, i32(px * 1.25 + f32(2 * pad)))
 		top := (mh - pitch * i32(len(lines))) / 2
-		base := top + i32(n) * pitch + (pitch + i32(f32(ascent + descent) * scale)) / 2 + i32(l.dy * S)
+		base := top + i32(n) * pitch + (pitch + i32(f32(ascent + descent) * scale)) / 2 + i32(l.dy * f32(S))
 		for r in line {
 			w, h, xo, yo: i32
 			bmp := stbtt.GetCodepointBitmap(&f.info, scale * sx, scale, r, &w, &h, &xo, &yo)
@@ -499,6 +509,7 @@ word_cover :: proc(l: ^Label, f: ^Font, text: string, pad: i32, px_scale: f32) -
 // one farthest from the plate; assets/labels.tsv may name them.
 @(private = "file")
 label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
+	S := i32(1) << l.scale
 	mw, mh := l.w * S, l.h * S
 	entries := make([]u32, mw * mh, context.temp_allocator)
 	count: [256]i32
@@ -529,8 +540,12 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	// tags such as HP. are half letters).
 	// labels.tsv outline -3: the old word is outlined letters over the
 	// window, whatever fills its box (no plate; the outline chosen).
-	has_plate := l.outline != -3 && !l.cleaned && top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
-	ink, out := l.ink, l.outline == -3 ? -1 : l.outline
+	plate_art := l.outline != -3 && top * 100 > l.w * l.h * 35 && opaque * 100 > l.w * l.h * 70
+	has_plate := plate_art && !l.cleaned
+	// labels.tsv outline -4: outlined in the old word's darkest colour even
+	// where cleaned art keeps the plate (the battle commands: a dark stroke
+	// round light letters on the button).
+	ink, out := l.ink, l.outline == -3 || l.outline == -4 ? -1 : l.outline
 	bright, dark := i32(-1), i32(-1)
 	far: f32 = -1
 	for c, i in count {
@@ -551,8 +566,17 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 	if ink < 0 {
 		ink = bright
 	}
+	if l.outline == -4 && !has_plate && dark >= 0 && dark != ink {
+		out = dark
+	}
 	if out == -1 {
 		out = has_plate || dark == ink ? -2 : dark
+		// Without its plate (cleaned art, or [text] label_plates off) a word
+		// that had one is outlined in the plate's colour, as the game's
+		// letters are: a stroke round them, not a filled box.
+		if plate_art && !has_plate && plate >= 0 && plate != ink {
+			out = plate
+		}
 	}
 	if ink < 0 || count[ink] == 0 {
 		return entries
@@ -589,14 +613,17 @@ label_map_ui :: proc(l: ^Label, f: ^Font, text: string) -> []u32 {
 			}
 		}
 	}
-	PLATE_PAD :: S + S / 2
+	PLATE_PAD := S + S / 2
 	bx0, by0, bx1, by1 = bx0 - PLATE_PAD, by0 - PLATE_PAD / 2, bx1 + PLATE_PAD, by1 + PLATE_PAD / 2
-	// And at least over the old word (its ink's texels and a texel round
-	// them for the outline), so none of it shows past a shorter new one.
+	// And at least over the old word (its ink's texels, a loose word's
+	// shades too, and a texel round them for the outline), so none of it
+	// shows past a shorter new one (the world map Menu tab's shades did).
 	if has_plate {
 		for y in i32(0) ..< l.h {
 			for x in i32(0) ..< l.w {
-				if index_at(l, l.u + x, l.v + y) == ink {
+				// A loose word's every colour but the plate's; elsewhere its ink
+				// (a button's body round the word keeps its own shades).
+				if i := index_at(l, l.u + x, l.v + y); i == ink || l.loose && i != 0 && i != plate {
 					bx0, by0 = min(bx0, (x - 1) * S), min(by0, (y - 1) * S)
 					bx1, by1 = max(bx1, (x + 2) * S - 1), max(by1, (y + 2) * S - 1)
 				}

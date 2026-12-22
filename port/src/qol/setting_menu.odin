@@ -219,6 +219,8 @@ setting_menu_init :: proc() -> bool {
 	#assert(EXTRAS_COUNT * MENU_LINE_H + LIST_TOP <= PANEL_H)
 	#assert(OPTIONS_PAGE_MAX * MENU_LINE_H + LIST_TOP <= PANEL_H)
 	options_init()
+	// The picture presets in presets/ (options.odin): after the option table.
+	presets_load()
 	for page in Options_Page(0) ..= EXTRAS_LAST {
 		options_on(page)
 	}

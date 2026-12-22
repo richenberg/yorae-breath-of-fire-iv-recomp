@@ -20,6 +20,7 @@ import "core:strings"
 import "core:sync"
 import "core:thread"
 
+import host "ps:psx/host"
 import render "ps:psx/render"
 
 @(private = "file")
@@ -49,12 +50,20 @@ texture_pack_load :: proc() {
 	pack_load.gen += 1
 	gen := pack_load.gen
 	sync.mutex_unlock(&pack_load.mutex)
-	if !config.assets_load {
+	// With the pack off, the TrueType text still loads the cleaned interface
+	// pictures (upscale/carregar/ui/): without them the redrawn words leave
+	// holes where the game's words were erased.
+	if !config.assets_load && !config.text_ttf {
 		render.pack_build(nil)
 		return
 	}
 	if !os.exists(PACK_DIR) {
 		os.make_directory_all(PACK_DIR)
+	}
+	// It takes a few seconds in the background: say so, or turning the
+	// option on looks like it did nothing.
+	if gen > 1 {
+		host.osd_toast(tr("Carregando texturas...", "Loading textures..."))
 	}
 	thread.create_and_start_with_poly_data(gen, pack_load_thread, self_cleanup = true)
 }
@@ -68,12 +77,16 @@ texture_pack_vblank :: proc() {
 	sync.mutex_lock(&pack_load.mutex)
 	imgs, bad, gen := pack_load.imgs, pack_load.bad, pack_load.ready_gen
 	pack_load.imgs, pack_load.ready = {}, false
-	current := gen == pack_load.gen && config.assets_load
+	current := gen == pack_load.gen && (config.assets_load || config.text_ttf)
 	sync.mutex_unlock(&pack_load.mutex)
 	if current {
 		render.pack_build(imgs[:])
 		if len(imgs) > 0 || bad > 0 {
 			fmt.eprintf("texture pack: %d images loaded (%d words), %d skipped\n", len(imgs), render.pack_words(), bad)
+		}
+		// A load asked for in play (not the one at start): say it is done.
+		if gen > 1 {
+			host.osd_toast(fmt.tprintf(tr("%d texturas carregadas", "%d textures loaded"), len(imgs)))
 		}
 	}
 	pack_images_free(&imgs)
@@ -101,10 +114,21 @@ pack_load_thread :: proc(gen: int) {
 		}
 		delete(files)
 	}
+	// The interface pictures (upscale/carregar/ui/) are cleaned of their
+	// words, which the TrueType text redraws (labels.odin): without it they
+	// would show no text, so the game's own pictures stay.
+	with_ui := config.text_ttf
+	only_ui := !config.assets_load
 	w := os.walker_create_path(PACK_DIR)
 	for fi in os.walker_walk(&w) {
 		if fi.type == .Directory || !strings.has_suffix(strings.to_lower(fi.name, context.temp_allocator), ".png") {
 			continue
+		}
+		if !with_ui || only_ui {
+			path, _ := strings.replace_all(strings.to_lower(fi.fullpath, context.temp_allocator), "\\", "/", context.temp_allocator)
+			if strings.contains(path, "carregar/ui/") != only_ui {
+				continue
+			}
 		}
 		append(&files, [2]string{strings.clone(fi.fullpath), strings.clone(fi.name)})
 	}

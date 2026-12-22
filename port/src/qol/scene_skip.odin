@@ -36,9 +36,14 @@ BOX_STATE_CHOICE :: 2 // u8 box +0: a choice is open
 @(private = "file")
 SKIP_HOLD :: 600 * time.Millisecond
 
-// Real time the corner prompt stays after a scene starts or a button press.
+// Real time the corner prompt stays once it shows.
 @(private = "file")
 PROMPT_SHOW :: 4 * time.Second
+
+// Real time a scene must have run before the prompt shows: short scenes and
+// quick exchanges of lines never show it (holding Start still does).
+@(private = "file")
+LONG_SCENE :: 10 * time.Second
 
 // Steps of the prompt's bar (the picture is redrawn only when it changes).
 @(private = "file")
@@ -64,6 +69,8 @@ scene: struct {
 	choosing:   bool, // the skip waits on a choice the player answers
 	was_event:  bool,
 	prompt_at:  time.Tick, // the prompt shows until PROMPT_SHOW after this
+	event_from: time.Tick, // when the scene started
+	prompted:   bool, // the prompt was shown in this scene
 	shown:      Shown, // what the menu picture shows
 	fill:       int, // the prompt's bar, 0..FILL_STEPS, as drawn
 	keyboard:   bool, // the prompt names the keyboard's key, as drawn
@@ -120,7 +127,12 @@ scene_skip_vblank :: proc() {
 		show(.Nothing, 0)
 		return
 	}
-	if !scene.was_event || pressed != 0 {
+	if !scene.was_event {
+		scene.event_from = time.tick_now()
+		scene.prompted = false
+	}
+	if !scene.prompted && time.tick_since(scene.event_from) >= LONG_SCENE {
+		scene.prompted = true
 		scene.prompt_at = time.tick_now()
 	}
 	if start && !scene.start_held {
@@ -137,7 +149,7 @@ scene_skip_vblank :: proc() {
 		show(.Skipping, 0)
 		return
 	}
-	visible := !choice && (scene.start_held || time.tick_since(scene.prompt_at) < PROMPT_SHOW)
+	visible := !choice && (scene.start_held || (scene.prompted && time.tick_since(scene.prompt_at) < PROMPT_SHOW))
 	fill := int(f64(held_for) / f64(SKIP_HOLD) * FILL_STEPS)
 	show(visible ? .Prompt : .Nothing, fill)
 }
@@ -163,6 +175,8 @@ show :: proc(what: Shown, fill: int) {
 	scene.fill = fill
 	scene.keyboard = keyboard
 	host.menu_pixels = {}
+	host.menu_align_right = what == .Prompt
+	host.menu_offset = {}
 	switch what {
 	case .Nothing:
 		host.menu_shown = false

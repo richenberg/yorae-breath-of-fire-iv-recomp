@@ -10,7 +10,7 @@
 //   fullscreen = false     ; desktop fullscreen; Alt+Enter or F11 toggles
 //   scale = fit            ; fit, or integer (whole multiples of 640x480)
 //   filter = nearest       ; nearest (sharp pixels) or linear (smoothed)
-//   detail = 2             ; draw the scene at 1, 2, 4, 6 or 8 times the PS1's
+//   detail = 2             ; draw the scene at 1, 2, 4, 6, 8 or 9 times the PS1's
 //                          ; resolution
 //   pause_unfocused = false ; pause while another window has focus
 //   smooth_motion = false  ; draw an in-between picture for each repeated
@@ -33,6 +33,13 @@
 //
 //   [audio]
 //   latency_ms = 50        ; from a sound being mixed to the speakers, 20..250
+//   positional = false     ; sound effects lean to their object's side of the
+//                          ; screen and fade with distance (field, battle)
+//
+//   [retroachievements]   ; the official set, softcore only (not a validated client)
+//   enabled = false
+//   user =                 ; the RetroAchievements user name
+//   token =                ; from the log after a first login with password =
 //
 //   [disc]
 //   instant_loading = true ; run at full host speed while the disc loads
@@ -63,6 +70,10 @@
 //   descriptions = true    ; gear descriptions name the hidden effects the
 //                          ; battle code gives (Render's growth, Dragon
 //                          ; Blade vs. dragons, Divine Helm's immunity...)
+//   label_plates = false   ; a filled tab round a redrawn picture-word
+//                          ; hiding the old word; off, the word is outlined
+//                          ; in the tab's colour (clean the art: see
+//                          ; docs/projeto/ui-texto-pendente.md)
 //
 //   [battle]
 //   speed = 1.0            ; real-time speed of battles, 1 to MAX_SPEED
@@ -71,7 +82,8 @@
 //                          ; at rest, a damage number settling)
 //   quick_victory = true   ; short EXP and zenny counts, and the results
 //                          ; go on by themselves after a moment
-//   damage_numbers = true  ; damage and healing numbers over combatants
+//   hide_damage = false    ; hide the damage and healing numbers over
+//                          ; combatants (old key: damage_numbers, inverted)
 //   skip_seen = true       ; hurry through a skill's cinematic (a dragon
 //                          ; transformation) after it has played once
 //   sure_learn = true      ; seeing a learnable enemy skill always teaches
@@ -167,6 +179,19 @@
 //                          ; card (bof4_slot2.mcd, or BOF4_MCD2)
 //   autosave_slot = 15     ; save number on that card used by autosave
 //
+//   [speedrun]
+//   timer = false          ; the play clock in the top-left corner
+//   livesplit = false      ; the clock for a LiveSplit autosplitter
+//                          ; (timer.odin, docs/livesplit/bof4.asl)
+//
+//   [cheats]
+//   enabled = false        ; show the Painel's CHEATS tab (cheats.odin)
+//   infinite_hp = false    ; the party's HP kept full
+//   infinite_ap = false    ; the party's AP kept full in battle
+//   max_zenny = false      ; Zenny kept at 999,999
+//   one_hit = false        ; enemies down to 1 HP in battle
+//   warp_map = 0           ; hex map id: a save loaded resumes there (0 off)
+//
 //   [masters]
 //   tracker = true         ; the camp menu's Masters command shows
 //                          ; every master's pupil, counter, rewards and
@@ -231,7 +256,7 @@ Config :: struct {
 	battle_quick_turns:    bool,
 	battle_quick_idle:     bool,
 	battle_quick_victory:  bool,
-	battle_damage_numbers: bool,
+	battle_hide_damage: bool,
 	battle_skip_seen:      bool,
 	battle_sure_learn:     bool,
 	battle_guard_ap:       bool,
@@ -276,13 +301,30 @@ Config :: struct {
 	turbo_speed:           f64,
 	turbo_toggle:          bool,
 	fps_counter:           bool,
+	// [cheats] (cheats.odin): the Painel's hidden CHEATS tab and its rows.
+	cheats_enabled:        bool,
+	cheats_hp:             bool,
+	cheats_ap:             bool,
+	cheats_warp:           int,
+	cheats_zenny:          bool,
+	cheats_one_hit:        bool,
+	// [speedrun] (timer.odin)
+	speedrun_timer:        bool,
+	// [battle] enemy_info (battle_info.odin)
+	battle_enemy_info:     bool,
+	speedrun_livesplit:    bool,
 	scene_skip:            bool,
 	ui_language:           Language,
 	audio_pc_music:        bool,
 	audio_pc_dir:          string,
+	ra_enabled:            bool,
+	ra_user:               string,
+	ra_password:           string,
+	ra_token:              string,
 	audio_music_volume:    f64,
 	game_language:         Language,
 	text_ttf:              bool,
+	text_label_plates:     bool,
 	text_font:             string,
 	text_title_font:       string,
 	text_label_font:       string,
@@ -297,17 +339,31 @@ Config :: struct {
 	window_light_sprites:  f64,
 	window_lighting:       f64,
 	window_sprite_rim:     f64,
+	window_sprite_relief:  f64,
 	window_sprite_shadows: f64,
+	window_torch_shadows:  f64,
+	window_sun_occlusion:  f64,
 	window_blob_shadow:    f64,
 	window_point_lights:   f64,
 	window_contact_shadows: f64,
+	window_god_rays:        f64,
+	window_glow_rays:       f64,
+	window_heat_haze:       f64,
+	window_cloud_shadows:   f64,
+	window_canopy_shadows:  f64,
+	window_falling_leaves:  f64,
+	window_water_reflections: f64,
 	audio_surround:        bool,
+	audio_positional:      bool,
 	window_reduce_flashes: bool,
 	window_tilt_shift:     f64,
 	window_scene_glow:     f64,
 	window_dust_motes:     f64,
 	window_scanlines:      f64,
 	window_crt_mask:       f64,
+	window_crt_selective:  bool,
+	window_rim_soft:       bool,
+	window_sub_nclip:      bool,
 	window_anti_alias:     bool,
 	window_contrast:       f64,
 	window_saturation:     f64,
@@ -332,7 +388,7 @@ config := Config {
 	battle_quick_turns     = true,
 	battle_quick_idle      = true,
 	battle_quick_victory   = true,
-	battle_damage_numbers  = true,
+	battle_hide_damage     = false,
 	battle_skip_seen       = true,
 	battle_sure_learn      = true,
 	battle_guard_ap        = true,
@@ -368,6 +424,7 @@ config := Config {
 	audio_music_volume     = 1,
 	game_language          = .English,
 	text_ttf               = true,
+	text_label_plates      = false,
 	text_font_scale        = 1.15,
 	window_sharpen         = 0.5,
 	window_contrast        = 1,
@@ -421,6 +478,7 @@ boot :: proc() -> bool {
 // Install every feature hook (after boot and host.platform_init).
 init :: proc() -> bool {
 	masters_init()
+	retroachievements_init(disc_image("../Breath of Fire IV.cue"))
 	host.vblank_hook = vblank
 	host.instant_loading = config.disc_instant_loading
 	render.smooth_effects = config.window_smooth_effects
@@ -438,7 +496,7 @@ init :: proc() -> bool {
 	render.adjust_set(config.window_brightness, config.window_contrast, config.window_saturation, config.window_temperature, int(config.window_colorblind))
 	picture_effects_apply()
 	texture_pack_load()
-	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && font_replace_init() && labels_init() && painel_init() && battle_portrait_init()
+	return host.window_apply(config.window) && encounter_init() && text_init() && camera_init() && movement_init() && save_init() && tracker_init() && popup_init() && learning_init() && combo_menu_init() && guard_init() && rewards_init() && damage_init() && ai_init() && ko_loss_init() && status_init() && victory_init() && quick_battle_init() && shake_init() && warp_init() && menu_draw_init() && button_text_init() && identify_init() && balance_init() && camp_menu_init() && setting_menu_init() && map_geometry_init() && collision_init() && sections_init() && fade_init() && inbetween_init() && interiors_init() && map_mods_init() && map_editor_init() && mouse_menus_init() && dengeki_init() && restored_init() && teacher_init() && descriptions_init() && npc_swap_init() && cinematics_init() && autoplay_init() && scene_skip_init() && bestiary_init() && pc_music_init() && translate_init() && font_replace_init() && labels_init() && map_tags_init() && painel_init() && battle_portrait_init()
 }
 
 // Follow the game's state once per emulated vblank.
@@ -447,6 +505,7 @@ vblank :: proc() {
 	speed_follow_mode()
 	wide_follow_mode()
 	achievements_vblank()
+	map_tags_vblank()
 	grade_follow()
 	painel_vblank()
 	scene_skip_vblank()
@@ -466,6 +525,10 @@ vblank :: proc() {
 	map_editor_vblank()
 	cinematics_vblank()
 	subtitles_vblank()
+	cheats_vblank()
+	positional_audio_vblank()
+	retroachievements_vblank()
+	timer_vblank()
 	combos_vblank()
 	combo_menu_vblank()
 	balance_vblank()
@@ -493,10 +556,26 @@ load_config :: proc() -> bool {
 	// A setting this version does not know (one removed since, or a typo) or
 	// cannot parse is skipped with a warning and keeps its default, so a
 	// file from an older version still starts the game.
+	clear(&user_presets)
 	for section, pairs in m {
 		for key, value in pairs {
+			// The player's picture presets (options.odin).
+			if strings.has_prefix(section, "preset.") {
+				user_preset_add(section[len("preset."):], key, value)
+				continue
+			}
 			if !apply_setting(section, key, value) {
 				fmt.eprintf("config: %s: ignoring bad setting [%s] %s = %s\n", path, section, key, value)
+			}
+		}
+	}
+	// Before glow_rays, [window] god_rays was the shafts from the bright
+	// parts (god_rays now comes from the sky): an older file's value
+	// carries over to both.
+	if w, has := m["window"]; has {
+		if _, old := w["god_rays"]; old {
+			if _, glow := w["glow_rays"]; !glow {
+				config.window_glow_rays = config.window_god_rays
 			}
 		}
 	}
@@ -526,8 +605,12 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.window_color_grade)
 	case section == "window" && key == "vignette":
 		return parse_bool(value, &config.window_vignette)
+	case section == "window" && key == "fps_counter":
+		return parse_bool(value, &config.fps_counter)
 	case section == "window":
 		return apply_window_setting(key, value)
+	case section == "audio" && key == "positional":
+		return parse_bool(value, &config.audio_positional)
 	case section == "audio" && key == "surround":
 		return parse_bool(value, &config.audio_surround)
 	case section == "audio" && key == "latency_ms":
@@ -556,8 +639,17 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.battle_quick_idle)
 	case section == "battle" && key == "quick_victory":
 		return parse_bool(value, &config.battle_quick_victory)
+	case section == "battle" && key == "hide_damage":
+		hide_damage_seen = true
+		return parse_bool(value, &config.battle_hide_damage)
 	case section == "battle" && key == "damage_numbers":
-		return parse_bool(value, &config.battle_damage_numbers)
+		// The old key, the other way round; hide_damage wins when both are there.
+		show: bool
+		ok := parse_bool(value, &show)
+		if ok && !hide_damage_seen {
+			config.battle_hide_damage = !show
+		}
+		return ok
 	case section == "battle" && key == "skip_seen":
 		return parse_bool(value, &config.battle_skip_seen)
 	case section == "battle" && key == "sure_learn":
@@ -675,8 +767,29 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_range(value, 1.5, MAX_SPEED, &config.turbo_speed)
 	case section == "turbo" && key == "toggle":
 		return parse_bool(value, &config.turbo_toggle)
-	case section == "window" && key == "fps_counter":
-		return parse_bool(value, &config.fps_counter)
+	case section == "battle" && key == "enemy_info":
+		return parse_bool(value, &config.battle_enemy_info)
+	case section == "speedrun" && key == "timer":
+		return parse_bool(value, &config.speedrun_timer)
+	case section == "speedrun" && key == "livesplit":
+		return parse_bool(value, &config.speedrun_livesplit)
+	case section == "cheats" && key == "enabled":
+		return parse_bool(value, &config.cheats_enabled)
+	case section == "cheats" && key == "infinite_hp":
+		return parse_bool(value, &config.cheats_hp)
+	case section == "cheats" && key == "infinite_ap":
+		return parse_bool(value, &config.cheats_ap)
+	case section == "cheats" && key == "max_zenny":
+		return parse_bool(value, &config.cheats_zenny)
+	case section == "cheats" && key == "one_hit":
+		return parse_bool(value, &config.cheats_one_hit)
+	case section == "cheats" && key == "warp_map":
+		v, ok := strconv.parse_int(value, 16)
+		if !ok || v < 0 || v > 0xffff {
+			return false
+		}
+		config.cheats_warp = v
+		return true
 	case section == "battle" && key == "repeat":
 		return parse_bool(value, &config.battle_repeat)
 	case section == "assets" && key == "load":
@@ -685,6 +798,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_bool(value, &config.assets_dump)
 	case section == "text" && key == "ttf":
 		return parse_bool(value, &config.text_ttf)
+	case section == "text" && key == "label_plates":
+		return parse_bool(value, &config.text_label_plates)
 	case section == "text" && key == "font_scale":
 		return parse_range(value, 0.7, 1.6, &config.text_font_scale)
 	case section == "text" && key == "label_font":
@@ -709,6 +824,17 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return true
 	case section == "audio" && key == "pc_music":
 		return parse_bool(value, &config.audio_pc_music)
+	case section == "retroachievements" && key == "enabled":
+		return parse_bool(value, &config.ra_enabled)
+	case section == "retroachievements" && key == "user":
+		config.ra_user = strings.clone(value)
+		return true
+	case section == "retroachievements" && key == "password":
+		config.ra_password = strings.clone(value)
+		return true
+	case section == "retroachievements" && key == "token":
+		config.ra_token = strings.clone(value)
+		return true
 	case section == "audio" && key == "pc_dir":
 		config.audio_pc_dir = strings.clone(value)
 		return true
@@ -740,8 +866,14 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return parse_range(value, 0, 1, &config.window_lighting)
 	case "sprite_rim":
 		return parse_range(value, 0, 1, &config.window_sprite_rim)
+	case "sprite_relief":
+		return parse_range(value, 0, 1, &config.window_sprite_relief)
 	case "sprite_shadows":
 		return parse_range(value, 0, 1, &config.window_sprite_shadows)
+	case "torch_shadows":
+		return parse_range(value, 0, 1, &config.window_torch_shadows)
+	case "sun_occlusion":
+		return parse_range(value, 0, 1, &config.window_sun_occlusion)
 	case "blob_shadow":
 		return parse_range(value, 0, 1, &config.window_blob_shadow)
 	case "point_lights":
@@ -764,10 +896,30 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return parse_range(value, 0, 1, &config.window_scene_glow)
 	case "contact_shadows":
 		return parse_range(value, 0, 1, &config.window_contact_shadows)
+	case "god_rays":
+		return parse_range(value, 0, 1, &config.window_god_rays)
+	case "glow_rays":
+		return parse_range(value, 0, 1, &config.window_glow_rays)
+	case "heat_haze":
+		return parse_range(value, 0, 1, &config.window_heat_haze)
+	case "cloud_shadows":
+		return parse_range(value, 0, 1, &config.window_cloud_shadows)
+	case "canopy_shadows":
+		return parse_range(value, 0, 1, &config.window_canopy_shadows)
+	case "falling_leaves":
+		return parse_range(value, 0, 1, &config.window_falling_leaves)
+	case "water_reflections":
+		return parse_range(value, 0, 1, &config.window_water_reflections)
 	case "dust_motes":
 		return parse_range(value, 0, 1, &config.window_dust_motes)
 	case "scanlines":
 		return parse_range(value, 0, 1, &config.window_scanlines)
+	case "crt_selective":
+		return parse_bool(value, &config.window_crt_selective)
+	case "rim_soft":
+		return parse_bool(value, &config.window_rim_soft)
+	case "sub_nclip":
+		return parse_bool(value, &config.window_sub_nclip)
 	case "crt_mask":
 		return parse_range(value, 0, 1, &config.window_crt_mask)
 	case "anti_alias":
@@ -824,6 +976,8 @@ apply_window_setting :: proc(key, value: string) -> bool {
 			w.detail = .X6
 		case "8":
 			w.detail = .X8
+		case "9":
+			w.detail = .X9
 		case:
 			return false
 		}
@@ -897,3 +1051,7 @@ parse_range :: proc(value: string, lo, hi: f64, out: ^f64) -> bool {
 	out^ = v
 	return true
 }
+
+// [battle] hide_damage was read: the old damage_numbers key no longer applies.
+@(private = "file")
+hide_damage_seen: bool

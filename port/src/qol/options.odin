@@ -16,11 +16,15 @@
 // over the old one.
 package qol
 
+import "core:encoding/ini"
+import "core:path/filepath"
+import "core:slice"
 import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:strings"
 
+import gte "ps:psx/gte"
 import host "ps:psx/host"
 import render "ps:psx/render"
 
@@ -42,6 +46,8 @@ Options_Page :: enum u8 {
 	Options,
 	// The picture's effects, shown only in the Painel.
 	Picture,
+	// The hidden CHEATS tab ([cheats] enabled).
+	Cheats,
 }
 
 // Extras lists the pages up to this one.
@@ -62,6 +68,7 @@ OPTIONS_PAGE_NAMES := [Options_Page]string {
 	.Display = "Display",
 	.Options = "Options",
 	.Picture = "Picture",
+	.Cheats  = "Cheats",
 }
 
 @(private)
@@ -104,7 +111,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 107
+OPTION_COUNT :: 129
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -121,11 +128,12 @@ options_init :: proc() {
 		{page = .Field, section = "field", key = "teacher", label = "Combo dog", help = "A dog in towns teaches magic combos", value = &config.field_teacher},
 		{page = .Field, section = "battle", key = "combo_mastery", label = "Combo training", help = "Combos performed chain more often, then always", value = &config.battle_combo_mastery},
 		{page = .Field, section = "move", key = "instant_start", label = "Quick start", help = "Walk on the first frame held", value = &config.move_instant_start},
+		{page = .Field, section = "audio", key = "positional", label = "Positional sound", help = "Sound effects lean to the side of the screen their source is on and fade with distance", value = &config.audio_positional},
 		{page = .Battle, section = "battle", key = "speed", label = "Speed", help = "Real-time speed of battles", value = &config.battle_speed, lo = 1, hi = MAX_SPEED, step = 0.5, format = "x%.1f"},
 		{page = .Battle, section = "battle", key = "quick_turns", label = "Quick turns", help = "No wait between actions", value = &config.battle_quick_turns},
 		{page = .Battle, section = "battle", key = "quick_idle", label = "Quick idle", help = "No wait while a round only idles", value = &config.battle_quick_idle},
 		{page = .Battle, section = "battle", key = "quick_victory", label = "Quick victory", help = "Short counts; results go on by themselves", value = &config.battle_quick_victory},
-		{page = .Battle, section = "battle", key = "damage_numbers", label = "Numbers", help = "Damage and healing numbers", value = &config.battle_damage_numbers},
+		{page = .Battle, section = "battle", key = "hide_damage", label = "Hide damage", help = "Hide the damage and healing numbers (off: as in the original)", value = &config.battle_hide_damage},
 		{page = .Battle, section = "battle", key = "sure_learn", label = "Sure learn", help = "Seeing an enemy skill learns it, no Guard", value = &config.battle_sure_learn},
 		{page = .Battle, section = "battle", key = "guard_ap", label = "Guard AP", help = "Guarding a round regains a fifth of max AP", value = &config.battle_guard_ap},
 		{page = .Battle, section = "battle", key = "examine", label = "Examine", help = "List enemy skills to learn at battle start", value = &config.battle_examine},
@@ -147,22 +155,36 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "light_sprites", label = "Sprite light", help = "Characters take the colour and light of the ground around them", value = &config.window_light_sprites, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "lighting", label = "Lighting", help = "Light the scenery from its shape: lit and shaded sides (GPU)", value = &config.window_lighting, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "sprite_rim", label = "Sprite rim", help = "A thin bright edge on the characters' lit side (GPU)", value = &config.window_sprite_rim, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "rim_soft", label = "Soft rim", help = "The sprite rim lights the colour under it (soft light) instead of painting it white (GPU)", value = &config.window_rim_soft, apply = apply_picture},
+		{page = .Picture, section = "window", key = "sub_nclip", label = "Seal thin cracks", help = "Thin triangles the game drops by whole-pixel rounding are kept (cracks in high resolution); changes game culling slightly", value = &config.window_sub_nclip, apply = apply_picture},
+		{page = .Picture, section = "window", key = "sprite_relief", label = "Sprite relief", help = "Soft volume on the characters, guessed from the art, lit by the sun and lights (GPU)", value = &config.window_sprite_relief, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "point_lights", label = "Automatic lights", help = "Torches, fires and magic light the walls and characters near them (needs Lighting, GPU)", value = &config.window_point_lights, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "sprite_shadows", label = "Character shadows", help = "Characters cast a soft shadow on the ground, away from the light (GPU)", value = &config.window_sprite_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "torch_shadows", label = "Torch shadows", help = "By a torch or fire, characters cast a second shadow away from it (GPU)", value = &config.window_torch_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "sun_occlusion", label = "Shade from the sun", help = "Under a roof, an arch or a wall, characters lose the sun's light and shadow (GPU)", value = &config.window_sun_occlusion, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "blob_shadow", label = "Original shadow", help = "The game's round shadow under the characters while Character shadows is on (0% hides it; GPU)", value = &config.window_blob_shadow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "contact_shadows", label = "Contact shadows", help = "Soft darkening where walls meet the floor and at the feet of things (field, battle; GPU)", value = &config.window_contact_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "pixel_art", label = "Pixel art", help = "Round the pixel art's diagonals as it is enlarged (GPU)", value = &config.window_pixel_art, apply = apply_picture},
 		{page = .Picture, section = "window", key = "tilt_shift", label = "Tilt-shift", help = "Blur the top and bottom: a miniature's look (field, battle)", value = &config.window_tilt_shift, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scene_glow", label = "Scene glow", help = "Soft light around the bright parts of the scene", value = &config.window_scene_glow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "dust_motes", label = "Dust motes", help = "Specks of light drifting up (field, battle; GPU)", value = &config.window_dust_motes, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "god_rays", label = "God rays", help = "Shafts of sunlight coming down from the sky, slanted by the sun, blocked by what stands in their way (field, battle; GPU)", value = &config.window_god_rays, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "glow_rays", label = "Radiant glow", help = "Soft shafts of light streaming from the bright parts of the scene, from the sun's side (field, battle; GPU)", value = &config.window_glow_rays, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "cloud_shadows", label = "Cloud shadows", help = "Shadows of clouds drifting over the ground, on maps under an open sky; the god rays show between them (field, battle; GPU)", value = &config.window_cloud_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "canopy_shadows", label = "Tree shadows", help = "Dappled shadows of the tree crowns swaying on the ground, in forests (field; GPU)", value = &config.window_canopy_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "falling_leaves", label = "Falling leaves", help = "Leaves tumbling down on the wind, in forests (field; GPU)", value = &config.window_falling_leaves, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "water_reflections", label = "Water reflections", help = "The scene mirrored in water, rippling, on maps with water (field; GPU)", value = &config.window_water_reflections, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "heat_haze", label = "Heat haze", help = "The air shimmers a little, more in the distance (field, battle; GPU)", value = &config.window_heat_haze, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "anti_alias", label = "Anti-aliasing", help = "Smooths jagged edges (FXAA)", value = &config.window_anti_alias, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scanlines", label = "Scanlines", help = "A CRT TV's dark lines between the picture's lines", value = &config.window_scanlines, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "crt_selective", label = "CRT on 2D only", help = "Scanlines and mask only on the characters, menus and text, not on the 3D scenery (GPU)", value = &config.window_crt_selective, apply = apply_picture},
 		{page = .Picture, section = "window", key = "crt_mask", label = "CRT mask", help = "A CRT TV's red, green and blue columns", value = &config.window_crt_mask, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "sharpen", label = "Sharpen", help = "Edge sharpening (FidelityFX CAS) before the upscale to the window", value = &config.window_sharpen, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_sharpen},
 		{page = .Picture, section = "window", key = "brightness", label = "Brightness", help = "Picture brightness", value = &config.window_brightness, lo = -0.5, hi = 0.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Picture, section = "window", key = "contrast", label = "Contrast", help = "Picture contrast", value = &config.window_contrast, lo = 0.5, hi = 1.5, step = 0.05, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Picture, section = "window", key = "saturation", label = "Saturation", help = "Colour strength", value = &config.window_saturation, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
 		{page = .Picture, section = "window", key = "temperature", label = "Temperature", help = "Cooler (bluer) or warmer (yellower)", value = &config.window_temperature, lo = -1, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_adjust},
+		{page = .Enemies, section = "battle", key = "enemy_info", label = "Enemy info", help = "At the command menu: HP and weaknesses of enemies met before, and a log of the last hits", value = &config.battle_enemy_info},
 		{page = .Enemies, section = "battle", key = "repeat", label = "Repeat (R2)", help = "R2 at the command menu repeats last round's spell or skill", value = &config.battle_repeat},
 		{page = .Enemies, section = "battle", key = "enemy_ai", label = "Enemy AI", help = "Enemy smarts: targets, heals, elements, buffs", value = &config.battle_enemy_ai},
 		{page = .Enemies, section = "battle", key = "ai_by_strength", label = "By strength", help = "Tougher enemies think harder, up to Enemy AI", value = &config.battle_ai_by_strength},
@@ -175,11 +197,13 @@ options_init :: proc() {
 		{page = .Pace, section = "turbo", key = "toggle", label = "Turbo toggle", help = "F or R3 turns turbo on and off instead of holding", value = &config.turbo_toggle},
 		{page = .Pace, section = "text", key = "scene_skip", label = "Skip scenes", help = "Hold Start in a scene to rush through it", value = &config.scene_skip},
 		{page = .Pace, section = "battle", key = "skip_seen", label = "Skip seen", help = "Hurry through skill cinematics seen once", value = &config.battle_skip_seen},
+		{page = .Pace, section = "speedrun", key = "timer", label = "Timer", help = "The game's play clock in the top-left corner (for speedruns)", value = &config.speedrun_timer},
+		{page = .Pace, section = "speedrun", key = "livesplit", label = "LiveSplit", help = "Keep the play clock where a LiveSplit autosplitter reads it (docs/livesplit)", value = &config.speedrun_livesplit},
 		{page = .System, section = "ui", key = "language", label = "Language", help = "Language of the Painel and the port's notices", value = &config.ui_language},
 		{page = .System, section = "assets", key = "dump", label = "Dump art", help = "Write the textures drawn to upscale/texturas/ for upscaling", value = &config.assets_dump},
 		{page = .System, section = "text", key = "game_language", label = "Game text", help = "Language of the game's text (translations/ from extract.py)", value = &config.game_language},
-		{page = .System, section = "audio", key = "pc_music", label = "PC music", help = "Music of the PC release (pc_dir in bof4.ini names its folder)", value = &config.audio_pc_music, restart = restart_pc_music},
-		{page = .System, section = "audio", key = "music_volume", label = "Music vol", help = "Volume of the PC music", value = &config.audio_music_volume, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true},
+		{page = .System, section = "audio", key = "pc_music", label = "HQ music", help = "High-quality music from the GOG PC release (pc_dir in bof4.ini names its folder)", value = &config.audio_pc_music, restart = restart_pc_music},
+		{page = .System, section = "audio", key = "music_volume", label = "Music vol", help = "Volume of the high-quality music", value = &config.audio_music_volume, lo = 0, hi = 2, step = 0.1, format = "%.0f%%", percent = true},
 		{page = .System, section = "save", key = "anywhere", label = "Save anywhere", help = "The camp menu's Save works everywhere", value = &config.save_anywhere},
 		{page = .System, section = "save", key = "autosave", label = "Autosave", help = "Save on each new map, to card 2", value = &config.autosave},
 		{page = .System, section = "save", key = "autosave_slot", label = "Auto slot", help = "Save number autosave uses on card 2", value = &config.autosave_slot, lo = 1, hi = MAX_SAVE_SLOT, step = 1, format = "%.0f"},
@@ -191,13 +215,18 @@ options_init :: proc() {
 		{page = .Look, section = "window", key = "aspect", label = "Aspect", help = "Screen shape: the game picture stays centred", value = &config.window.aspect, apply = apply_window},
 		{page = .Look, section = "window", key = "widescreen", label = "Widescreen", help = "Widen the 3D view to the aspect (experimental: 2D stretches)", value = &config.window.widescreen, apply = apply_window},
 		{page = .Look, section = "window", key = "size", label = "Window size", help = "Size of the window when not fullscreen", value = &config.window.size, apply = apply_window},
-		{page = .Look, section = "text", key = "ttf", label = "TrueType text", help = "The game's text in a TrueType font ([text] font)", value = &config.text_ttf},
+		{page = .Look, section = "text", key = "ttf", label = "TrueType text", help = "The game's text in a TrueType font ([text] font)", value = &config.text_ttf, apply = texture_pack_load},
 		{page = .Look, section = "window", key = "fps_counter", label = "FPS", help = "Frames drawn per second, in the top-right corner", value = &config.fps_counter, apply = apply_fps},
 		{page = .Look, section = "text", key = "subtitles", label = "Subtitles", help = "English lines in the opening movie", value = &config.text_subtitles},
 		{page = .Look, section = "text", key = "descriptions", label = "Gear text", help = "Gear descriptions show hidden effects", value = &config.text_descriptions},
+		{page = .Cheats, section = "cheats", key = "infinite_hp", label = "Infinite HP", help = "The party's HP kept full, in the field and in battle", value = &config.cheats_hp},
+		{page = .Cheats, section = "cheats", key = "infinite_ap", label = "Infinite AP", help = "The party's AP kept full in battle", value = &config.cheats_ap},
+		{page = .Cheats, section = "cheats", key = "max_zenny", label = "Max Zenny", help = "Zenny kept at 999,999", value = &config.cheats_zenny},
+		{page = .Cheats, section = "cheats", key = "one_hit", label = "One-hit enemies", help = "Enemies keep only 1 HP in battle: any hit fells them", value = &config.cheats_one_hit},
+		{page = .Cheats, section = "cheats", key = "warp_map", label = "Room warp", help = "Map (hex) a save resumes on when loaded; Off for none (the party is moved off a wall to the nearest floor)", value = &config.cheats_warp, lo = 0, hi = 0xffff, step = 1, format = "hex", apply = cheats_warp_apply},
 		{page = .Display, section = "window", key = "fullscreen", label = "Fullscreen", help = "Fill the screen (F11 also toggles)", value = &config.window.fullscreen, apply = apply_window},
 		{page = .Display, section = "window", key = "scale", label = "Scale", help = "Fit, or whole multiples of 640x480", value = &config.window.scale, apply = apply_window},
-		{page = .Display, section = "window", key = "detail", label = "Detail", help = "Draw the scene at 1, 2, 4, 6 or 8x resolution (6x, 1920x1440, suits 1440p screens; 8x needs about 1.6 GB of memory)", value = &config.window.detail, apply = apply_window},
+		{page = .Display, section = "window", key = "detail", label = "Detail", help = "Draw the scene at 1, 2, 4, 6, 8 or 9x resolution (6x, 1920x1440, suits 1440p screens; 9x, 2880x2160, 4K; 8x and 9x need about 1.6 and 2 GB of video memory)", value = &config.window.detail, apply = apply_window},
 		{page = .Display, section = "window", key = "filter", label = "Filter", help = "Sharp pixels, or smoothed", value = &config.window.filter, apply = apply_window},
 		{page = .Display, section = "window", key = "pause_unfocused", label = "Auto pause", help = "Pause while another window is active", value = &config.window.pause_unfocused, apply = apply_window},
 		{page = .Display, section = "window", key = "smooth_motion", label = "60 fps", help = "Draw in-between frames: 60 fps motion", value = &config.window_smooth_motion, restart = restart_smooth_motion},
@@ -276,6 +305,7 @@ DETAIL_TEXT := [host.Detail]string {
 	.X4 = "x4",
 	.X6 = "x6",
 	.X8 = "x8",
+	.X9 = "x9",
 }
 
 // The value as the menu shows it.
@@ -311,6 +341,9 @@ option_text :: proc(o: Option) -> string {
 		}
 		return fmt.tprintf(o.format, o.percent ? v^ * 100 : v^)
 	case ^int:
+		if o.format == "hex" {
+			return v^ == 0 ? "Off" : fmt.tprintf("%04x", v^)
+		}
 		return fmt.tprintf(o.format, f64(v^))
 	}
 	return ""
@@ -348,6 +381,9 @@ option_ini_text :: proc(o: Option) -> string {
 		text = strings.trim_right(text, "0")
 		return strings.trim_right(text, ".")
 	case ^int:
+		if o.format == "hex" {
+			return fmt.tprintf("%x", v^)
+		}
 		return fmt.tprintf("%d", v^)
 	}
 	return ""
@@ -428,6 +464,36 @@ option_step :: proc(o: Option, dir: int) -> bool {
 	return true
 }
 
+// Set a numeric option to fraction t (0..1) of its range, on its step (the
+// Painel's slider dragged with the mouse); false when it did not change.
+@(private)
+option_set_fraction :: proc(o: Option, t: f64) -> bool {
+	if o.hi <= o.lo || o.step <= 0 {
+		return false
+	}
+	want := o.lo + clamp(t, 0, 1) * (o.hi - o.lo)
+	#partial switch v in o.value {
+	case ^f64:
+		next := clamp(math.round((want - o.lo) / o.step) * o.step + o.lo, o.lo, o.hi)
+		if abs(next - v^) < o.step / 1000 {
+			return false
+		}
+		v^ = next
+	case ^int:
+		next := int(clamp(math.round((want - o.lo) / o.step) * o.step + o.lo, o.lo, o.hi))
+		if next == v^ {
+			return false
+		}
+		v^ = next
+	case:
+		return false
+	}
+	if o.apply != nil {
+		o.apply()
+	}
+	return true
+}
+
 // Whether the option toggles (confirm flips it) rather than counts.
 @(private)
 option_toggles :: proc(o: Option) -> bool {
@@ -488,8 +554,13 @@ apply_picture :: proc() {
 Picture_Preset :: enum u8 {
 	Original,
 	HD2D,
+	HD2D_Soft,
+	HD2D_Strong,
 	CRT,
 	Sharp,
+	Cinema,
+	Vivid,
+	Soft,
 	Custom,
 }
 
@@ -497,8 +568,13 @@ Picture_Preset :: enum u8 {
 PICTURE_PRESET_TEXT := [Picture_Preset][2]string {
 	.Original = {"Original", "Original"},
 	.HD2D     = {"HD-2D", "HD-2D"},
+	.HD2D_Soft = {"HD-2D suave", "HD-2D soft"},
+	.HD2D_Strong = {"HD-2D forte", "HD-2D strong"},
 	.CRT      = {"CRT", "CRT"},
-	.Sharp    = {"NÃ­tido", "Sharp"},
+	.Sharp    = {"Nítido", "Sharp"},
+	.Cinema   = {"Cinema", "Cinema"},
+	.Vivid    = {"Vívido", "Vivid"},
+	.Soft     = {"Suave", "Soft"},
 	.Custom   = {"Personalizado", "Custom"},
 }
 
@@ -506,11 +582,13 @@ PICTURE_PRESET_TEXT := [Picture_Preset][2]string {
 @(private = "file")
 Picture_Values :: struct {
 	tilt_shift, scene_glow, dust_motes, light_sprites: f64,
-	lighting, sprite_rim, point_lights, sprite_shadows: f64,
-	contact_shadows, blob_shadow:                       f64,
+	lighting, sprite_rim, sprite_relief, point_lights, sprite_shadows, torch_shadows, sun_occlusion: f64,
+	contact_shadows, blob_shadow, god_rays, glow_rays: f64,
+	cloud_shadows, canopy_shadows, falling_leaves, water_reflections: f64,
 	contrast, saturation, temperature, brightness:     f64,
 	scanlines, crt_mask, sharpen:                      f64,
-	vignette, anti_alias:                              bool,
+	heat_haze:                                         f64,
+	vignette, anti_alias, crt_selective:               bool,
 	pixel_art:                                         Pixel_Art,
 }
 
@@ -521,6 +599,22 @@ picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 		saturation  = 1,
 		blob_shadow = 1,
 	}
+	// The HD-2D look softer or stronger (the user's sweet spot): its
+	// effects scaled, the colour less.
+	if p == .HD2D_Soft || p == .HD2D_Strong {
+		v = picture_values(.HD2D)
+		e: f64 = p == .HD2D_Soft ? 0.6 : 1.5
+		cl: f64 = p == .HD2D_Soft ? 0.6 : 1.4
+		fx := [?]^f64{&v.tilt_shift, &v.scene_glow, &v.dust_motes, &v.light_sprites, &v.lighting, &v.sprite_rim, &v.sprite_relief, &v.sprite_shadows, &v.torch_shadows, &v.point_lights, &v.contact_shadows, &v.god_rays, &v.cloud_shadows, &v.canopy_shadows, &v.falling_leaves, &v.water_reflections, &v.sharpen}
+		for f in fx {
+			f^ = min(math.round(f^ * e * 10) / 10, 1)
+		}
+		v.contrast = 1 + (v.contrast - 1) * cl
+		v.saturation = 1 + (v.saturation - 1) * cl
+		v.temperature = min(v.temperature * cl, 1)
+		v.blob_shadow = p == .HD2D_Soft ? 0.6 : 0.2
+		return v
+	}
 	#partial switch p {
 	case .HD2D:
 		v.tilt_shift = 0.6
@@ -529,17 +623,45 @@ picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 		v.light_sprites = 0.6
 		v.lighting = 0.6
 		v.sprite_rim = 0.5
+		v.sprite_relief = 0.6
 		v.sprite_shadows = 0.6
+		v.torch_shadows = 0.6
+		v.sun_occlusion = 1
 		v.point_lights = 0.7
 		v.contact_shadows = 0.5
+		v.god_rays = 0.4
+		v.cloud_shadows = 0.5
+		v.canopy_shadows = 0.5
+		v.falling_leaves = 0.5
+		v.water_reflections = 0.6
 		v.blob_shadow = 0.4
 		v.contrast = 1.1
 		v.saturation = 1.2
 		v.temperature = 0.3
 		v.vignette = true
+		v.sharpen = 0.5
 	case .CRT:
-		v.scanlines = 0.5
+		// No scanlines: at most scales they beat into a visible pattern.
 		v.crt_mask = 0.5
+	case .Cinema:
+		v.tilt_shift = 0.4
+		v.scene_glow = 0.4
+		v.contrast = 1.15
+		v.saturation = 0.9
+		v.temperature = 0.15
+		v.sharpen = 0.3
+		v.vignette = true
+	case .Vivid:
+		v.contrast = 1.1
+		v.saturation = 1.3
+		v.sharpen = 0.4
+		v.anti_alias = true
+	case .Soft:
+		v.scene_glow = 0.3
+		v.anti_alias = true
+		v.pixel_art = .Sprites
+		v.saturation = 1.05
+		v.temperature = 0.1
 	case .Sharp:
 		v.sharpen = 0.5
 		v.anti_alias = true
@@ -557,9 +679,19 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 		light_sprites = c.window_light_sprites,
 		lighting      = c.window_lighting,
 		sprite_rim    = c.window_sprite_rim,
+		sprite_relief = c.window_sprite_relief,
 		sprite_shadows = c.window_sprite_shadows,
+		torch_shadows = c.window_torch_shadows,
+		sun_occlusion = c.window_sun_occlusion,
 		point_lights  = c.window_point_lights,
 		contact_shadows = c.window_contact_shadows,
+		god_rays      = c.window_god_rays,
+		cloud_shadows = c.window_cloud_shadows,
+		canopy_shadows = c.window_canopy_shadows,
+		falling_leaves = c.window_falling_leaves,
+		water_reflections = c.window_water_reflections,
+		glow_rays     = c.window_glow_rays,
+		heat_haze     = c.window_heat_haze,
 		blob_shadow   = c.window_blob_shadow,
 		contrast      = c.window_contrast,
 		saturation    = c.window_saturation,
@@ -570,6 +702,7 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 		sharpen       = c.window_sharpen,
 		vignette      = c.window_vignette,
 		anti_alias    = c.window_anti_alias,
+		crt_selective = c.window_crt_selective,
 		pixel_art     = c.window_pixel_art,
 	}
 }
@@ -577,14 +710,14 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 @(private = "file")
 picture_values_equal :: proc(a, b: Picture_Values) -> bool {
 	near :: proc(x, y: f64) -> bool {return abs(x - y) < 0.001}
-	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.contact_shadows, b.contact_shadows) && near(a.blob_shadow, b.blob_shadow) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.pixel_art == b.pixel_art
+	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.sprite_relief, b.sprite_relief) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.torch_shadows, b.torch_shadows) && near(a.sun_occlusion, b.sun_occlusion) && near(a.contact_shadows, b.contact_shadows) && near(a.god_rays, b.god_rays) && near(a.cloud_shadows, b.cloud_shadows) && near(a.canopy_shadows, b.canopy_shadows) && near(a.falling_leaves, b.falling_leaves) && near(a.water_reflections, b.water_reflections) && near(a.glow_rays, b.glow_rays) && near(a.heat_haze, b.heat_haze) && near(a.blob_shadow, b.blob_shadow) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.crt_selective == b.crt_selective && a.pixel_art == b.pixel_art
 }
 
 // The picture preset the config now matches.
 @(private)
 picture_preset_now :: proc() -> Picture_Preset {
 	now := picture_values_of(&config)
-	for p in Picture_Preset.Original ..= Picture_Preset.Sharp {
+	for p in Picture_Preset.Original ..= Picture_Preset.Soft {
 		if picture_values_equal(now, picture_values(p)) {
 			return p
 		}
@@ -592,21 +725,28 @@ picture_preset_now :: proc() -> Picture_Preset {
 	return .Custom
 }
 
-// Set a picture preset's values (or, with defaults, the built-in ones),
-// apply them and mark the options changed.
-@(private)
-picture_preset_apply :: proc(p: Picture_Preset, changed: []bool, defaults: ^Config = nil) {
-	v := defaults != nil ? picture_values_of(defaults) : picture_values(p)
-	old := config
+// Write a picture preset's values into the config (no apply).
+@(private = "file")
+picture_fields_set :: proc(v: Picture_Values) {
 	config.window_tilt_shift = v.tilt_shift
 	config.window_scene_glow = v.scene_glow
 	config.window_dust_motes = v.dust_motes
 	config.window_light_sprites = v.light_sprites
 	config.window_lighting = v.lighting
 	config.window_sprite_rim = v.sprite_rim
+	config.window_sprite_relief = v.sprite_relief
 	config.window_sprite_shadows = v.sprite_shadows
+	config.window_torch_shadows = v.torch_shadows
+	config.window_sun_occlusion = v.sun_occlusion
 	config.window_point_lights = v.point_lights
 	config.window_contact_shadows = v.contact_shadows
+	config.window_god_rays = v.god_rays
+	config.window_cloud_shadows = v.cloud_shadows
+	config.window_canopy_shadows = v.canopy_shadows
+	config.window_water_reflections = v.water_reflections
+	config.window_falling_leaves = v.falling_leaves
+	config.window_glow_rays = v.glow_rays
+	config.window_heat_haze = v.heat_haze
 	config.window_blob_shadow = v.blob_shadow
 	config.window_contrast = v.contrast
 	config.window_saturation = v.saturation
@@ -617,7 +757,20 @@ picture_preset_apply :: proc(p: Picture_Preset, changed: []bool, defaults: ^Conf
 	config.window_sharpen = v.sharpen
 	config.window_vignette = v.vignette
 	config.window_anti_alias = v.anti_alias
+	config.window_crt_selective = v.crt_selective
 	config.window_pixel_art = v.pixel_art
+}
+
+// Set a picture preset's values (or, with defaults, the built-in ones),
+// apply them and mark the options changed.
+@(private)
+picture_preset_apply :: proc(p: Picture_Preset, changed: []bool, defaults: ^Config = nil, values: Maybe(Picture_Values) = nil) {
+	v := defaults != nil ? picture_values_of(defaults) : picture_values(p)
+	if given, has := values.?; has {
+		v = given
+	}
+	old := config
+	picture_fields_set(v)
 	render.vignette = v.vignette
 	apply_adjust()
 	apply_sharpen()
@@ -816,17 +969,31 @@ picture_effects_apply :: proc() {
 	render.scene_glow = i32(config.window_scene_glow * 256)
 	render.dust_motes = i32(config.window_dust_motes * 256)
 	render.contact_shadows = i32(config.window_contact_shadows * 256)
+	render.god_rays = i32(config.window_god_rays * 256)
+	render.glow_rays = i32(config.window_glow_rays * 256)
+	render.heat_haze = i32(config.window_heat_haze * 256)
+	render.cloud_shadows = i32(config.window_cloud_shadows * 256)
+	render.canopy_shadows = i32(config.window_canopy_shadows * 256)
+	render.water_reflections = i32(config.window_water_reflections * 256)
+	render.falling_leaves = i32(config.window_falling_leaves * 256)
 	render.crt_scan = i32(config.window_scanlines * 256)
 	render.crt_mask = i32(config.window_crt_mask * 256)
+	render.crt_selective = config.window_crt_selective
+	render.sprite_rim_soft = config.window_rim_soft
+	gte.sub_nclip = config.window_sub_nclip
 	render.anti_alias = config.window_anti_alias
 	render.reduce_flashes = config.window_reduce_flashes
 	render.pixel_art = i32(config.window_pixel_art)
 	render.light_sprites = i32(config.window_light_sprites * 256)
 	render.scene_light = f32(config.window_lighting)
 	render.sprite_rim = f32(config.window_sprite_rim)
+	render.sprite_relief = f32(config.window_sprite_relief)
 	render.sprite_shadows = f32(config.window_sprite_shadows)
+	render.torch_shadows = f32(config.window_torch_shadows)
+	render.sun_occlusion = f32(config.window_sun_occlusion)
 	render.blob_shadow = f32(config.window_blob_shadow)
 	render.point_lights = f32(config.window_point_lights)
+	map_night_apply()
 }
 
 // Colour-blind correction (render.adjust_set's colorblind).
@@ -872,4 +1039,186 @@ PIXEL_ART_TEXT := [Pixel_Art]string {
 	.Off     = "Off",
 	.Sprites = "Sprites & 2D",
 	.All     = "Everything",
+}
+
+// Picture presets as files: presets/*.ini, one each, in file-name order
+// ("01 HD-2D.ini"), a [preset] section with name (and name_en) and the
+// [window] picture keys (a key left out takes the Original value). The
+// built-in ones are written there when the folder is missing, so they can
+// be edited, copied or deleted; Original stays built in. `[preset.<name>]`
+// sections of bof4.ini count too. The Painel saves the picture now as a new
+// file (picture_preset_save).
+@(private)
+PRESETS_DIR :: "presets"
+
+@(private)
+User_Preset :: struct {
+	name, name_en: string,
+	pairs:         [dynamic][2]string,
+}
+
+@(private)
+user_presets: [dynamic]User_Preset
+
+// A `[preset.<name>]` key read from the config file (config.odin).
+@(private)
+user_preset_add :: proc(name, key, value: string) {
+	for &u in user_presets {
+		if u.name == name {
+			append(&u.pairs, [2]string{strings.clone(key), strings.clone(value)})
+			return
+		}
+	}
+	u := User_Preset{name = strings.clone(name)}
+	append(&u.pairs, [2]string{strings.clone(key), strings.clone(value)})
+	append(&user_presets, u)
+}
+
+// The picture keys and values of v, as the config file has them.
+@(private = "file")
+picture_ini_lines :: proc(v: Picture_Values) -> string {
+	saved := config
+	picture_fields_set(v)
+	b := strings.builder_make(context.temp_allocator)
+	for o in options {
+		if o.page == .Picture && o.section == "window" && o.key != "rim_soft" && o.key != "sub_nclip" && o.key != "colorblind" && o.key != "reduce_flashes" {
+			fmt.sbprintf(&b, "%s = %s\n", o.key, option_ini_text(o))
+		}
+	}
+	config = saved
+	return strings.to_string(b)
+}
+
+@(private = "file")
+preset_file_write :: proc(path, name, name_en: string, lines: string) -> bool {
+	text := fmt.tprintf("# Picture preset (Painel: Imagem > Predefinicao). Keys as in bof4.ini [window].\n[preset]\nname = %s\nname_en = %s\n%s", name, name_en, lines)
+	return os.write_entire_file(path, transmute([]u8)text) == nil
+}
+
+// Read presets/ (writing the built-in presets there first when missing).
+@(private)
+presets_load :: proc() {
+	if !os.exists(PRESETS_DIR) {
+		os.make_directory_all(PRESETS_DIR)
+		BUILT :: [?]Picture_Preset{.HD2D, .HD2D_Soft, .HD2D_Strong, .CRT, .Sharp, .Cinema, .Vivid, .Soft}
+		for p, i in BUILT {
+			n := PICTURE_PRESET_TEXT[p]
+			path := fmt.tprintf("%s/%02d %s.ini", PRESETS_DIR, i + 1, n[0])
+			preset_file_write(path, n[0], n[1], picture_ini_lines(picture_values(p)))
+		}
+	}
+	names := make([dynamic]string, context.temp_allocator)
+	w := os.walker_create_path(PRESETS_DIR)
+	for fi in os.walker_walk(&w) {
+		if fi.type != .Directory && strings.has_suffix(strings.to_lower(fi.name, context.temp_allocator), ".ini") {
+			append(&names, strings.clone(fi.fullpath, context.temp_allocator))
+		}
+	}
+	os.walker_destroy(&w)
+	slice.sort(names[:])
+	files := make([dynamic]User_Preset)
+	for path in names {
+		m, err, ok := ini.load_map_from_path(path, context.temp_allocator)
+		if err != nil || !ok {
+			continue
+		}
+		sec, has := m["preset"]
+		if !has {
+			continue
+		}
+		u := User_Preset{name = strings.clone(sec["name"] or_else filepath.stem(path))}
+		u.name_en = strings.clone(sec["name_en"] or_else u.name)
+		for k, v in sec {
+			if k != "name" && k != "name_en" {
+				append(&u.pairs, [2]string{strings.clone(k), strings.clone(v)})
+			}
+		}
+		append(&files, u)
+	}
+	// Files first, then bof4.ini's [preset.<name>] sections.
+	append(&files, ..user_presets[:])
+	delete(user_presets)
+	user_presets = files
+}
+
+@(private = "file")
+user_preset_values :: proc(u: User_Preset) -> Picture_Values {
+	saved := config
+	picture_fields_set(picture_values(.Original))
+	for kv in u.pairs {
+		apply_setting("window", kv[0], kv[1])
+	}
+	v := picture_values_of(&config)
+	config = saved
+	return v
+}
+
+// The cycle: 0 Original (built in), then user_presets; -1 Custom.
+@(private)
+picture_preset_count :: proc() -> int {
+	return 1 + len(user_presets)
+}
+
+@(private)
+picture_preset_index_now :: proc() -> int {
+	now := picture_values_of(&config)
+	if picture_values_equal(now, picture_values(.Original)) {
+		return 0
+	}
+	for u, i in user_presets {
+		if picture_values_equal(now, user_preset_values(u)) {
+			return 1 + i
+		}
+	}
+	return -1
+}
+
+@(private)
+picture_preset_index_apply :: proc(i: int, changed: []bool) {
+	if i <= 0 {
+		picture_preset_apply(.Original, changed)
+		return
+	}
+	picture_preset_apply(.Custom, changed, nil, user_preset_values(user_presets[i - 1]))
+}
+
+@(private)
+picture_preset_index_name :: proc(i: int) -> string {
+	switch {
+	case i < 0:
+		n := PICTURE_PRESET_TEXT[.Custom]
+		return tr(n[0], n[1])
+	case i == 0:
+		n := PICTURE_PRESET_TEXT[.Original]
+		return tr(n[0], n[1])
+	}
+	u := user_presets[i - 1]
+	return tr(u.name, u.name_en)
+}
+
+// Save the picture now as presets/Minha N.ini.
+@(private)
+picture_preset_save :: proc() -> (name: string, ok: bool) {
+	os.make_directory_all(PRESETS_DIR)
+	n := 1
+	for {
+		name = fmt.aprintf("Minha %d", n)
+		if !os.exists(fmt.tprintf("%s/%s.ini", PRESETS_DIR, name)) {
+			break
+		}
+		n += 1
+	}
+	lines := picture_ini_lines(picture_values_of(&config))
+	if !preset_file_write(fmt.tprintf("%s/%s.ini", PRESETS_DIR, name), name, name, lines) {
+		return name, false
+	}
+	u := User_Preset{name = name, name_en = name}
+	for line in strings.split_lines(lines, context.temp_allocator) {
+		k, _, v := strings.partition(line, " = ")
+		if k != "" {
+			append(&u.pairs, [2]string{strings.clone(k), strings.clone(v)})
+		}
+	}
+	append(&user_presets, u)
+	return name, true
 }

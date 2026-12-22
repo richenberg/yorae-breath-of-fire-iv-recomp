@@ -7,6 +7,7 @@
 // both strengths 0 nothing changes. The software target ignores it.
 package psx_render
 
+import "core:fmt"
 import "core:math"
 import "core:math/linalg"
 import cpu "../cpu"
@@ -14,7 +15,22 @@ import gte "../gte"
 
 // Strengths in 0 ..= 1 (0 off): the scene light and the sprites' rim.
 scene_light: f32 = 0
+// The world map: its glows (the cursor's, the places') make no point lights,
+// which would flicker over the map like a fire.
+world_map := false
 sprite_rim: f32 = 0
+// The rim as a soft-light blend over the texel instead of a lerp to white
+// (packed into the shader's rim as +2, vk_target.odin).
+sprite_rim_soft := false
+// Sprite relief (not a PS1 feature): each sprite texel's normal guessed from
+// the art itself (its distance to the sprite's clear edge as a dome, and the
+// brightness of its neighbours), shaded by the sun and the point lights.
+// No textures made. 0 off.
+sprite_relief: f32 = 0
+// The cave lantern in view space (x, y, z; w its strength 0..1, 0 none),
+// set by the port each frame its lantern_hook lights: the sprite relief
+// turns sprites near it toward it (vk_target.odin lamp_scr).
+lamp_view: [4]f32
 
 // Character shadows (not a PS1 feature; Octopath-style): each world sprite
 // (the ones taking the rim, Prim_Mode.shadow) first casts its silhouette on
@@ -56,7 +72,7 @@ SHADOW_BLOB_SCALE :: 0.8
 // one point of it the game projects. With the lighting and the shadows off
 // none is taken and the picture is as before.
 sprite_depth :: proc() -> bool {
-	return scene_light > 0 || sprite_rim > 0 || sprite_shadows > 0
+	return scene_light > 0 || sprite_rim > 0 || sprite_relief > 0 || sprite_shadows > 0
 }
 
 // The sun: a direction toward the light fixed in the world (the game's
@@ -157,6 +173,30 @@ light_normal :: proc(v0, v1, v2: Vertex, off_x, off_y: i32) -> f32 {
 // (sprites, scenery drawn without depth) by distance on screen. 0 off.
 point_lights: f32 = 0
 
+// Lava (not a PS1 feature): on a map lava_hook says has it, the bright warm
+// texels of opaque world faces glow (hi_draw.glsl: not shaded, lit up, marked
+// HI_GLOW so the post pass leaves them out of the contact shadows and clouds
+// and the bloom takes them), and those faces are point lights (lava_seen)
+// with a slow pulse rather than a fire's flicker. Its strength follows
+// point_lights; off with it or the scene light.
+lava_hook: proc() -> bool
+
+@(private)
+lava_on :: #force_inline proc() -> bool {
+	return point_lights > 0 && scene_light > 0 && scene_3d && lava_hook != nil && lava_hook()
+}
+
+// The lava's glow for the draws (0 off): its strength, pulsing slowly.
+@(private)
+lava_glow :: proc() -> f32 {
+	if !lava_on() {
+		return 0
+	}
+	tm := f32(cpu.vblanks() % 600000) / 60
+	pulse := 1 + (reduce_flashes ? 0.04 : 0.12) * math.sin(tm * 0.4 * math.TAU)
+	return min(point_lights * 1.2, 1) * pulse
+}
+
 POINT_LIGHTS :: 8
 @(private = "file")
 POINT_TRACKS :: 32
@@ -182,6 +222,7 @@ Point_Seen :: struct {
 	off:    [2]f32,
 	h:      f32,
 	of:     [2]f32,
+	lava:   bool,
 }
 
 // A light kept across frames.
@@ -197,6 +238,7 @@ Point_Track :: struct {
 	// 0..1 and the flicker's phase (from where it first showed).
 	hits, miss, age: i32,
 	fade, phase:     f32,
+	lava:            bool,
 }
 
 @(private = "file")
@@ -240,6 +282,7 @@ point_lights_step :: proc() {
 		pos, col:         [3]f32,
 		w, zw:            f32,
 		px, size, bright: f32,
+		lava:             bool,
 	}
 	cl: [POINT_SEEN_MAX]Cl
 	cn := 0
@@ -271,6 +314,7 @@ point_lights_step :: proc() {
 		}
 		c.px = max(c.px, s.px, linalg.length(c.at / c.w - s.at) + s.px * 0.5)
 		c.bright = max(c.bright, s.bright)
+		c.lava = c.lava || s.lava
 	}
 	ps.seen_n = 0
 	for &t in ps.track[:ps.track_n] {
@@ -313,6 +357,7 @@ point_lights_step :: proc() {
 		}
 		t.col += (col - t.col) * 0.15
 		t.bright += (c.bright - t.bright) * 0.15
+		t.lava = c.lava
 		t.hits += 1
 		t.miss = 0
 		t.age += 1
@@ -354,7 +399,12 @@ point_lights_step :: proc() {
 		// at unrelated rates (about 3.7, 5.9 and 8.3 Hz) on game time, so
 		// runs repeat; spells and cold lights stay steady.
 		fl: f32 = 0
-		if t.age > 30 && t.col.r >= t.col.g && t.col.r > t.col.b * 1.5 {
+		if t.lava {
+			// Lava breathes: a slow swell (about 0.3 Hz), out of step place
+			// to place.
+			tm := f32(now % 600000) / 60 * math.TAU
+			fl = (reduce_flashes ? 0.04 : 0.15) * math.sin(0.3 * tm + t.phase)
+		} else if t.age > 30 && t.col.r >= t.col.g && t.col.r > t.col.b * 1.5 {
 			tm := f32(now % 600000) / 60 * math.TAU
 			ph := t.phase
 			fl = 0.5 * math.sin(3.7 * tm + ph) + 0.3 * math.sin(5.9 * tm + 1.7 * ph) + 0.2 * math.sin(8.3 * tm + 2.3 * ph)
@@ -430,6 +480,12 @@ point_light_seen :: proc(vs: []Vertex, st: ^Draw_State, m: ^Prim_Mode, ot_z: f32
 	if bright < 0.06 {
 		return
 	}
+	// A dim grey glow is dust (the footstep and running puffs), not a light:
+	// torches and spells are coloured or bright.
+	hi, lo := max(col.r, col.g, col.b), min(col.r, col.g, col.b)
+	if hi - lo < 0.15 * hi && bright < 0.5 {
+		return
+	}
 	col /= max(col.r, col.g, col.b)
 	s := Point_Seen {
 		at     = {(x0 + x1) / 2, (y0 + y1) / 2},
@@ -443,6 +499,65 @@ point_light_seen :: proc(vs: []Vertex, st: ^Draw_State, m: ^Prim_Mode, ot_z: f32
 	} else {
 		s.flat, s.wh, s.off, s.h, s.of = true, {w, hh}, {f32(st.off_x), f32(st.off_y)}, h, of
 	}
+	ps.seen[ps.seen_n] = s
+	ps.seen_n += 1
+}
+
+// An opaque world face on a lava map (exec_poly): a light if most of its
+// texels are lava's (bright, warm: lava_texel).
+@(private)
+lava_seen :: proc(vs: []Vertex, st: ^Draw_State, m: ^Prim_Mode) {
+	point_lights_step()
+	ps := &point_state
+	if ps.seen_n == POINT_SEEN_MAX {
+		return
+	}
+	h, of := view_projection()
+	if h <= 0 {
+		return
+	}
+	x0, y0, x1, y1 := f32(1e9), f32(1e9), f32(-1e9), f32(-1e9)
+	u0, v0, u1, v1 := i32(255), i32(255), i32(0), i32(0)
+	z: f32
+	for v in vs {
+		x, y := f32(v.sx) / gte.SUB_PIXEL - f32(st.off_x), f32(v.sy) / gte.SUB_PIXEL - f32(st.off_y)
+		x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+		u0, v0, u1, v1 = min(u0, v.u), min(v0, v.v), max(u1, v.u), max(v1, v.v)
+		z += v.z
+	}
+	z /= f32(len(vs))
+	w, hh := x1 - x0, y1 - y0
+	if w * hh < 12 || z <= 0 {
+		return
+	}
+	tm := texel_map(st, m)
+	col: [3]f32
+	hot: f32
+	for j in 0 ..< 4 {
+		for i in 0 ..< 4 {
+			u := u0 + (u1 - u0) * (2 * i32(i) + 1) / 8
+			v := v0 + (v1 - v0) * (2 * i32(j) + 1) / 8
+			t := map_texel(&tm, u, v)
+			c := [3]f32{f32(t & 31), f32((t >> 5) & 31), f32((t >> 10) & 31)} / 31
+			if t != 0 && c.r > 0.55 && c.g < c.r * 0.8 && c.b < c.r * 0.45 {
+				col += c
+				hot += 1
+			}
+		}
+	}
+	if hot < 6 {
+		return
+	}
+	col /= max(col.r, col.g, col.b)
+	s := Point_Seen {
+		at     = {(x0 + x1) / 2, (y0 + y1) / 2},
+		px     = min(math.sqrt(w * hh), 40),
+		col    = col,
+		bright = 0.22 * hot / 16,
+		lava   = true,
+	}
+	s.pos = unproject(s.at.x, s.at.y, z, h, of)
+	s.size = s.px * max(z, h * DIVIDE_MAX) / h
 	ps.seen[ps.seen_n] = s
 	ps.seen_n += 1
 }
@@ -568,4 +683,69 @@ ot_fit_depth :: proc() -> f32 {
 		return 0
 	}
 	return max(f.a * f32(ot_now) + f.c, 0)
+}
+
+// Torch shadows (not a PS1 feature): a world sprite near a strong point
+// light casts a second ground shadow away from it (gpu.odin shadow_draw),
+// torch_shadows its strength (0 off; needs sprite_shadows on).
+// TORCH_ALPHA of the sun shadow's darkness at full strength; the sun's
+// own weakens by TORCH_OVER of the torch's; the length from TORCH_LEN_NEAR
+// (at the light) to + TORCH_LEN_FAR (at its reach) of SHADOW_LEN.
+torch_shadows: f32 = 0
+// Sun blocked (not a PS1 feature; Vulkan): a sprite pixel, or the ground
+// under a sprite's sun shadow, whose way to the sun is blocked in the depth
+// buffer (a roof, an arch, a wall: hi_draw.glsl sun_occ, a short march in
+// view space toward the sun) loses the sun's light on it (relief, rim) and
+// the sun shadow there; torches and the lantern stay. 0 off, 1 full.
+sun_occlusion: f32 = 0
+sun_occl_debug := false
+torch_debug := false
+TORCH_ALPHA :: 1.2
+// A light's colour times its strength (point_state col) is about 0.2 for a
+// campfire: scaled so a fire's shadow is full.
+TORCH_GAIN :: 4
+// Full strength from 1 / TORCH_FULL of the way in from its reach.
+TORCH_FULL :: 1.6
+TORCH_OVER :: 0.8
+TORCH_LEN_NEAR :: 1.0
+TORCH_LEN_FAR :: 0.8
+// Its width round the feet: narrower than the sun's, the body's own shape.
+TORCH_WIDE :: 1.0
+// Within TORCH_REACH of a light's screen radius, softly to none; nearer
+// than TORCH_SELF pixels the light is the sprite's own (a spell on it).
+TORCH_REACH :: 1.1
+TORCH_SELF :: 6
+
+// The strongest point light round screen place at (PS1 pixels from the
+// drawing offset): the way from it to at on screen (y down), its strength
+// there (0 none) and how far at is through its reach (0..1).
+point_light_way :: proc(at: [2]f32) -> (way: [2]f32, k, reach: f32) {
+	ps := &point_state
+	@(static) calls: int
+	calls += 1
+	if torch_debug && calls % 200 == 1 {
+		fmt.eprintfln("torch: at %v n %d k %v %v %v scr %v col %v", at, ps.n, torch_shadows, point_lights, scene_light, ps.scr[:ps.n], ps.col[:ps.n])
+	}
+	if torch_shadows <= 0 || point_lights <= 0 || scene_light <= 0 || sprite_shadows <= 0 {
+		return
+	}
+	for i in 0 ..< int(ps.n) {
+		s := ps.scr[i]
+		r := s.z * TORCH_REACH
+		if r <= 0 {
+			continue
+		}
+		d := at - s.xy
+		dist := linalg.length(d)
+		if dist < TORCH_SELF || dist >= r {
+			continue
+		}
+		c := ps.col[i]
+		f := 1 - dist / r
+		w := min(f * TORCH_FULL, 1) * min(max(c.x, c.y, c.z) * TORCH_GAIN, 1) * min(point_lights * 1.5, 1)
+		if w > k {
+			way, k, reach = d / dist, w, dist / r
+		}
+	}
+	return
 }

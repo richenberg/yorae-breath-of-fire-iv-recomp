@@ -37,7 +37,7 @@ REGION_W :: 256
 @(private = "file")
 REGION_H :: (CELLS / 32) * CELL_H
 @(private = "file")
-SCALE :: 2 // log2 map entries a texel
+SCALE :: 3 // log2 map entries a texel (8x8: sharp letters up to 8x)
 @(private = "file")
 S :: 1 << SCALE
 @(private = "file")
@@ -260,14 +260,12 @@ build_map :: proc() {
 		for y in i32(0) ..< CELL_H * S {
 			for x in i32(0) ..< CELL_W * S {
 				c := cover(bmp, w, h, x - left, y - top)
-				// The shadow: the letter one texel right and down.
-				sh := cover(bmp, w, h, x - left - S, y - top - S)
+				// No shadow (the game's font has one, a texel right and
+				// down): at high resolutions it read as a blur round the
+				// letters (user's choice, 19/11/2026).
 				e: u32
-				switch {
-				case c >= 128 || (c > 0 && sh == 0):
-					e = entry(ink.x, ink.y, c >= 128 && sh > 0 ? 255 : c)
-				case sh > 0:
-					e = entry(shadow.x, shadow.y, sh)
+				if c > 0 {
+					e = entry(ink.x, ink.y, c)
 				}
 				fr.entries[(v0 - FONT_V0) * S * mw + y * mw + u0 * S + x] = e
 			}

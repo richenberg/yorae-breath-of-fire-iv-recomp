@@ -92,8 +92,14 @@ frame_end :: proc() {
 	if masters_draws() {
 		masters_draw()
 	}
-	if examine_draws() {
+	examined := examine_draws()
+	if examined {
 		examine_draw()
+	}
+	// The battle info keeps its log every frame; its window waits while
+	// Examine's is up.
+	if battle_info_draws() && !examined {
+		battle_info_draw()
 	}
 	if moods_draws() {
 		moods_draw()

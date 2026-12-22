@@ -158,6 +158,8 @@ wide_follow_mode :: proc() {
 		}
 	}
 	render.narrow_flat = battle
+	render.cloud_small = on_world_map()
+	render.world_map = render.cloud_small
 	host.wide_set(field || battle, field || battle, narrow || battle)
 	render.scene_3d = field || mode == MODE_BATTLE
 }

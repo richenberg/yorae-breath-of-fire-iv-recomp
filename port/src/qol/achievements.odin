@@ -124,6 +124,10 @@ achievements_save :: proc() {
 
 // Unlock achievement id (once), with its notice.
 achievement_unlock :: proc(id: string) {
+	// None earned while a cheat is on.
+	if cheats_active() {
+		return
+	}
 	if !achievements.loaded {
 		achievements_load()
 	}

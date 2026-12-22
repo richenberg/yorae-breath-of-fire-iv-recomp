@@ -279,8 +279,13 @@ canvas_tex_update :: proc(t: ^Canvas_Tex, rect: ^sdl.Rect, pixels: rawptr, pitch
 	// The last picture's commands may still read the texture.
 	canvas_vk_begin()
 	r := rect != nil ? rect^ : sdl.Rect{0, 0, t.w, t.h}
+	// Fed from the device until now (canvas_tex_from_gpu): back to a
+	// buffer the CPU writes (a 24-bit movie frame comes from the CPU).
 	if t.device {
-		return
+		vk.DeviceWaitIdle(core.vkc.device)
+		canvas_buf_free(&t.buf)
+		t.buf = core.vk_buf_create(int(t.w * t.h) * 4, {.STORAGE_BUFFER, .TRANSFER_DST}, {.HOST_VISIBLE, .HOST_COHERENT})
+		t.device = false
 	}
 	for y in 0 ..< r.h {
 		from := mem.ptr_offset((^u8)(pixels), int(y * pitch))
@@ -314,6 +319,11 @@ canvas_tex_from_gpu :: proc(t: ^Canvas_Tex, slot: int, fw, fh: i32) {
 	}
 	vk.CmdCopyBuffer(cv.cmd, buf, t.buf.buf, u32(len(rows)), &rows[0])
 	core.vk_barrier(cv.cmd)
+}
+
+// The window's picture height in pixels (0 unknown: not on Vulkan).
+canvas_out_h :: proc() -> i32 {
+	return canvas_vk ? cv.out_h : 0
 }
 
 canvas_tex_linear :: proc(t: ^Canvas_Tex, linear: bool) {
@@ -520,8 +530,11 @@ canvas_to_logical :: proc(x, y: i32) -> (i32, i32) {
 // height is pic_h of its pixels
 // at the target's scale k. Vulkan only: SDL's renderer leaves the sides
 // plain.
-canvas_crt_sides :: proc(picture: sdl.Rect, which: [2]bool, plain: bool, pic_h, k, scan, mask: i32) {
-	if !canvas_vk || (scan <= 0 && mask <= 0) || pic_h <= 0 {
+// With "CRT on 2D only" (selective) the frame pass spares the 3D scene, so
+// the sides are spared with it: else the field kept a clean picture inside
+// a striped border, a frame drawn round the 4:3.
+canvas_crt_sides :: proc(picture: sdl.Rect, which: [2]bool, plain: bool, pic_h, k, scan, mask: i32, selective: bool) {
+	if !canvas_vk || (scan <= 0 && mask <= 0) || pic_h <= 0 || (selective && render.scene_3d) {
 		return
 	}
 	canvas_vk_begin()

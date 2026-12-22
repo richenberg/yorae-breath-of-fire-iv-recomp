@@ -19,6 +19,7 @@
 package psx_render
 
 import "core:strings"
+import "core:time"
 
 Pack_Image :: struct {
 	tex_x, tex_y:   i32,
@@ -54,6 +55,11 @@ Pack_Check :: struct {
 	hash:                    u64,
 	sig:                     u32,
 	active:                  bool,
+	// How many hashes in a row came within CHURN_WAIT of the last, and
+	// when it was last hashed: an area rewritten every frame (a screen
+	// copy) is hashed at most every CHURN_WAIT.
+	churn:                   u8,
+	at:                      time.Tick,
 }
 
 @(private = "file")
@@ -125,7 +131,7 @@ pack_build :: proc(imgs: []Pack_Image) {
 		// to hold its art (pack_check).
 		r[6] = im.hash == 0 ? 1 : 0
 		if im.hash != 0 {
-			append(&tex_pack.checks, Pack_Check{recs + 8 * i, im.tex_x, im.tex_y, im.tp, im.u0, im.v0, im.u0 + im.w - 1, im.v0 + im.h - 1, im.hash, ~u32(0), false})
+			append(&tex_pack.checks, Pack_Check{recs + 8 * i, im.tex_x, im.tex_y, im.tp, im.u0, im.v0, im.u0 + im.w - 1, im.v0 + im.h - 1, im.hash, ~u32(0), false, 0, {}})
 		}
 		append(&tex_pack.words, ..im.argb)
 	}
@@ -139,25 +145,79 @@ pack_words :: proc() -> int {
 // Turn each hashed image on while VRAM holds the art it was made from,
 // checking those whose cells changed since the last call. Calls set(word,
 // value) for each record word changed.
-pack_check :: proc(set: proc(at: int, v: u32)) {
+@(private = "file")
+CHURN_AFTER :: 8
+@(private = "file")
+CHURN_WAIT :: 100 * time.Millisecond
+
+pack_check :: proc(set: proc(at: int, v: u32), reads: ^Cells = nil) {
 	if len(tex_pack.checks) == 0 || vram_gen_any == tex_pack.gen {
 		return
 	}
-	tex_pack.gen = vram_gen_any
+	// With reads, only the pictures those cells hold are hashed again: a
+	// copy that rewrites a texture page every frame (the crater's screen
+	// copy) would otherwise rehash its pictures on every draw. The others
+	// wait for a draw that reads them.
+	skipped := false
+	// Pictures of one area under other CLUTs hash the same texels: once.
+	Area :: struct {
+		x, y: i32,
+		tp:   u32,
+		u0, v0, u1, v1: i32,
+	}
+	now := time.tick_now()
+	@(static) seen: map[Area]u64
+	clear(&seen)
 	for &c in tex_pack.checks {
 		hx0, hx1 := tex_hx(c.tp, c.u0), tex_hx(c.tp, c.u1)
-		sig := vram_gen_sig(c.tex_x + hx0, c.tex_y + c.v0, hx1 - hx0 + 1, c.v1 - c.v0 + 1)
+		x, y, w, h := c.tex_x + hx0, c.tex_y + c.v0, hx1 - hx0 + 1, c.v1 - c.v0 + 1
+		if reads != nil && !cells_any(reads, x, y, w, h) {
+			skipped = true
+			continue
+		}
+		sig := vram_gen_sig(x, y, w, h)
 		if sig == c.sig {
 			continue
 		}
+		if c.churn >= CHURN_AFTER && time.tick_diff(c.at, now) < CHURN_WAIT {
+			skipped = true
+			continue
+		}
+		c.churn = time.tick_diff(c.at, now) < CHURN_WAIT ? min(c.churn + 1, CHURN_AFTER) : 0
 		c.sig = sig
-		on := tex_hash_vram(c.tex_x, c.tex_y, c.tp, c.u0, c.v0, c.u1, c.v1) == c.hash
+		c.at = now
+		key := Area{c.tex_x, c.tex_y, c.tp, c.u0, c.v0, c.u1, c.v1}
+		hash, ok := seen[key]
+		if !ok {
+			hash = tex_hash_vram(c.tex_x, c.tex_y, c.tp, c.u0, c.v0, c.u1, c.v1)
+			seen[key] = hash
+		}
+		on := hash == c.hash
 		if on != c.active {
 			c.active = on
 			tex_pack.words[c.rec + 6] = u32(on)
 			set(c.rec + 6, u32(on))
 		}
 	}
+	if !skipped {
+		tex_pack.gen = vram_gen_any
+	}
+}
+
+// Whether any of VRAM area x, y, w x h's 8x8 cells is set in m.
+cells_any :: proc(m: ^Cells, x, y, w, h: i32) -> bool {
+	x0, x1 := max(x, 0) / 8, min(x + w - 1, VRAM_W - 1) / 8
+	y0, y1 := max(y, 0) / 8, min(y + h - 1, VRAM_H - 1) / 8
+	if x0 > x1 || y0 > y1 {
+		return false
+	}
+	bits := (~u128(0) >> u32(127 - (x1 - x0))) << u32(x0)
+	for cy in y0 ..= y1 {
+		if m[cy] & bits != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // Whether an active picture of the pack covers texels u0..u1, v0..v1 of a

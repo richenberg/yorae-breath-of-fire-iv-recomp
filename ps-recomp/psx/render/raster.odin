@@ -125,6 +125,10 @@ raster: struct {
 	// those the queued VRAM draws write.
 	reads:   Cells,
 	writes:  Cells,
+	// Read cells whose texels went to the device early (vk_freeze), before
+	// a VRAM draw wrote them: the queue's draws see those, and a later draw
+	// reading them needs the queue drawn first.
+	frozen:  Cells,
 	// One per band, then VRAM's.
 	passes:  [MAX_BANDS + 1]Raster,
 	// The thread pool: `bands` workers and the caller; a job runs on
@@ -264,6 +268,7 @@ raster_launch :: proc(job: proc(band, bands: i32, data: rawptr), data: rawptr, n
 }
 
 raster_end :: proc() {
+	torch_flush()
 	sync_cause = .Walk_End
 	raster_flush()
 	sync_cause = .Other
@@ -277,9 +282,26 @@ raster_end :: proc() {
 raster_queue :: proc(t: ^Target, d: ^Draw, x0, y0, x1, y1: i32) {
 	if t.scale > 1 {
 		if d.m.textured {
-			if texture_cells(&raster.writes, &d.env.st, &d.m) {
+			if t.vk && texture_cells(&raster.frozen, &d.env.st, &d.m) {
 				sync_cause = .Hi_Raw
 				raster_flush()
+				sync_cause = .Other
+			}
+			if texture_cells(&raster.writes, &d.env.st, &d.m) {
+				sync_cause = .Hi_Raw
+				if t.vk {
+					// The Vulkan draws take texels from VRAM as it is at
+					// their submit, and no queued one reads the cells VRAM's
+					// pending draws write (Vram_War syncs first): finishing
+					// VRAM's draws is enough, the queue stays.
+					if stream_on() {
+						stream_drain()
+					}
+					raster_native_run()
+					raster.writes = {}
+				} else {
+					raster_flush()
+				}
 				sync_cause = .Other
 			}
 			texture_cells(&raster.reads, &d.env.st, &d.m, add = true)
@@ -296,7 +318,11 @@ raster_queue :: proc(t: ^Target, d: ^Draw, x0, y0, x1, y1: i32) {
 	}
 	if cells_hit(&raster.reads, x0, y0, x1 - x0 + 1, y1 - y0 + 1) {
 		sync_cause = .Vram_War
-		raster_flush()
+		// The Vulkan queue's draws take their texels at submit: those
+		// cells go to the device now instead, as the draws saw them.
+		if !(targets[1].vk && vk_freeze(x0, y0, x1 - x0 + 1, y1 - y0 + 1)) {
+			raster_flush()
+		}
 		sync_cause = .Other
 	}
 	cells_add(&raster.writes, x0, y0, x1 - x0 + 1, y1 - y0 + 1)
@@ -484,6 +510,7 @@ raster_native_run :: proc() {
 // software target's again before the bands below run, while the stream
 // draws VRAM's.
 @(private)
+
 raster_run :: proc() {
 	// The Vulkan target's queue is drawn and waited for here, the stream
 	// with it: the whole wait is counted once, below.
@@ -514,7 +541,7 @@ raster_run :: proc() {
 	}
 	clear(&raster.draws)
 	clear(&raster.native)
-	raster.reads, raster.writes = {}, {}
+	raster.reads, raster.writes, raster.frozen = {}, {}, {}
 }
 
 @(private)
@@ -634,9 +661,12 @@ rect_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, x, y, w, h, r, g, b,
 @(private)
 line_issue :: proc(t: ^Target, e: ^Plot_Env, m: ^Prim_Mode, a_in, b_in: Vertex) {
 	// Lines are interface (gauges, outlines): narrowed with the rest of the
-	// 2D in widescreen, but for one across the whole screen.
+	// 2D in widescreen, but for one across the whole screen. Not in the
+	// field's 3D scene, where the game draws lines in the world too (the
+	// desert's cracks on 080f: narrowed, they lay black strokes on the
+	// widened sides); the battle HUD's are narrowed with its bars.
 	a, b := a_in, b_in
-	if narrow_k != 1 && t.scale > 1 && abs(a.x - b.x) < 316 {
+	if narrow_k != 1 && t.scale > 1 && abs(a.x - b.x) < 316 && (narrow_flat || !scene_3d) {
 		c := gpu.off_x + 160
 		a.x = c + i32(f32(a.x - c) * narrow_k)
 		b.x = c + i32(f32(b.x - c) * narrow_k)
@@ -676,3 +706,4 @@ band_run :: proc(lo, hi, band, bands: i32) -> (i32, i32) {
 	n := hi - lo
 	return lo + i32(i64(n) * i64(band) / i64(bands)), lo + i32(i64(n) * i64(band + 1) / i64(bands))
 }
+

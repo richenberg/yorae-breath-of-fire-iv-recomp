@@ -123,6 +123,11 @@ see: struct {
 // none; see_begin), as draw.frag and frame.comp take it.
 @(private)
 ao_key: u32
+// The key of the last walk that kept its depths (ao_key, or see.z_key's
+// walk drawing with depth), for the frame pass: a later walk without depth
+// (the HUD, text) does not take the scene's away.
+@(private)
+frame_z_key: u32
 
 // Turn see-through on for the view just built: the GTE's projection, the
 // focus's middle `target` and world `up` in view space, and how far its
@@ -141,12 +146,18 @@ see_through_set :: proc(target, up: [3]f32, rise: f32) {
 
 // Start an ordering-table walk: see-through applies when set lately.
 see_begin :: proc() {
+	world_polys_walk = 0
 	// Contact shadows (frame.comp) take the walk's full depths from the
 	// depth buffer when it is not testing depths.
 	defer {
 		ao_key = 0
-		if see.z_key == 0 && contact_shadows > 0 && scene_3d && target_count == 2 {
+		if see.z_key == 0 && (contact_shadows > 0 || world_depth) && scene_3d && target_count == 2 {
 			ao_key = z_walk_begin()
+		}
+		if ao_key != 0 {
+			frame_z_key = ao_key
+		} else if see.z_key != 0 {
+			frame_z_key = see.z_key
 		}
 	}
 	s := &see_through

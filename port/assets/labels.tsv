@@ -1,7 +1,8 @@
 # Words the game draws as pictures (menus, title), redrawn in TrueType by qol/labels.odin.
-# page_x page_y bpp clut_x clut_y u v w h en pt font ink outline size dx dy [art]
-#   outline: -1 chosen, -2 none, -3 chosen and no plate; art: box_sum of the label's own art (BOF4_LABEL_SUMS), 0 any;
-#   loose: 1 when the game draws the word as part of a larger box (the battle gauge's Hp and Ap)
+# page_x page_y bpp clut_x clut_y u v w h en pt font ink outline size dx dy [art loose scale]
+#   outline: -1 chosen, -2 none, -3 chosen and no plate, -4 darkest even on cleaned art; art: box_sum of the label's own art (BOF4_LABEL_SUMS), 0 any;
+#   loose: 1 when the game draws the word as part of a larger box (the battle gauge's Hp and Ap);
+#   scale: log2 map entries per texel (2 default, up to 4), finer for small glyphs drawn large (the battle's digits)
 #   | breaks a line. font: ui (Mulish ExtraBold), text (the text font) or title (Crimson Pro italic).
 #   ink / outline: palette index of the letter / its outline, -1 = chosen automatically, -2 = no outline.
 #   size: 1 = fit the box; dx dy: shift in texels (0.25 steps).
@@ -73,16 +74,16 @@
 832	0	4	0	241	237	122	10	9	Bk	Bk	ui	-1	-1	1	0	0
 832	0	4	0	241	224	134	12	9	Del	Del	ui	-1	-1	1	0	0
 832	0	4	48	241	130	1	42	20	Memory|Card	Cartão de|Memória	ui	1	6	1	0	0	2886249619
-640	0	8	0	499	2	2	185	20	PRESS START	PRESSIONE	title	-1	-1	1	0	0
-640	0	8	0	499	2	26	118	20	BUTTON	START	title	-1	-1	1	0	0
-640	0	8	0	499	2	50	155	20	NEW GAME	NOVO JOGO	title	-1	-1	1	0	0
-640	0	8	0	499	2	74	167	20	LOAD GAME	CARREGAR	title	-1	-1	1	0	0
-640	0	8	0	499	2	98	107	20	OPTION	OPÇÕES	title	-1	-1	1	0	0
-640	0	8	0	499	113	98	107	20	OPTION	OPÇÕES	title	-1	-1	1	0	0
-640	0	8	0	499	2	122	185	20	PRESS START	PRESSIONE	title	-1	-1	1	0	0
-640	0	8	0	499	2	146	118	20	BUTTON	START	title	-1	-1	1	0	0
-640	0	8	0	499	2	170	154	20	NEW GAME	NOVO JOGO	title	-1	-1	1	0	0
-640	0	8	0	499	2	194	166	20	LOAD GAME	CARREGAR	title	-1	-1	1	0	0
+640	0	8	0	499	2	2	185	20	PRESS START	PRESSIONE	title	-1	-1	1	0	0	1123473195
+640	0	8	0	499	2	26	118	20	BUTTON	START	title	-1	-1	1	0	0	464683145
+640	0	8	0	499	2	50	155	20	NEW GAME	NOVO JOGO	title	-1	-1	1	0	0	1916663381
+640	0	8	0	499	2	74	167	20	LOAD GAME	CARREGAR	title	-1	-1	1	0	0	3649585533
+640	0	8	0	499	2	98	107	20	OPTION	OPÇÕES	title	-1	-1	1	0	0	860245941
+640	0	8	0	499	113	98	107	20	OPTION	OPÇÕES	title	-1	-1	1	0	0	2140780939
+640	0	8	0	499	2	122	185	20	PRESS START	PRESSIONE	title	-1	-1	1	0	0	3780100907
+640	0	8	0	499	2	146	118	20	BUTTON	START	title	-1	-1	1	0	0	3257816295
+640	0	8	0	499	2	170	154	20	NEW GAME	NOVO JOGO	title	-1	-1	1	0	0	2495823815
+640	0	8	0	499	2	194	166	20	LOAD GAME	CARREGAR	title	-1	-1	1	0	0	1842350201
 832	0	4	96	241	88	24	14	8	CP.	CP.	ui	11	-2	1	0	0
 832	0	4	96	241	48	0	12	8	Lv	Nv	ui	13	7	1	0	0
 832	0	4	96	241	80	16	14	8	HP.	HP.	ui	11	-2	1	0	0
@@ -90,50 +91,50 @@
 832	0	4	80	241	16	136	12	8	HP.	HP.	ui	11	-2	1	0	0
 832	0	4	80	241	32	136	12	8	AP.	AP.	ui	11	-2	1	0	0
 # Digits the game draws from its own rows of the font page (numbers routine).
-960	0	4	0	240	0	224	6	8	0	0	ui	1	-2	1.65	0	0
-960	0	4	0	240	6	224	6	8	1	1	ui	1	-2	1.65	0	0
-960	0	4	0	240	12	224	6	8	2	2	ui	1	-2	1.65	0	0
-960	0	4	0	240	18	224	6	8	3	3	ui	1	-2	1.65	0	0
-960	0	4	0	240	24	224	6	8	4	4	ui	1	-2	1.65	0	0
-960	0	4	0	240	30	224	6	8	5	5	ui	1	-2	1.65	0	0
-960	0	4	0	240	36	224	6	8	6	6	ui	1	-2	1.65	0	0
-960	0	4	0	240	42	224	6	8	7	7	ui	1	-2	1.65	0	0
-960	0	4	0	240	48	224	6	8	8	8	ui	1	-2	1.65	0	0
-960	0	4	0	240	54	224	6	8	9	9	ui	1	-2	1.65	0	0
-960	0	4	0	240	60	224	6	8	/	/	ui	1	-2	1.65	0	0
-960	0	4	0	240	66	224	6	8	0	0	ui	9	15	1.65	0	0
-960	0	4	0	240	72	224	6	8	1	1	ui	9	15	1.65	0	0
-960	0	4	0	240	78	224	6	8	2	2	ui	9	15	1.65	0	0
-960	0	4	0	240	84	224	6	8	3	3	ui	9	15	1.65	0	0
-960	0	4	0	240	90	224	6	8	4	4	ui	9	15	1.65	0	0
-960	0	4	0	240	96	224	6	8	5	5	ui	9	15	1.65	0	0
-960	0	4	0	240	102	224	6	8	6	6	ui	9	15	1.65	0	0
-960	0	4	0	240	108	224	6	8	7	7	ui	9	15	1.65	0	0
-960	0	4	0	240	114	224	6	8	8	8	ui	9	15	1.65	0	0
-960	0	4	0	240	120	224	6	8	9	9	ui	9	15	1.65	0	0
-960	0	4	0	240	0	208	8	12	0	0	ui	9	15	1.0	0	0
-960	0	4	0	240	8	208	8	12	1	1	ui	9	15	1.0	0	0
-960	0	4	0	240	16	208	8	12	2	2	ui	9	15	1.0	0	0
-960	0	4	0	240	24	208	8	12	3	3	ui	9	15	1.0	0	0
-960	0	4	0	240	32	208	8	12	4	4	ui	9	15	1.0	0	0
-960	0	4	0	240	40	208	8	12	5	5	ui	9	15	1.0	0	0
-960	0	4	0	240	48	208	8	12	6	6	ui	9	15	1.0	0	0
-960	0	4	0	240	56	208	8	12	7	7	ui	9	15	1.0	0	0
-960	0	4	0	240	64	208	8	12	8	8	ui	9	15	1.0	0	0
-960	0	4	0	240	72	208	8	12	9	9	ui	9	15	1.0	0	0
-960	0	4	0	240	80	208	8	12	0	0	ui	1	8	1.0	0	0
-960	0	4	0	240	88	208	8	12	1	1	ui	1	8	1.0	0	0
-960	0	4	0	240	96	208	8	12	2	2	ui	1	8	1.0	0	0
-960	0	4	0	240	104	208	8	12	3	3	ui	1	8	1.0	0	0
-960	0	4	0	240	112	208	8	12	4	4	ui	1	8	1.0	0	0
-960	0	4	0	240	120	208	8	12	5	5	ui	1	8	1.0	0	0
-960	0	4	0	240	128	208	8	12	6	6	ui	1	8	1.0	0	0
-960	0	4	0	240	136	208	8	12	7	7	ui	1	8	1.0	0	0
-960	0	4	0	240	144	208	8	12	8	8	ui	1	8	1.0	0	0
-960	0	4	0	240	152	208	8	12	9	9	ui	1	8	1.0	0	0
+960	0	4	0	240	0	224	6	8	0	0	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	6	224	6	8	1	1	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	12	224	6	8	2	2	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	18	224	6	8	3	3	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	24	224	6	8	4	4	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	30	224	6	8	5	5	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	36	224	6	8	6	6	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	42	224	6	8	7	7	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	48	224	6	8	8	8	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	54	224	6	8	9	9	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	60	224	6	8	/	/	ui	1	-2	1.65	0	0	0	0	3
+960	0	4	0	240	66	224	6	8	0	0	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	72	224	6	8	1	1	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	78	224	6	8	2	2	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	84	224	6	8	3	3	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	90	224	6	8	4	4	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	96	224	6	8	5	5	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	102	224	6	8	6	6	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	108	224	6	8	7	7	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	114	224	6	8	8	8	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	120	224	6	8	9	9	ui	9	15	1.65	0	0	0	0	3
+960	0	4	0	240	0	208	8	12	0	0	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	8	208	8	12	1	1	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	16	208	8	12	2	2	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	24	208	8	12	3	3	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	32	208	8	12	4	4	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	40	208	8	12	5	5	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	48	208	8	12	6	6	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	56	208	8	12	7	7	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	64	208	8	12	8	8	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	72	208	8	12	9	9	ui	9	15	1.0	0	0	0	0	3
+960	0	4	0	240	80	208	8	12	0	0	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	88	208	8	12	1	1	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	96	208	8	12	2	2	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	104	208	8	12	3	3	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	112	208	8	12	4	4	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	120	208	8	12	5	5	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	128	208	8	12	6	6	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	136	208	8	12	7	7	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	144	208	8	12	8	8	ui	1	8	1.0	0	0	0	0	3
+960	0	4	0	240	152	208	8	12	9	9	ui	1	8	1.0	0	0	0	0	3
 832	0	4	0	241	96	42	13	10	Hp	Hp	ui	-1	-1	1	0	0	0	1
 832	0	4	0	241	129	77	14	11	Ap	Ap	ui	-1	-1	1	0	0	0	1
-960	0	4	0	240	126	224	6	8	/	/	ui	1	-2	1.65	0	0
+960	0	4	0	240	126	224	6	8	/	/	ui	1	-2	1.65	0	0	0	0	3
 # The save screen's play time: its large digits.
 960	0	4	0	240	0	184	12	12	0	0	ui	1	-2	1.4	0	0
 960	0	4	0	240	12	184	12	12	1	1	ui	1	-2	1.4	0	0
@@ -147,10 +148,10 @@
 960	0	4	0	240	108	184	12	12	9	9	ui	1	-2	1.4	0	0
 960	0	4	0	240	120	184	12	12	:	:	ui	1	-2	1.4	0	0
 # The battle's command buttons and its Enter Command sign.
-832	0	4	32	241	144	0	48	13	Attack	Atacar	ui	-1	-1	1	0	0	802896377
-832	0	4	32	241	144	16	48	13	Special	Especial	ui	-1	-1	1	0	0	2160137697
-832	0	4	32	241	144	32	48	13	Use Item	Usar item	ui	-1	-1	1	0	0	263541149
-832	0	4	32	241	144	48	48	13	Guard	Defender	ui	-1	-1	1	0	0	203238239
+832	0	4	32	241	144	0	48	13	Attack	Atacar	ui	-1	-4	1	0	0	802896377
+832	0	4	32	241	144	16	48	13	Special	Especial	ui	-1	-4	1	0	0	2160137697
+832	0	4	32	241	144	32	48	13	Use Item	Usar item	ui	-1	-4	1	0	0	263541149
+832	0	4	32	241	144	48	48	13	Guard	Defender	ui	-1	-4	1	0	0	203238239
 832	0	4	64	241	96	0	48	35	Enter|Command	Escolha|o comando	ui	1	7	0.62	0	0	248815777
 # The battle's HUD: its portrait panel's HP. and AP. (drawn with the panel), and the turn order.
 832	0	4	0	241	48	3	14	8	HP.	HP.	ui	5	-1	1.5	0	0	3777071195	1

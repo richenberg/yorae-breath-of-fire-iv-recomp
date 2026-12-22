@@ -13,20 +13,27 @@ import render "ps:psx/render"
 @(private = "file")
 Look :: struct {
 	saturation, warmth, contrast: f32,
+	light: f32, // the whole picture's gain (night darker)
 }
 
 // Any map not listed.
 @(private = "file")
-LOOK_DEFAULT :: Look{1.06, 0, 1.04}
+LOOK_DEFAULT :: Look{1.06, 0, 1.04, 1}
 
 @(private = "file")
 LOOKS := [?]struct {
 	map_id: u16,
 	look:   Look,
 } {
-	{0x1000, {1.05, 0.01, 1.05}}, // Sarai, the desert at noon
-	{0x0414, {1.05, 0.01, 1.06}}, // the canyon
+	{0x1000, {1.05, 0.01, 1.05, 1}}, // Sarai, the desert at noon
+	{0x0414, {1.05, 0.01, 1.06, 1}}, // the canyon
 }
+
+// A map tagged night (assets/map_tags.tsv), unless LOOKS names it: cool,
+// paler, the shadows deeper.
+@(private = "file")
+LOOK_NIGHT :: Look{0.7, -0.14, 1.1, 0.7}
+
 
 // Luma weights the saturation keeps.
 @(private = "file")
@@ -39,7 +46,7 @@ grade_update :: proc() {
 		render.grade.on = false
 		return
 	}
-	look := LOOK_DEFAULT
+	look := map_has(.Night) ? LOOK_NIGHT : LOOK_DEFAULT
 	id := u16(cpu.lhu(MAP_ID))
 	for l in LOOKS {
 		if l.map_id == id {
@@ -50,7 +57,7 @@ grade_update :: proc() {
 		on    = true,
 		stamp = cpu.vblanks(),
 	}
-	gain := [3]f32{1 + look.warmth, 1, 1 - look.warmth} * look.contrast
+	gain := [3]f32{1 + look.warmth, 1, 1 - look.warmth} * look.contrast * look.light
 	s := look.saturation
 	luma := LUMA
 	for r in 0 ..< 3 {

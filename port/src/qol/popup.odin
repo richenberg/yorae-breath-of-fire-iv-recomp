@@ -13,7 +13,7 @@
 // POPUP_TICK runs once per popup per frame: it steps the popup's animation
 // through the state handlers in POPUP_STATES (indexed by phase +3 and step +1;
 // the handlers move the popup, consume rand() and free it when done), then
-// draws it. With `damage_numbers` off, number popups are still spawned and
+// draws it. With `hide_damage` on, number popups are still spawned and
 // animated exactly as the game does, so battle timing and the random number
 // sequence are unchanged; only their drawing is skipped. Messages still appear.
 //
@@ -77,7 +77,7 @@ popup_tick :: proc() {
 	p := c.r[4]
 	kind := cpu.lbu(p + POPUP_KIND)
 	number := kind == POPUP_NUMBER || kind == POPUP_NUMBER_MARKED
-	if config.battle_damage_numbers || !number {
+	if !config.battle_hide_damage || !number {
 		popup.tick()
 	} else {
 		phase, step := cpu.lbu(p + POPUP_PHASE), cpu.lbu(p + POPUP_STEP)

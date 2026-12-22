@@ -169,7 +169,7 @@ queue_common :: proc(d: ^Draw, p: ^Gpu_Prim) -> Gpu_Flags {
 	p.h = {0, st.off_x, st.off_y, portal}
 	p.t = {st.tex_x, st.tex_y, m.clut_x, m.clut_y}
 	p.m = {
-		i32(st.tp | st.abr << 2 | u32(m.door) << 8 | u32(depth_walk.now) << 16),
+		i32(st.tp | st.abr << 2 | u32(m.water) << 4 | u32(m.door) << 8 | u32(depth_walk.now) << 16),
 		i32(st.tw_mask_x | st.tw_mask_y << 5 | st.tw_off_x << 10 | st.tw_off_y << 15),
 		0,
 		0,
@@ -193,7 +193,7 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 	if tri.persp {f += {.Persp}}
 	if m.flat {f += {.Flat}}
 	if m.cover.sprite {f += {.Sprite}}
-	if m.rim && (sprite_rim > 0 || point_lights > 0 && scene_light > 0) && m.textured {f += {.Rim}}
+	if m.rim && (sprite_rim > 0 || sprite_relief > 0 || point_lights > 0 && scene_light > 0) && m.textured {f += {.Rim}}
 	if tri.read.ok {f += {.Read_Ok}}
 	if tri.b0 != 0 {f += {.Bias0}}
 	if tri.b1 != 0 {f += {.Bias1}}
@@ -231,6 +231,11 @@ queue_tri :: proc(t: ^Target, d: ^Draw) {
 		f += {.Semi}
 		p.z.w = -2
 		p.e = {m.shadow, 0, m.shadow_y.x, m.shadow_y.y}
+		// Its middle column, for the one place the whole shadow asks
+		// whether the sun reaches it (hi_draw.glsl). w.w is free here: a
+		// shadow is never mapped with perspective, and the replace map
+		// below skips it.
+		p.w.w = transmute(i32)m.shadow_mid
 		// The walk's depth key, for the ground test (hi_draw.glsl).
 		if e.z_key != 0 {
 			p.e.y = f32(e.z_key >> 16)
@@ -284,6 +289,12 @@ queue_rect :: proc(t: ^Target, d: ^Draw) {
 		p.box.x = floor_div(x0 * k, 16)
 		p.box.z = floor_div(x1 * k, 16) - 1
 		p.w = {i32(65536 / narrow_k + 0.5), c, 0, 0}
+		// The shader keeps each pixel's texel column within the rectangle's
+		// (w.z, w.w: its right and left edges in 16ths): a rounded edge pixel
+		// otherwise reads the texel past it (a red seam down the world map's
+		// panels). Shrinking the box instead opened gaps between neighbours.
+		p.w.z = (min(q.x + q.w - 1, st.x2) + 1) * 16
+		p.w.w = max(q.x, st.x1) * 16
 	}
 	if p.box.x > p.box.z || p.box.y > p.box.w {
 		return
@@ -292,7 +303,7 @@ queue_rect :: proc(t: ^Target, d: ^Draw) {
 	p.b.z = q.r | q.g << 8 | q.b << 16
 	// A world sprite drawn as a rectangle (gpu.odin rect_world_light): its
 	// rim, over its texels' bounds (m.z, m.w are free in a rectangle).
-	if d.m.rim && (sprite_rim > 0 || point_lights > 0 && scene_light > 0) && d.m.textured && !d.m.semi {
+	if d.m.rim && (sprite_rim > 0 || sprite_relief > 0 || point_lights > 0 && scene_light > 0) && d.m.textured && !d.m.semi {
 		f += {.Rim}
 		du := d.env.st.flip_x ? -1 : 1
 		dv := d.env.st.flip_y ? -1 : 1

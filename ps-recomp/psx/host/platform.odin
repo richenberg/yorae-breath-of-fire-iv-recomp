@@ -323,6 +323,11 @@ platform_audio :: proc(frames: [][2]i16) {
 @(private)
 window_make :: proc(title: cstring, vulkan: bool) -> bool {
 	flags: sdl.WindowFlags = core.headless ? {.RESIZABLE, .HIDDEN} : {.RESIZABLE}
+	// HIDDEN=1: a full run (Vulkan included) with its window kept out of
+	// sight, for test runs alongside other programs.
+	if core.env("HIDDEN") == "1" {
+		flags += {.HIDDEN}
+	}
 	if vulkan {
 		flags += {.VULKAN}
 	}
@@ -670,6 +675,34 @@ display_repeats :: proc() -> bool {
 	return [4]i32{gpu.display.x, gpu.display.y, gpu.display.w, gpu.display.h} == host.last_area
 }
 
+// Set by a menu when an option changed while the game is paused: the
+// picture on screen is converted again with the new options (pause_wait).
+picture_redo := false
+
+// Convert the displayed area again (the hi-res target still holds the
+// last game frame) and put it in the window's texture.
+@(private)
+picture_refresh :: proc() {
+	if host.holding || !gpu.display.enabled || gpu.display.w <= 0 || gpu.display.h <= 0 {
+		return
+	}
+	host.frame, host.frame_slot = host.converted, -1
+	convert_area(gpu.display.x, gpu.display.y, gpu.display.w, gpu.display.h, gpu.display.depth24, host.frame)
+	if render.gpu_frames() && !gpu.display.depth24 && render.shown_target().scale > 1 {
+		host.frame, host.frame_slot = nil, render.EXTRA_FRAMES
+	}
+	if host.frame_slot >= 0 {
+		host.frame_mark = render.gpu_frame_mark(host.frame_slot)
+	}
+	fw, fh := frame_size()
+	src := sdl.Rect{0, 0, fw, fh}
+	if canvas_vk && host.frame == nil && host.frame_slot >= 0 {
+		canvas_tex_from_gpu(host.texture, host.frame_slot, fw, fh)
+	} else {
+		canvas_tex_update(host.texture, &src, &frame_pixels()[0], fw * 4)
+	}
+}
+
 // Point host.frame at what this vblank shows: the displayed VRAM area, or
 // the extra picture of a frozen-time pass when the display is repeating a
 // game frame (checkpoint.odin).
@@ -721,7 +754,7 @@ perf_report :: proc() {
 }
 
 // Render scale (not a PS1 feature): the display's picture is drawn at this
-// many times VRAM's resolution, 1, 2, 4, 6 or 8 (render_targets_set). A change
+// many times VRAM's resolution, 1, 2, 4, 6, 8 or 9 (render_targets_set). A change
 // takes effect at the next present.
 render_scale: i32 = 2
 
@@ -729,7 +762,7 @@ render_scale: i32 = 2
 // textures to render_scale. Waits while a hold keeps a picture in a texture.
 @(private)
 render_scale_apply :: proc() -> bool {
-	k := clamp(render_scale, 1, 8)
+	k := clamp(render_scale, 1, render.RENDER_SCALE_MAX)
 	if host.texture != nil && (render.shown_target().scale == k || host.holding) {
 		return true
 	}
@@ -810,13 +843,25 @@ present :: proc() {
 			}
 			// Read back for the ambient light only while it is on.
 			if render.ambient_wanted() {
-				render.ambient_feed(frame_pixels()[:fw * fh], fw, fh)
+				// Still on the device: only the points the grid reads.
+				pix: []u32
+				if host.frame == nil && host.frame_slot >= 0 {
+					@(static) points: [dynamic]int
+					render.ambient_points(fw, fh, &points)
+					pix = render.gpu_frame_points(host.frame_slot, fw, points[:])
+				}
+				if pix == nil {
+					pix = frame_pixels()
+				}
+				render.ambient_feed(pix[:fw * fh], fw, fh)
 			} else {
 				render.ambient_feed(nil, 0, 0)
 			}
 			host.shown_w, host.shown_h = fw, fh
 		}
 	}
+	// The filter follows the window's size (shrunk pictures are smoothed).
+	texture_filter_apply()
 	draw()
 }
 

@@ -209,6 +209,7 @@ data_draw :: proc() {
 	if cpu.lbu(SCAN_UNKNOWN) != 0 {
 		return
 	}
+	battle_info_identified(who)
 	menu_text(x + SEPARATOR_X, y + SEPARATOR_Y, "/")
 	tints := TINTS
 	skill_row, weapon_row := SKILL_ROW, WEAPON_ROW

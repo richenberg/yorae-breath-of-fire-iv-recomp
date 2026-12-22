@@ -1,0 +1,4 @@
+# Water textures (qol/map_tags.odin water_textures_load, render/water.odin).
+# On a map tagged water, a textured world face is water when about a third of
+# its texels are water-coloured; this table says yes or no outright.
+# Line: key (hex, as BOF4_WATER_DEBUG=1 prints it: "water: key ...")	yes|no	comment

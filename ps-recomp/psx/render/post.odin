@@ -150,18 +150,124 @@ Post :: struct {
 	scan:      i32,
 	mask:      i32,
 	aa:        bool,
+	// The scanlines and the mask only where the picture has no depth
+	// (crt_selective): the software path reads it from here, as the Vulkan
+	// one reads the global, so the two show the same picture.
+	selective: bool,
+	// God rays (256ths, GPU only) from rays_at (area pixels, often off the
+	// area), and the heat haze (256ths, GPU only).
+	rays:      i32,
+	rays_at:   [2]i32,
+	haze:      i32,
+	// Sky rays (256ths, GPU only): shafts of sunlight from above the top
+	// edge, sky_slope their drift sideways per pixel down (256ths).
+	sky:       i32,
+	sky_slope: i32,
+	// sky_beams_hook's beams, 16ths of a PS1 pixel; widths with the
+	// strength in bits 20 up (0: none).
+	beams:     [SKY_BEAMS][4]i32,
+	beam_w:    [SKY_BEAMS]i32,
+	sky_dim:   i32, // 256ths the scene round the beams is dimmed by
+	sky_cave:  bool, // the beams are a cave's shafts of daylight (cave_rays_hook)
+	clouds:    i32, // cloud shadows' strength, 256ths
+	canopy:    i32, // the tree crowns' shadows, 256ths (forest_hook)
+	leaves:    i32, // falling leaves, 256ths (forest_hook)
+	water:     i32, // water reflections, 256ths (water_hook)
+	lamp:      i32, // the cave lantern's strength, 256ths (lantern)
+	lamp_at:   [3]f32, // its place, world x, y, z
+	ground:    [3][3]f32, // ground_hook's map
+	// world_hook's map from (sx * z, sy * z, z, 1) to world x, y, z (rows),
+	// and whether it holds (else the shader stays on the ground plane).
+	world:     [3][4]f32,
+	world_on:  bool,
+	// The see-through focus on screen (PS1 pixels from the view's centre),
+	// its cone's radius there in pixels and its view depth; radius 0: none.
+	focus_scr: [4]f32,
 	// The shown target's scale.
 	k:         i32,
 }
 
-// The picture effects, set from the config: tilt-shift and motes only while
+// The picture effects, set from the config: tilt-shift, glow and motes only while
 // scene_3d (the field or a battle, set by the port), the rest everywhere.
 tilt_shift: i32 = 0
 scene_glow: i32 = 0
 dust_motes: i32 = 0
 contact_shadows: i32 = 0
+// Radiant glow (glow_rays): light shafts streaming from the bright parts
+// of the scene away from the sun (light_dir), added in frame.comp (GPU
+// only), halved under reduce_flashes. God rays: shafts of sunlight coming
+// down from the sky, slanted by the sun's side, blocked by what stands
+// before them (frame.comp sky_rays; GPU only), halved under
+// reduce_flashes. Heat haze: the air's shimmer, the picture's pixels
+// nudged by an animated wave, more toward the top and the far end (GPU
+// only); heat_haze_hook, when set, says whether the scene now shimmers
+// (nil: always, while heat_haze is on).
+god_rays: i32 = 0
+glow_rays: i32 = 0
+heat_haze: i32 = 0
+heat_haze_hook: proc() -> bool
+// Cloud shadows (not a PS1 feature; GPU only): soft dark patches of drifting
+// noise on the ground, held to the world through ground_hook, the map from
+// the screen (PS1 pixels from the view's centre, 1) to the ground plane's
+// world x, z (homogeneous; ok false: no view). cloud_shadows_hook, when set,
+// says whether the scene has a sky (nil: always). 256ths.
+cloud_shadows: i32 = 0
+// The world map: its clouds' shadows are drawn much smaller (its scale is a
+// map's, not a place's).
+cloud_small := false
+// Forests (not a PS1 feature; GPU only): the crowns' dappled shadows on
+// the ground, held to the world as the clouds' are, swaying a little, and
+// leaves tumbling down on the wind. forest_hook says whether the scene
+// has them (nil: never). 256ths.
+canopy_shadows: i32 = 0
+falling_leaves: i32 = 0
+forest_hook: proc() -> (leaves, canopy: bool, ground: [3]f32)
+cloud_shadows_hook: proc() -> bool
+// Water reflections (not a PS1 feature; GPU only): on a map water_hook says
+// has water (ground: the leader's place, as forest_hook's), the scene
+// mirrored in the water's pixels, rippling (frame.comp water_at). 256ths.
+water_reflections: i32 = 0
+water_hook: proc() -> (ok: bool, ground: [3]f32)
+// The cave lantern (not a PS1 feature; GPU only): a dark place lit by a
+// lamp the leader carries, as Octopath's caves. lantern_hook, when set,
+// gives the lamp's place (world x, y, z, as ground_hook's units) and
+// its strength 0..1 (the flame's flicker in it); ok false: no lantern. Far
+// from it the scene falls into a cool penumbra, near it a warm pool. Its
+// strength follows point_lights (off at 0).
+lantern_hook: proc() -> (at: [3]f32, k: f32, ok: bool)
+ground_hook: proc() -> (m: [3][3]f32, ok: bool)
+// World coordinates per pixel (GPU only): the map from a scene pixel's
+// screen place (PS1 pixels from the view's centre) times its view depth,
+// its depth and 1 to world x, y, z (ground_hook's units), so the effects
+// held to the world (lantern, cloud shadows) see walls and tall things
+// where they stand, not on the ground plane. ok false: no view. A pixel
+// with no depth (the game's fixed cameras, flat draws) falls back to the
+// ground plane.
+world_hook: proc() -> (m: [3][4]f32, ok: bool)
+// Whether the last frame's effects wanted the scene's depths (world_hook),
+// so the walk keeps them (see_begin) without contact shadows.
+world_depth: bool
+// Print the frame pass's depth keys once a second (BOF4_LAMP_DEBUG).
+world_debug: bool
+// god_rays_hook, when set, says whether the scene has a sky for them (nil: always).
+god_rays_hook: proc() -> bool
+// cave_rays_hook, when set, says whether the beams are a cave's: a few
+// narrow, cool, nearly upright shafts through openings above, with a bright
+// pool where they land and no dimming round them.
+cave_rays_hook: proc() -> bool
+// The sky's beams, held to the world: sky_beams_hook fills each beam's foot
+// on the ground and a point up it toward the sun, on screen (PS1 pixels from
+// the view's centre), and its half width there; it returns how many (none:
+// no beams). The game side places them on the map (qol/sun.odin).
+SKY_BEAMS :: 8
+// The scene round the beams dimmed by this share (256ths) at full strength.
+SKY_DIM :: 110
+sky_beams_hook: proc(at: ^[SKY_BEAMS][4]f32, w, fade: ^[SKY_BEAMS]f32) -> int
 crt_scan: i32 = 0
 crt_mask: i32 = 0
+// The scanlines and mask only where the picture has no depth (character
+// sprites, menus, text, 2D screens), not on the 3D scenery (Vulkan).
+crt_selective := false
 anti_alias := false
 // The pixel-art scaler in the GPU's hi-res drawing (EPX at each pixel's
 // quarter of its texel): 0 off, 1 sprites and 2D, 2 every texture.
@@ -181,6 +287,87 @@ post_now :: proc() -> Post {
 	}
 	if scene_3d {
 		p.tilt, p.motes, p.ao = tilt_shift, dust_motes, contact_shadows
+		if glow_rays > 0 {
+			p.rays = reduce_flashes ? glow_rays / 2 : glow_rays
+		}
+		if god_rays > 0 && (god_rays_hook == nil || god_rays_hook()) {
+			p.sky = reduce_flashes ? god_rays / 2 : god_rays
+			at: [SKY_BEAMS][4]f32
+			w, fade: [SKY_BEAMS]f32
+			n := sky_beams_hook != nil ? sky_beams_hook(&at, &w, &fade) : 0
+			if n == 0 {
+				p.sky = 0
+			}
+			// The dimming round the beams, by the strength.
+			p.sky_dim = p.sky * SKY_DIM / 256
+			if cave_rays_hook != nil && cave_rays_hook() {
+				p.sky_cave, p.sky_dim = true, 0
+			}
+			for i in 0 ..< n {
+				for k in 0 ..< 4 {
+					p.beams[i][k] = i32(at[i][k] * 16)
+				}
+				// Half width in 16ths (low 20 bits), strength in 255ths above.
+				p.beam_w[i] = min(i32(w[i] * 16), 0xfffff) | i32(clamp(fade[i], 0, 1) * 255) << 20
+			}
+		}
+		if cloud_shadows > 0 && ground_hook != nil && (cloud_shadows_hook == nil || cloud_shadows_hook()) {
+			if m, ok := ground_hook(); ok {
+				p.clouds, p.ground = cloud_shadows | (cloud_small ? 1 << 16 : 0), m
+			}
+		}
+		if (canopy_shadows > 0 || falling_leaves > 0) && forest_hook != nil {
+			leaves, canopy, at := forest_hook()
+			if leaves && falling_leaves > 0 {
+				p.leaves = falling_leaves
+			}
+			if canopy && canopy_shadows > 0 && ground_hook != nil {
+				if m, ok := ground_hook(); ok {
+					// lamp_at (the lantern's, when there is one, overrides
+					// it) gives the shader the ground's height, so the
+					// shade keeps to the ground.
+					p.canopy, p.ground, p.lamp_at = canopy_shadows, m, at
+				}
+			}
+		}
+		if water_reflections > 0 && water_hook != nil && ground_hook != nil {
+			if ok, at := water_hook(); ok {
+				if m, gok := ground_hook(); gok {
+					p.water, p.ground = water_reflections, m
+					if p.canopy == 0 {
+						p.lamp_at = at
+					}
+				}
+			}
+		}
+		world_on := false
+		lamp_view = {}
+		if point_lights > 0 && scene_light > 0 && lantern_hook != nil && ground_hook != nil {
+			if at, k, ok := lantern_hook(); ok {
+				if m, gok := ground_hook(); gok {
+					p.ground = m
+					p.lamp = i32(clamp(k * min(point_lights * 2, 1), 0, 1) * 256)
+					p.lamp_at = at
+					// The see-through hole round the focus, where the
+					// occluders before it are ghosted: the lantern lights
+					// them by their distance from it on screen, so its
+					// light runs on across the hole's edge.
+					st := &see_through
+					if st.on && cpu.vblanks() - st.stamp <= SEE_VBLANKS && st.h > 0 && st.target.z > 0 && see_fade.radius > 0 {
+						p.focus_scr = {st.h * st.target.x / st.target.z, st.h * st.target.y / st.target.z, see_fade.radius * st.h / st.target.z, st.target.z}
+					}
+				}
+			}
+		}
+		if (p.clouds > 0 || p.lamp > 0 || p.canopy > 0 || p.water > 0 || p.motes > 0) && world_hook != nil {
+			if m, ok := world_hook(); ok {
+				p.world, p.world_on, world_on = m, true, true
+			}
+		}
+		world_depth = world_on
+		if heat_haze > 0 && (heat_haze_hook == nil || heat_haze_hook()) {
+			p.haze = heat_haze
+		}
 		// The game's own fixed cameras leave no depth in the picture (only
 		// the host camera's world has it): Focus there blurs as tilt-shift
 		// does, the far top and the near bottom, the leader's middle sharp.
@@ -188,7 +375,11 @@ post_now :: proc() -> Post {
 			p.tilt = FOCUS_TILT
 		}
 	}
-	p.glow, p.scan, p.mask, p.aa = scene_glow, crt_scan, crt_mask, anti_alias
+	// The glow only on the 3D scene: on the title and menus it whitens art
+	// that is already bright.
+	// Not on the world map: its bright parchment would all glow.
+	p.glow = scene_3d && !world_map ? scene_glow : 0
+	p.scan, p.mask, p.aa, p.selective = crt_scan, crt_mask, anti_alias, crt_selective
 	p.k = shown_target().scale
 	if adjust.on {
 		if !p.grade.on {
@@ -198,6 +389,45 @@ post_now :: proc() -> Post {
 	}
 	return p
 }
+
+// Where the god rays come from on a w x h area (its pixels): the sun's
+// direction (light_dir, view space: x right, y down, z away) projected on
+// the screen. A sun ahead of the camera lands where it projects (a focal
+// length of about the area's height); one beside or behind the camera
+// (BoF IV's usual light, from the upper left and the viewer's side) is
+// put past the edge, its way on screen, so the shafts come in from there.
+rays_origin :: proc(w, h: i32) -> [2]i32 {
+	l := light_dir()
+	cx, cy := f32(w) / 2, f32(h) / 2
+	far := math.sqrt(cx * cx + cy * cy) * RAYS_OFF
+	d := [2]f32{l.x, l.y}
+	n := math.sqrt(d.x * d.x + d.y * d.y)
+	if n < 1e-3 {
+		// Straight ahead or behind: from the top.
+		return {i32(cx), i32(cy - far)}
+	}
+	r := far
+	if l.z > 0.05 {
+		r = min(n / l.z * f32(h), far)
+	}
+	return {i32(cx + d.x / n * r), i32(cy + d.y / n * r)}
+}
+
+// The sky rays' drift sideways per pixel down (256ths): away from the
+// sun's side (light_dir points to it), steeper the lower the sun, at most
+// SKY_SLANT.
+sky_slope :: proc() -> i32 {
+	l := light_dir()
+	s := clamp(-l.x / max(abs(l.y), 0.35), -SKY_SLANT, SKY_SLANT)
+	return i32(s * 256)
+}
+
+@(private)
+SKY_SLANT :: 0.7
+
+// How far past the middle an origin off the screen lies, in half diagonals.
+@(private)
+RAYS_OFF :: 1.15
 
 @(private)
 post_field :: proc() -> Post {
@@ -335,7 +565,7 @@ post_pixel :: #force_inline proc(c: u32, p: ^Post, bloom: bool, px, row, fw, fh:
 	if p.vignette {
 		out = vignette_apply(out, px, row, fw, fh)
 	}
-	if p.scan > 0 || p.mask > 0 {
+	if (p.scan > 0 || p.mask > 0) && !(p.selective && c >> HI_DEPTH_SHIFT & 63 != 0) {
 		out = crt_apply(out, p, px, row)
 	}
 	return out & 0xffffff

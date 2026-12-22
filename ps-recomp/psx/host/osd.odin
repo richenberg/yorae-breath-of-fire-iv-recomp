@@ -66,7 +66,23 @@ osd: struct {
 	label:       Osd_Line,
 	label_at:    [2]int, // canvas position of the label text
 	dirty:       bool,
+	// Toasts on their own small texture, drawn at OSD_SMALL size in the
+	// window's bottom-left corner (not the 4:3 picture's).
+	toast_tex:    ^Canvas_Tex,
+	toast_pixels: [TOAST_W * TOAST_H]u32,
+	toast_dirty:  bool,
 }
+
+// Corner text (FPS, timer, toasts) is drawn at 1/OSD_SMALL of the canvas's
+// pixel size, so it stays small in a large window.
+@(private)
+OSD_SMALL :: 2
+@(private)
+TOAST_W :: OSD_COLS * GLYPH + 2 * OSD_PAD
+@(private)
+TOAST_LINE :: LINE_H + 2 * OSD_PAD
+@(private)
+TOAST_H :: OSD_TOASTS * TOAST_LINE
 
 // The inset's side, in canvas pixels.
 OSD_INSET :: 112
@@ -106,6 +122,12 @@ MENU_W :: WINDOW_W * MENU_SCALE
 MENU_H :: WINDOW_H * MENU_SCALE
 menu_pixels: [MENU_W * MENU_H]u32
 menu_shown := false
+// Draw the menu picture against the canvas's right edge instead of centred
+// (a corner prompt then sits in the window's corner on a wide window).
+menu_align_right := false
+// Where the menu picture is drawn, moved from its place (canvas pixels): the
+// Painel dragged by its title bar, past the 4:3 picture on a wide window.
+menu_offset: [2]i32
 
 @(private)
 menu_layer: struct {
@@ -139,6 +161,11 @@ menu_layer_draw :: proc() {
 		menu_layer.dirty = false
 	}
 	dst := game_rect()
+	if menu_align_right {
+		dst.x = canvas_w - WINDOW_W
+	}
+	dst.x += menu_offset.x
+	dst.y += menu_offset.y
 	canvas_copy(menu_layer.tex, nil, &dst)
 }
 
@@ -174,6 +201,14 @@ fps_count :: proc() {
 	}
 }
 
+// The in-game timer (qol/timer.odin) in the top-left corner; empty hides it.
+@(private)
+timer_line: Osd_Line
+
+osd_timer_set :: proc(text: string) {
+	osd.dirty |= osd_line_set(&timer_line, text)
+}
+
 // Pages of the panel; a feature that draws one sets this. 0 = no panel.
 osd_panel_pages := 0
 osd_panel_shown := false
@@ -198,7 +233,7 @@ osd_toast :: proc(text: string) {
 	osd_line_set(&t.line, text)
 	t.expires = sdl.GetTicks() + OSD_TOAST_MS
 	osd.toast_count += 1
-	osd.dirty = true
+	osd.toast_dirty = true
 	if .Game in core.trace.active {
 		core.tracef(.Game, "osd toast: %s", text)
 	}
@@ -280,7 +315,7 @@ osd_expire :: proc() {
 			kept += 1
 		}
 	}
-	osd.dirty |= kept != osd.toast_count
+	osd.toast_dirty |= kept != osd.toast_count
 	osd.toast_count = kept
 }
 
@@ -296,7 +331,12 @@ osd_draw :: proc() {
 	defer menu_layer_draw()
 	osd_expire()
 	fps_count()
-	shown := osd.toast_count > 0 || osd.label.len > 0 || fps.line.len > 0
+	// The FPS counter and the timer keep to the window's corners (beyond the
+	// 4:3 picture on a wide window), each on its own small texture.
+	corner_draw(&corners[0], timer_line, false)
+	corner_draw(&corners[1], fps.line, true)
+	toasts_draw()
+	shown := osd.label.len > 0
 	if !shown || osd.failed {
 		return
 	}
@@ -377,16 +417,104 @@ osd_create :: proc() -> bool {
 @(private)
 osd_render :: proc() {
 	osd.pixels = {}
-	if fps.line.len > 0 {
-		osd_block({fps.line}, WINDOW_W - OSD_MARGIN - fps.line.len * GLYPH, OSD_MARGIN)
-	}
 	if osd.label.len > 0 {
 		osd_block({osd.label}, osd.label_at.x, osd.label_at.y)
 	}
-	for i in 0 ..< osd.toast_count {
-		y := WINDOW_H - OSD_MARGIN - (osd.toast_count - i) * (LINE_H + 2 * OSD_PAD + 2) + OSD_PAD
-		osd_block({osd.toasts[i].line}, OSD_MARGIN, y)
+}
+
+// The toasts, oldest on top, in the window's bottom-left corner.
+@(private)
+toasts_draw :: proc() {
+	if osd.toast_count == 0 || osd.failed {
+		return
 	}
+	if osd.toast_tex == nil {
+		osd.toast_tex = canvas_tex_create(TOAST_W, TOAST_H, .ARGB8888)
+		if osd.toast_tex == nil {
+			osd.failed = true
+			return
+		}
+		canvas_tex_linear(osd.toast_tex, true)
+		osd.toast_dirty = true
+	}
+	if osd.toast_dirty {
+		osd.toast_pixels = {}
+		for i in 0 ..< osd.toast_count {
+			l := osd.toasts[i].line
+			w := l.len * GLYPH + 2 * OSD_PAD
+			y0 := i * TOAST_LINE
+			for y in 0 ..< TOAST_LINE - 2 {
+				for x in 0 ..< w {
+					osd.toast_pixels[(y0 + y) * TOAST_W + x] = OSD_BACK
+				}
+			}
+			for k in 0 ..< l.len {
+				osd_put_glyph(osd.toast_pixels[:], TOAST_W, l.text[k], OSD_PAD + k * GLYPH, y0 + OSD_PAD, OSD_TEXT)
+			}
+		}
+		canvas_tex_update(osd.toast_tex, nil, &osd.toast_pixels[0], TOAST_W * 4)
+		osd.toast_dirty = false
+	}
+	h := i32(osd.toast_count * TOAST_LINE)
+	src := sdl.Rect{0, 0, TOAST_W, h}
+	m := i32(OSD_MARGIN / OSD_SMALL)
+	dst := sdl.Rect{m, WINDOW_H - m - h / OSD_SMALL, TOAST_W / OSD_SMALL, h / OSD_SMALL}
+	canvas_copy(osd.toast_tex, &src, &dst)
+}
+
+// A one-line text in a corner of the whole canvas, on its own texture.
+@(private)
+CORNER_W :: OSD_COLS * GLYPH + 2 * OSD_PAD
+@(private)
+CORNER_H :: GLYPH + 2 * OSD_PAD
+
+@(private)
+Corner :: struct {
+	tex:    ^Canvas_Tex,
+	failed: bool,
+	shown:  Osd_Line, // the text now on the texture
+	pixels: [CORNER_W * CORNER_H]u32,
+}
+
+@(private)
+corners: [2]Corner
+
+@(private)
+corner_draw :: proc(c: ^Corner, line: Osd_Line, right: bool) {
+	if line.len == 0 || c.failed {
+		return
+	}
+	if c.tex == nil {
+		c.tex = canvas_tex_create(CORNER_W, CORNER_H, .ARGB8888)
+		if c.tex == nil {
+			c.failed = true
+			return
+		}
+		canvas_tex_linear(c.tex, true)
+		c.shown = {}
+	}
+	w := line.len * GLYPH + 2 * OSD_PAD
+	if c.shown.len != line.len || c.shown.text != line.text {
+		c.shown = line
+		c.pixels = {}
+		for y in 0 ..< CORNER_H {
+			for x in 0 ..< w {
+				c.pixels[y * CORNER_W + x] = OSD_BACK
+			}
+		}
+		for k in 0 ..< line.len {
+			osd_put_glyph(c.pixels[:], CORNER_W, line.text[k], OSD_PAD + k * GLYPH, OSD_PAD, OSD_TEXT)
+		}
+		canvas_tex_update(c.tex, nil, &c.pixels[0], CORNER_W * 4)
+	}
+	g := game_rect()
+	x0, x1 := i32(0), canvas_w
+	m := i32(OSD_MARGIN / OSD_SMALL)
+	sw := i32(w / OSD_SMALL)
+	x := right ? x1 - m - sw : x0 + m
+	src := sdl.Rect{0, 0, i32(w), CORNER_H}
+	dst := sdl.Rect{x, g.y + m, sw, CORNER_H / OSD_SMALL}
+	canvas_copy(c.tex, &src, &dst)
 }
 
 // Text lines on a dark box whose top-left text corner is (x, y).

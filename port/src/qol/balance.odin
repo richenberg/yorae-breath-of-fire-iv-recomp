@@ -485,6 +485,15 @@ enemy_setup :: proc() {
 		cpu.sh(record + ENEMY_RECORD_ZENNY, balance.stats[2])
 	}
 	balance.setup()
+	// The test autopilot logs each battle's enemies (autoplay's `area`).
+	if autoplay_on() {
+		at := (enemy_combatant(slot) + 0x9c) & 0x1fffff // the name (battle_info.odin ENEMY_NAME)
+		n := 0
+		for n < 8 && cpu.ram[at + u32(n)] != 0 {
+			n += 1
+		}
+		fmt.eprintfln("autoplay: enemy %d record %d %s (formation %08x)", slot, index, string(cpu.ram[at:][:n]), formation)
+	}
 	if !config.battle_balance {
 		return
 	}

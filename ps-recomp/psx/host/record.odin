@@ -58,6 +58,10 @@ debug: struct {
 	timing_next: int,
 	// charge_native as last written to the record.
 	charged:     bool,
+	// Replayed F12 snapshots, by present, in order; snap_next is the next
+	// due: a replay with DEBUG_DIR retakes them.
+	snap_at:     [dynamic]u64,
+	snap_next:   int,
 }
 
 @(private = "file")
@@ -122,7 +126,7 @@ record_point :: proc(pos: [2]f32) {
 	}
 }
 
-// Replay the panel toggles and timing changes due at this present, and note
+// Replay the panel toggles, snapshots and timing changes due at this present, and note
 // a timing change in the record; called before it counts.
 @(private)
 replay_panel :: proc() {
@@ -131,6 +135,12 @@ replay_panel :: proc() {
 			osd_toggle_panel()
 		}
 		debug.panel_next += 1
+	}
+	for debug.snap_next < len(debug.snap_at) && debug.snap_at[debug.snap_next] <= cpu.presents {
+		if debug.snap_at[debug.snap_next] == cpu.presents && debug.dir != "" {
+			debug.snap_due = true
+		}
+		debug.snap_next += 1
 	}
 	for debug.timing_next < len(debug.timing) && debug.timing[debug.timing_next].at <= cpu.presents {
 		charge_native = debug.timing[debug.timing_next].charge
@@ -224,7 +234,10 @@ replay_entry :: proc(kind: string, at: u64, f: []string) -> bool {
 	}
 	switch kind {
 	case "M":
-		return len(f) == 1
+		if len(f) != 1 {
+			return false
+		}
+		append(&debug.snap_at, at)
 	case "D":
 		if len(f) < 1 || len(f) > 2 {
 			return false

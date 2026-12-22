@@ -17,11 +17,13 @@
 // (REPLACE_WORDS words); the software target draws covered pixels whole.
 package psx_render
 
+import "core:fmt"
+
 import "core:slice"
 
 // Room for every map, in u32 entries (the world map's place and region
 // names alone take about 1.5M).
-REPLACE_WORDS :: 1 << 22
+REPLACE_WORDS :: 1 << 23
 
 @(private)
 Replace_Region :: struct {
@@ -40,6 +42,10 @@ Replace_Region :: struct {
 	// Applies inside any rectangle drawn over it (a word drawn as part of a
 	// larger box, as the battle's HP gauge draws its Hp and Ap).
 	loose:        bool,
+	// Its CLUT, or clut_x -1 any: VRAM keeps a screen's art after it, and
+	// another screen draws the same texels with its own CLUT (the world
+	// map's Menu panel over the title's words, still in page 640).
+	clut_x, clut_y: i32,
 }
 
 @(private)
@@ -52,7 +58,7 @@ replace: struct {
 
 // Add or replace the map of a region; entries are w << scale by h << scale,
 // row by row.
-replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32, back: u32 = 0, loose := false) -> bool {
+replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, entries: []u32, back: u32 = 0, loose := false, clut_x: i32 = -1, clut_y: i32 = -1) -> bool {
 	n := int(w << scale) * int(h << scale)
 	if len(entries) != n {
 		return false
@@ -63,17 +69,24 @@ replace_set :: proc(tex_x, tex_y: i32, tp: u32, u0, v0, w, h: i32, scale: u32, e
 			copy(replace.map_[r.at:][:n], entries)
 			replace.map_[r.at - 1] = back
 			r.hash, r.sig, r.art_ok, r.loose = art, ~u32(0), false, loose
+			r.clut_x, r.clut_y = clut_x, clut_y
 			replace.dirty = true
 			return true
 		}
 	}
 	if len(replace.map_) + n + 1 > REPLACE_WORDS {
+		// Said once: a full map silently dropped every label after it.
+		@(static) told := false
+		if !told {
+			told = true
+			fmt.eprintln("replace: map full, some redrawn words are left out")
+		}
 		return false
 	}
 	append(&replace.map_, back)
 	at := i32(len(replace.map_))
 	append(&replace.map_, ..entries)
-	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at, art, ~u32(0), false, loose})
+	append(&replace.regions, Replace_Region{tex_x, tex_y, tp, u0, v0, w, h, scale, at, art, ~u32(0), false, loose, clut_x, clut_y})
 	replace.dirty = true
 	return true
 }
@@ -91,15 +104,27 @@ replace_find :: proc(st: ^Draw_State, m: ^Prim_Mode, u, v, w, h: i32) -> (^Repla
 	if !replace.on || !m.textured || st.flip_x || st.flip_y {
 		return nil, false
 	}
+	// A texture window (E2) tiles a few texels elsewhere on the page: the
+	// draw's u, v are not the texels it shows (the battle's name box, a
+	// frame tiled over u 0..72 that would cross the HUD's "HP.").
+	if st.tw_mask_x != 0 || st.tw_mask_y != 0 {
+		return nil, false
+	}
 	for &r in replace.regions {
 		if r.tex_x == st.tex_x && r.tex_y == st.tex_y && r.tp == st.tp &&
+		   (r.clut_x < 0 || r.tp == 2 || r.clut_x == m.clut_x && r.clut_y == m.clut_y) &&
 		   u < r.u0 + r.w && v < r.v0 + r.h && u + w > r.u0 && v + h > r.v0 &&
 		   // Drawn round the region (a label's slot is wider than its word),
 		   // not a larger piece of the page that happens to cross it (an
 		   // atlas's window frames): starting at most a cell before it and
 		   // reaching at most a few cells past it.
 		   (!rect_pieces || r.loose && u >= r.u0 && v >= r.v0 && u + w <= r.u0 + r.w && v + h <= r.v0 + r.h) &&
-		   (r.loose || u >= r.u0 - 8 && v >= r.v0 - 4 && u + w <= r.u0 + r.w + 32 && v + h <= r.v0 + r.h + 4) {
+		   (r.loose || u >= r.u0 - 8 && v >= r.v0 - 4 && u + w <= r.u0 + r.w + 32 && v + h <= r.v0 + r.h + 4) &&
+		   // A word is drawn from its start: a piece starting inside it is
+		   // other art reading those texels (a battle effect over the
+		   // title's words left in VRAM showed "SIO" of PRESSIONE). Taller
+		   // regions are glyph sheets, drawn a letter at a time.
+		   (r.loose || r.h > 24 || u <= r.u0 + 4 && v <= r.v0 + 4) {
 			hx0, hx1 := tex_hx(r.tp, r.u0), tex_hx(r.tp, r.u0 + r.w - 1)
 			sig := vram_gen_sig(r.tex_x + hx0, r.tex_y + r.v0, hx1 - hx0 + 1, r.h)
 			if sig != r.sig {

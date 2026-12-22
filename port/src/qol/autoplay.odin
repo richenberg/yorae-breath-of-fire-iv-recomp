@@ -43,6 +43,11 @@
 //   boss N            the next battle loads BWORLD/BOSS<N>.EMI (1..32) in
 //                     place of its area's enemies (BATTLE_AREA, BATTLE_BOSS),
 //                     to test a boss fight from any encounter (then `fight`)
+//   area N            every later random battle takes its enemies from
+//                     BWORLD/AREAB<N>.EMI (decimal, 0..130) in place of the
+//                     map's area (BATTLE_AREA), to reach a formation without
+//                     a save: `fight` again until the group wanted shows
+//                     (each battle's enemies are logged)
 //   fight [start]     walk to and fro with the encounter budget at one step
 //                     until a battle starts; done once control is back after
 //                     it (with start, as soon as the battle starts)
@@ -205,6 +210,7 @@ Op :: enum u8 {
 	Doors,
 	Clock,
 	Boss,
+	Area,
 }
 
 @(private = "file")
@@ -342,6 +348,8 @@ auto: struct {
 	fighters: [PARTY_SLOT_COUNT]u32,
 	// `boss N`: the BOSS file the next battle loads, 0 none.
 	boss:     u32,
+	// `area N`: every later random battle loads AREAB<N> (N + 1, 0 none).
+	area:     u32,
 	file_load: cpu.Func_Proc,
 	// Game mode and map last seen, to log changes.
 	seen:    [2]u32,
@@ -457,6 +465,10 @@ autoplay_init :: proc() -> bool {
 @(private = "file")
 file_load :: proc() {
 	file := cpu.state.r[4]
+	if auto.boss == 0 && auto.area != 0 && file >= AREAB_FILE && file <= AREAB_LAST {
+		cpu.sb(BATTLE_AREA, auto.area - 1)
+		cpu.state.r[4] = AREAB_FILE + auto.area - 1
+	}
 	if auto.boss != 0 && file >= AREAB_FILE && file <= AREAB_LAST {
 		cpu.sb(BATTLE_AREA, auto.boss)
 		cpu.sb(BATTLE_BOSS, auto.boss)
@@ -600,6 +612,12 @@ parse_step :: proc(line: string) -> (s: Step, ok: bool) {
 			}
 			s.a = 1
 		}
+	case "area":
+		s.op = .Area
+		s.a = num(words, 1) or_return
+		if s.a < 0 || s.a > AREAB_LAST - AREAB_FILE {
+			return
+		}
 	case "boss":
 		s.op = .Boss
 		s.a = num(words, 1) or_return
@@ -612,6 +630,12 @@ parse_step :: proc(line: string) -> (s: Step, ok: bool) {
 		return
 	}
 	return s, true
+}
+
+// Whether a test autopilot script runs (BOF4_AUTO).
+@(private)
+autoplay_on :: proc() -> bool {
+	return len(auto.steps) > 0
 }
 
 // Once per vblank, from config.odin's vblank.
@@ -805,6 +829,9 @@ run_step :: proc(s: ^Step) -> bool {
 		return true
 	case .Boss:
 		auto.boss = u32(s.a)
+		return true
+	case .Area:
+		auto.area = u32(s.a) + 1
 		return true
 	case .Quit:
 		fmt.eprintfln("autoplay: done at present %d", host.host_presents())

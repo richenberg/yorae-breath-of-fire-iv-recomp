@@ -19,6 +19,18 @@ depth_tag: proc(x, y: i32, z: i64, sub: [2]i8)
 // ((4/3) / aspect), so the 4:3 frame holds a wider view, stretched back out
 // on the host. 1 = the PS1's projection. Not a PS1 feature.
 wide_k: f64 = 1
+
+// Sub-pixel NCLIP (not a PS1 feature, off by default): NCLIP takes the screen
+// FIFO's sub-pixel parts (sxy_sub, from the exact projection) when the whole
+// pixels give a sliver's winding wrong. A thin triangle the game then culled
+// covers no pixel centre at 1x, but a line of them in the hi-res target: a
+// crack between the polygons round it (the canyon's floor, item 20).
+sub_nclip := false
+// Each FIFO entry's sixteenths past its whole pixel; 0 when written whole.
+sxy_sub: [3][2]i8
+// Most whole-pixel NCLIP (twice the area) a sliver has.
+@(private)
+SUB_NCLIP_MOST :: 64
 @(private)
 wide_q16 :: #force_inline proc() -> i64 {return i64(wide_k * 0x10000 + 0.5)}
 
@@ -139,7 +151,7 @@ Gte_State :: [size_of(Gte)]u8
 
 gte_save :: proc() -> Gte_State {return transmute(Gte_State)state}
 
-gte_load :: proc(s: Gte_State) {state = transmute(Gte)s}
+gte_load :: proc(s: Gte_State) {state = transmute(Gte)s; sxy_sub = {}}
 
 // GTE data register r, 0-31. Recompiled code calls it with a constant r,
 // and the switch folds away.
@@ -245,6 +257,7 @@ data_write :: #force_inline proc(r, v: u32) #no_bounds_check {
 		g.ir[r - 8] = sext16(v)
 	case 12 ..= 14:
 		g.sxy[r - 12] = {sext16(v), sext16(v >> 16)}
+		sxy_sub[r - 12] = {}
 	case 16 ..= 19:
 		g.sz[r - 16] = v & 0xffff
 	case 20 ..= 22:
@@ -256,6 +269,7 @@ data_write :: #force_inline proc(r, v: u32) #no_bounds_check {
 	case 15:
 		g.sxy[0] = g.sxy[1]
 		g.sxy[1] = g.sxy[2]
+		sxy_sub = {sxy_sub[1], sxy_sub[2], {}}
 		g.sxy[2] = {sext16(v), sext16(v >> 16)}
 	case 28:
 		g.ir[1] = i32(v & 0x1f) << 7
@@ -436,6 +450,7 @@ push_sxy :: proc(x, y: i64) {
 	g := &state
 	g.sxy[0] = g.sxy[1]
 	g.sxy[1] = g.sxy[2]
+	sxy_sub = {sxy_sub[1], sxy_sub[2], {}}
 	g.sxy[2] = {clamp_flag(x, -0x400, 0x3ff, 14), clamp_flag(y, -0x400, 0x3ff, 13)}
 }
 
@@ -528,6 +543,7 @@ rtp :: #force_inline proc(c: Cmd) #no_bounds_check {
 			sub = exact_sub({f64(xfull), f64(yfull), f64(zfull)}, g.sxy[2])
 		}
 	}
+	sxy_sub[2] = sub
 	if depth_tag != nil {depth_tag(g.sxy[2][0], g.sxy[2][1], z12, sub)}
 	d := i64(g.dqb) + i64(g.dqa) * q
 	set_mac0(d)
@@ -645,6 +661,7 @@ rtpt :: #force_inline proc(c: Cmd) #no_bounds_check {
 	}
 	for k in 0 ..< 3 {
 		sub := [2]i8{i8(simd.extract(subx, k)), i8(simd.extract(suby, k))}
+		sxy_sub[k] = sub
 		if depth_tag != nil {depth_tag(g.sxy[k][0], g.sxy[k][1], simd.extract(z12, k), sub)}
 	}
 	d := i64(g.dqb) + i64(g.dqa) * simd.extract(q, 2)
@@ -910,7 +927,29 @@ nclip :: #force_inline proc() {
 	n :=
 		i64(s[0][0]) * i64(s[1][1]) + i64(s[1][0]) * i64(s[2][1]) + i64(s[2][0]) * i64(s[0][1]) -
 		i64(s[0][0]) * i64(s[2][1]) - i64(s[1][0]) * i64(s[0][1]) - i64(s[2][0]) * i64(s[1][1])
+	if sub_nclip && abs(n) <= SUB_NCLIP_MOST {
+		n = nclip_sub(n)
+	}
 	set_mac0(n)
+}
+
+// NCLIP by the sub-pixel corners: when their winding differs from the whole
+// pixels' n (or n is 0), the sign of theirs (as 1 or -1).
+@(private)
+nclip_sub :: proc(n: i64) -> i64 {
+	s := &state.sxy
+	p: [3][2]i64
+	for k in 0 ..< 3 {
+		p[k] = {i64(s[k][0]) * SUB_PIXEL + i64(sxy_sub[k][0]), i64(s[k][1]) * SUB_PIXEL + i64(sxy_sub[k][1])}
+	}
+	e := (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1])
+	if e > 0 && n <= 0 {
+		return 1
+	}
+	if e < 0 && n >= 0 {
+		return -1
+	}
+	return n
 }
 
 // FLAG bit 31: set when any of its error bits is.

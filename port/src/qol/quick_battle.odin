@@ -289,8 +289,8 @@ popups_rising :: proc() -> bool {
 		if kind != POPUP_NUMBER && kind != POPUP_NUMBER_MARKED {
 			return true
 		}
-		// A hidden number (damage_numbers off) has nothing to read.
-		if config.battle_damage_numbers &&
+		// A hidden number (hide_damage on) has nothing to read.
+		if !config.battle_hide_damage &&
 		   (cpu.lbu(p + POPUP_PHASE) != 0 || cpu.lbu(p + POPUP_STEP) < POPUP_SETTLING) {
 			return true
 		}

@@ -371,6 +371,10 @@ voice_sample :: proc(n: u32) -> (l, r: i32) #no_bounds_check {
 	v.out = s * v.env.level >> 15
 	l = v.out * volume(&v.vol[0], reg(n * 0x10)) >> 15
 	r = v.out * volume(&v.vol[1], reg(n * 0x10 + 2)) >> 15
+	if g := voice_gain[n]; g != {} {
+		l = l * g[0] >> 15
+		r = r * g[1] >> 15
+	}
 	adsr_tick(v, n)
 
 	step := min(reg(n * 0x10 + 4), 0x4000)
@@ -447,6 +451,12 @@ spu_batch :: proc() {
 // It runs on emulated time like the SPU: whatever changes its state from the
 // machine's side calls spu_sync first, so the change lands on the right batch.
 music_hook: proc(out: [][2]i16)
+
+// Host gains on each voice's left and right output, 0x8000 = 1 (the
+// positional sound's pan, qol/positional_audio.odin); {0, 0} = untouched.
+// Written by the game thread and read by the mixer: a word each, a frame's
+// staleness is inaudible.
+voice_gain: [SPU_VOICES][2]i32
 
 // The mixing thread. spu_event only counts batches due; the thread mixes
 // them while the machine runs on. Whatever reads or changes the SPU or the

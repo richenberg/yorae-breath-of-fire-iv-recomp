@@ -16,6 +16,11 @@ uint z_step(float z) {
 	precise float q = clamp(z * 4.0 + 0.5, 1.0, 65535.0);
 	return uint(q);
 }
+// A depth step with a water face's mark in its lowest bit (water.odin; the
+// primitive's m.x bit 4), for frame.comp's reflections.
+uint z_step_w(float z, int mx) {
+	return z_step(z) & ~1u | uint(mx >> 4 & 1);
+}
 
 
 int64_t edge(ivec2 a, ivec2 b, int64_t px, int64_t py) {
@@ -250,6 +255,97 @@ uint smooth_texel(Prim P, ivec4 s, ivec2 f, uint near) {
 	return o;
 }
 
+// Sun blocked (light.odin sun_occlusion): from the view point at screen
+// place sp (PS1 pixels from the drawing offset) and depth z, a march toward
+// the sun in view space, each step projected back to the screen and tested
+// against the depth buffer (this scene walk's depths, ao_key, or a few
+// walks before: what is drawn later this frame was there the frame before).
+// 0 open .. 1 blocked: the nearer the blocker, the fuller; steps blocked
+// in a row count, so one stray pixel does not.
+float sun_occ(vec2 sp, float z, vec2 off) {
+	uint okey = floatBitsToUint(pc.u.occ_wide.z);
+	if (pc.u.occ.x <= 0.0 || okey == 0u || z <= 0.0) {
+		return 0.0;
+	}
+	float h = pc.u.occ.y, wide = pc.u.occ_wide.x;
+	vec3 p = vec3((sp.x - pc.u.occ.z) * z / (h * wide), (sp.y - pc.u.occ.w) * z / h, z);
+	vec3 L = normalize(vec3(pc.u.light_x, pc.u.light_y, pc.u.light_z));
+	const int STEPS = 10;
+	const float STEP = 110.0, START = 70.0, BIAS = 48.0, THICK = 900.0;
+	uint key = okey >> 16;
+	float hit = 0.0;
+	int run = 0;
+	for (int i = 0; i < STEPS; i++) {
+		vec3 q = p + L * (START + STEP * float(i));
+		if (q.z < 32.0) {
+			break;
+		}
+		vec2 s = vec2(q.x * h * wide / q.z + pc.u.occ.z, q.y * h / q.z + pc.u.occ.w);
+		ivec2 px = ivec2((s + off) * float(pc.u.k));
+		if (px.x < 0 || px.y < 0 || px.x >= int(pc.u.size.x) || px.y >= int(pc.u.size.y)) {
+			break;
+		}
+		uint w = z_at(px);
+		uint wk = w >> 16;
+		if (wk < key || wk > key + 4u) {
+			run = 0;
+			continue;
+		}
+		float d = float(w & 0xffffu) / 4.0;
+		if (d < q.z - BIAS && d > q.z - THICK) {
+			run++;
+			if (run >= 2) {
+				hit = max(hit, 1.0 - float(i) / float(STEPS) * 0.4);
+			}
+		} else {
+			run = 0;
+		}
+	}
+	return hit * min(pc.u.occ.x, 1.0);
+}
+
+// A point light blocked (scenery between a face and a torch): from view
+// point p a march toward the light at view place L, each step back on the
+// screen and tested against the depth buffer as sun_occ does (same walk
+// keys; occ_wide.w, set with the torch shadows on). 0 open .. 1 blocked.
+const float PL_SHADE = 0.7;
+float pl_occ(vec3 p, vec3 L, vec2 off) {
+	uint okey = floatBitsToUint(pc.u.occ_wide.w);
+	if (okey == 0u || p.z <= 0.0 || L.z <= 0.0) {
+		return 0.0;
+	}
+	const int STEPS = 8;
+	const float BIAS = 48.0, THICK = 600.0;
+	uint key = okey >> 16;
+	int run = 0;
+	for (int i = 1; i < STEPS; i++) {
+		vec3 q = mix(p, L, float(i) / float(STEPS));
+		if (q.z < 32.0) {
+			break;
+		}
+		vec2 s = vec2(q.x * pc.u.pl_wide * pc.u.pl_h / q.z + pc.u.pl_ofx, q.y * pc.u.pl_h / q.z + pc.u.pl_ofy);
+		ivec2 px = ivec2((s + off) * float(pc.u.k));
+		if (px.x < 0 || px.y < 0 || px.x >= int(pc.u.size.x) || px.y >= int(pc.u.size.y)) {
+			break;
+		}
+		uint w = z_at(px);
+		uint wk = w >> 16;
+		if (wk < key || wk > key + 4u) {
+			run = 0;
+			continue;
+		}
+		float d = float(w & 0xffffu) / 4.0;
+		if (d < q.z - BIAS && d > q.z - THICK) {
+			if (++run >= 2) {
+				return 1.0;
+			}
+		} else {
+			run = 0;
+		}
+	}
+	return 0.0;
+}
+
 void main() {
 	Prim P = prims[pid];
 	int fl = P.h.x;
@@ -279,6 +375,8 @@ void main() {
 	// the light (light.odin).
 	ivec4 rim_lo = ivec4(0);
 	ivec2 rim_d = ivec2(0);
+	// The texel step for a screen step right and down (sprite relief).
+	ivec2 tex_s = ivec2(1);
 	if ((fl & F_RECT) == 0) {
 		// A pixel is st sixteenths of a PS1 pixel with the corners taken f
 		// times finer (gpu.odin's scale_fine): whole for any scale k.
@@ -315,14 +413,15 @@ void main() {
 		}
 		ivec3 us = ivec3(P.c.y & 255, P.c.z & 255, P.c.w & 255);
 		ivec3 vs = ivec3((P.c.y >> 8) & 255, (P.c.z >> 8) & 255, (P.c.w >> 8) & 255);
-		if ((fl & F_RIM) != 0 && pc.u.rim > 0.0 && zpass == 0) {
+		if ((fl & F_RIM) != 0 && (pc.u.rim > 0.0 || pc.u.relief > 0.0) && zpass == 0) {
 			// The texel step toward the light on screen: u's and v's slope
 			// across the screen give which way the sprite's texels run.
 			ivec2 e1 = P.a.zw - P.a.xy, e2 = P.b.xy - P.a.xy;
 			float det = float(e1.x) * float(e2.y) - float(e2.x) * float(e1.y);
 			float dudx = (float(us.y - us.x) * float(e2.y) - float(us.z - us.x) * float(e1.y)) * det;
 			float dvdy = (float(e1.x) * float(vs.z - vs.x) - float(e2.x) * float(vs.y - vs.x)) * det;
-			rim_d = ivec2(pc.u.light_x < 0.0 ? -1 : 1, pc.u.light_y < 0.0 ? -1 : 1) * ivec2(dudx < 0.0 ? -1 : 1, dvdy < 0.0 ? -1 : 1);
+			tex_s = ivec2(dudx < 0.0 ? -1 : 1, dvdy < 0.0 ? -1 : 1);
+			rim_d = ivec2(pc.u.light_x < 0.0 ? -1 : 1, pc.u.light_y < 0.0 ? -1 : 1) * tex_s;
 			rim_lo = ivec4(min(us.x, min(us.y, us.z)), max(us.x, max(us.y, us.z)), min(vs.x, min(vs.y, vs.z)), max(vs.x, max(vs.y, vs.z)));
 		}
 		// Mapped with perspective, u and v come below.
@@ -412,6 +511,7 @@ void main() {
 		int ex16 = ((x << 4) + 8) / k;
 		if (P.w.x != 0) {
 			ex16 = P.w.y + int((int64_t(ex16 - P.w.y) * int64_t(P.w.x)) >> 16);
+			ex16 = clamp(ex16, P.w.w, P.w.z - 1);
 		}
 		u = P.a.z + ((ex16 >> 4) - P.a.x) * du;
 		v = P.a.w + ((y / k) - P.a.y) * dv;
@@ -421,7 +521,8 @@ void main() {
 		fv = dv < 0 ? 15 - fv : fv;
 		// A world sprite drawn as a rectangle: its rim over its texels'
 		// bounds (m.z, m.w; prim_queue's queue_rect), toward the light.
-		if ((fl & F_RIM) != 0 && pc.u.rim > 0.0 && zpass == 0) {
+		if ((fl & F_RIM) != 0 && (pc.u.rim > 0.0 || pc.u.relief > 0.0) && zpass == 0) {
+			tex_s = ivec2(du, dv);
 			rim_d = ivec2(pc.u.light_x < 0.0 ? -du : du, pc.u.light_y < 0.0 ? -dv : dv);
 			rim_lo = ivec4(P.m.z & 0xffff, P.m.z >> 16, P.m.w & 0xffff, P.m.w >> 16);
 		}
@@ -485,11 +586,14 @@ void main() {
 		}
 		if (zd > 0.0) {
 			uint key = uint(P.e.y) << 16;
-			zw = key | z_step(zd);
+			zw = key | z_step_w(zd, P.m.x);
 			uint s = z_at(xy);
 			uint d = s & 0xffffu;
 			bool sprite = (fl & F_Z_PLANE) != 0;
-			if (zpass == 0 && (s >> 16) == (key >> 16) &&
+			// A torch's shadow (z.w -2, e.x 2 up) often falls down the screen,
+			// before the sprite's plane: the ground there is nearer, so it
+			// is not tested (its own ground test below keeps it off walls).
+			if (zpass == 0 && (s >> 16) == (key >> 16) && !(P.z.w == -2.0 && P.e.x >= 2.0) &&
 				(zw & 0xffffu) > d + (sprite ? Z_BIAS_SPRITE : Z_BIAS) + ((fl & F_Z_EXACT) != 0 ? 0u : d >> Z_BIAS_SHIFT)) {
 				discard;
 			}
@@ -508,7 +612,14 @@ void main() {
 		float t = clamp((P.e.z - (float(y) + 0.5) * 16.0 / float(k)) / P.e.w, 0.0, 1.0);
 		// 5 x 5 taps (weights 1 2 3 2 1 across), 1 texel apart at the feet,
 		// 4 at the far end.
-		float rr = 1.0 + t * 3.0;
+		// A torch's (e.x 2 up): a sharper silhouette, darker, held to its end.
+		bool torch = P.e.x >= 2.0;
+		float sa = torch ? P.e.x - 2.0 : P.e.x;
+		// Never 0 for a torch: with rr 0 the 25 taps below all fall on the
+		// one texel, and the silhouette comes out as a hard-edged streak
+		// laid over the finished picture (it is drawn at the walk's end,
+		// without the depth test).
+		float rr = torch ? 0.7 + t * 1.5 : 1.0 + t * 3.0;
 		float o = 0.0;
 		for (int j = -2; j <= 2; j++) {
 			for (int i = -2; i <= 2; i++) {
@@ -520,19 +631,83 @@ void main() {
 			}
 		}
 		o /= 81.0;
-		float a = P.e.x * o * (1.0 - t * 0.7);
+		float a = torch ? min(sa * min(o * 1.8, 1.0) * (1.0 - t * 0.45), 0.92) : sa * o * (1.0 - t * 0.7);
+		// The sun's shadow where the ground is out of the sun (a roof, an
+		// arch over it): much weaker, the game's blob left to carry it.
+		// One place for the whole shadow (its feet: w.w the middle column,
+		// e.z the ground row) and three taps across, as a sprite's own
+		// sun_occ already takes it, and never the whole of it. A march per
+		// pixel answered differently from pixel to pixel and from one frame
+		// to the next -- on a stair, and wherever another character walked
+		// through the march's way, since a sprite lays its feet's depth over
+		// its whole silhouette -- and the shadow blinked.
+		if (!torch && a > 0.004 && pc.u.occ.x > 0.0) {
+			const float SOCC_SPREAD = 6.0, SOCC_MOST = 0.75;
+			vec2 fs = vec2(intBitsToFloat(P.w.w), P.e.z) / 16.0;
+			ivec2 fpx = clamp(ivec2(fs * float(k)), ivec2(0), ivec2(pc.u.size) - 1);
+			uint gw = z_at(fpx) >> 16, okey = floatBitsToUint(pc.u.occ_wide.z) >> 16;
+			// This walk's depths or a few walks before, the window sun_occ
+			// itself takes: the ground in front of a sprite is drawn after
+			// it, so asking for the exact key turned the whole thing on and
+			// off with the drawing order.
+			if (gw >= okey && gw - okey <= 4u) {
+				float zg = float(z_at(fpx) & 0xffffu) / 4.0;
+				vec2 sp0 = fs - vec2(P.h.yz);
+				float oc = (sun_occ(sp0 - vec2(SOCC_SPREAD, 0.0), zg, vec2(P.h.yz))
+					+ sun_occ(sp0, zg, vec2(P.h.yz))
+					+ sun_occ(sp0 + vec2(SOCC_SPREAD, 0.0), zg, vec2(P.h.yz))) / 3.0;
+				a *= 1.0 - SOCC_MOST * oc;
+			}
+		}
 		if (a <= 0.004) {
 			discard;
 		}
 		// Only on the ground: where the depth buffer has this walk's depth
 		// here and a few rows below (e.y its key), the ground comes nearer
 		// down the screen; a wall or a standing thing does not.
+		// A torch's, drawn at the walk's end: only over this walk's scene
+		// (not text or a panel drawn over it).
+		if (torch && P.e.y != 0.0 && (z_at(xy) >> 16) != uint(P.e.y)) {
+			discard;
+		}
 		if (P.e.y != 0.0 && zpass == 0) {
-			ivec2 b = ivec2(xy.x, min(xy.y + 3 * k, int(pc.u.size.y) - 1));
-			uint s0 = z_at(xy), s1 = z_at(b);
 			uint key = uint(P.e.y);
-			if (b.y > xy.y && (s0 >> 16) == key && (s1 >> 16) == key && (s1 & 0xffffu) >= (s0 & 0xffffu)) {
-				discard;
+			uint s0 = z_at(xy);
+			if ((s0 >> 16) == key) {
+				// One row, three PS1 pixels down, used to answer this on its
+				// own, and the depth steps are coarse: on a stair, where
+				// treads and risers follow one another down the screen, the
+				// answer turned over as the camera moved by a fraction of a
+				// pixel and the shadow blinked. Three rows apart vote, and
+				// the vote fades the shadow instead of cutting it, so the
+				// edge of the ground comes out soft and the picture steady.
+				// A row counts as a wall only when it is clearly farther,
+				// past the quarter-unit depth step: a bare >= called a tie a
+				// wall, and on a facade, whose depth hardly moves over three
+				// rows, the step rounded to equal in some bands of rows and
+				// not in others, leaving stripes that walked with the camera.
+				const uint WALL_MARGIN = 2u;
+				int wall = 0, seen = 0;
+				for (int r = 2; r <= 6; r += 2) {
+					ivec2 b = ivec2(xy.x, min(xy.y + r * k, int(pc.u.size.y) - 1));
+					if (b.y <= xy.y) {
+						continue;
+					}
+					uint s1 = z_at(b);
+					if ((s1 >> 16) != key) {
+						continue;
+					}
+					seen++;
+					if ((s1 & 0xffffu) >= (s0 & 0xffffu) + WALL_MARGIN) {
+						wall++;
+					}
+				}
+				if (seen > 0) {
+					a *= 1.0 - float(wall) / float(seen);
+					if (a <= 0.004) {
+						discard;
+					}
+				}
 			}
 		}
 		uint d0 = have ? dst : main_at(xy);
@@ -626,9 +801,14 @@ void main() {
 			discard;
 		}
 		if (packed) {
+			// A partly clear pixel of the picture over an opaque texel of the
+			// game (an upscaler's soft edge) blends with that texel, not with
+			// what is under it: a hole there let the canyon's backdrop show
+			// through its cliffs as blue streaks. Where the game's texel is
+			// clear the picture is not used (above).
 			uint pa = pe >> 24;
 			if (pa < 255u) {
-				rep_cov = float(pa) / 255.0;
+				pe = fade_mix(hi(tx) & 0xffffffu, pe & 0xffffffu, float(pa) / 255.0) & 0xffffffu | 0xff000000u;
 			}
 		} else if (tx == 0u) {
 			discard;
@@ -678,9 +858,16 @@ void main() {
 			uint cb = to8((int(t8 & 255u) * b) >> 7);
 			c = cr << 16 | cg << 8 | cb | t8 & HI_MASK;
 		}
+		// Lava (light.odin lava_hook): a bright warm texel of an opaque
+		// world face glows; it is not shaded.
+		float lava = 0.0;
+		if (pc.u.lava > 0.0 && !semi && (fl & (F_DEPTH | F_FLAT)) == F_DEPTH) {
+			vec3 tc = vec3(ivec3(int((t8 >> 16) & 255u), int((t8 >> 8) & 255u), int(t8 & 255u))) / 255.0;
+			lava = smoothstep(0.45, 0.75, tc.r) * (1.0 - smoothstep(0.7, 0.9, tc.g / max(tc.r, 1e-3))) * (1.0 - smoothstep(0.35, 0.55, tc.b / max(tc.r, 1e-3)));
+		}
 		// The scene light (light.odin): a world face shaded by its normal
 		// (Gpu_Prim.z.w), kept near its painted brightness on average.
-		if (pc.u.light > 0.0 && !semi && (fl & (F_DEPTH | F_FLAT)) == F_DEPTH && P.z.w > 0.0) {
+		if (pc.u.light > 0.0 && !semi && lava < 0.5 && (fl & (F_DEPTH | F_FLAT)) == F_DEPTH && P.z.w > 0.0) {
 			uint q = uint(P.z.w);
 			vec3 n = normalize(vec3(ivec3(int(q & 255u), int((q >> 8) & 255u), int((q >> 16) & 255u)) - 128));
 			vec3 L = normalize(vec3(pc.u.light_x, pc.u.light_y, pc.u.light_z));
@@ -689,11 +876,134 @@ void main() {
 			// light (d 0.9): the ground and tops keep their painted
 			// brightness, faces turned away go darker.
 			float f = mix(1.0, min((0.35 + 0.65 * d) / (0.35 + 0.65 * 0.9), 1.08), pc.u.light);
+			// Gentle slopes of the ground (mounds, dunes) are low polygons:
+			// shaded as walls they show as hard light and dark triangles.
+			f = mix(f, 1.0, 0.85 * smoothstep(0.7, 0.92, abs(n.y)));
 			// A touch warm where lit, cool in shade.
 			vec3 m = vec3(f) * mix(vec3(1.0), f > 0.97 ? vec3(1.03, 1.0, 0.95) : vec3(0.97, 0.99, 1.04), pc.u.light);
 			uint o = c & ~0xffffffu;
 			for (int i = 0; i < 3; i++) {
 				o |= to8(int(float((c >> (16 - 8 * i)) & 255u) * m[i] + 0.5)) << (16 - 8 * i);
+			}
+			c = o;
+		}
+		// Sprite relief (light.odin sprite_relief): the texel's normal guessed
+		// from the art, on screen (x right, y down, z toward the viewer):
+		// its distance to the sprite's clear edge each way (up to RELIEF_R
+		// texels) bends it outward near the edge, a dome; the brightness of
+		// its four neighbours adds the fine relief. Shaded by the sun over
+		// its value on a flat sprite, so the average stays.
+		// The sun blocked over this sprite pixel (sun_occ): its sun light
+		// (relief, rim) goes; torches and the lantern stay.
+		float socc = 0.0;
+		if ((fl & F_RIM) != 0 && pc.u.occ.x > 0.0 && !semi && zpass == 0) {
+			float zs = P.z.x > 0.0 ? P.z.x : z;
+			// One place for the whole part, so it is in the sun or out of it
+			// as one: a triangle's box (its quad's) across the middle, a
+			// third of the way down; a rectangle per pixel.
+			vec2 at = gl_FragCoord.xy / float(k);
+			if ((fl & F_RECT) == 0) {
+				vec2 lo = vec2(min(P.a.xy, min(P.a.zw, P.b.xy))) / 16.0;
+				vec2 hi = vec2(max(P.a.xy, max(P.a.zw, P.b.xy))) / 16.0;
+				at = vec2((lo.x + hi.x) * 0.5, mix(lo.y, hi.y, 0.35));
+				// A standing sprite (F_Z_PLANE): its feet's row (where its
+				// depth stops, w.z) is shared by its quads, so the place is
+				// taken from there, a body's height up: the whole character
+				// in or out as one.
+				float wa = intBitsToFloat(P.w.x);
+				if ((fl & F_Z_PLANE) != 0 && abs(wa) > 1e-12) {
+					float feet = (intBitsToFloat(P.w.z) - intBitsToFloat(P.w.y)) / wa + float(P.h.z);
+					if (feet > lo.y - 64.0 && feet < hi.y + 96.0) {
+						at.y = feet - 22.0;
+					}
+				}
+			}
+			// A penumbra: three points across the body (SOCC_SPREAD PS1
+			// pixels apart), so walking into the shade darkens in steps
+			// instead of at once.
+			const float SOCC_SPREAD = 6.0;
+			vec2 sp0 = at - vec2(P.h.yz);
+			socc = (sun_occ(sp0 - vec2(SOCC_SPREAD, 0.0), zs, vec2(P.h.yz)) + sun_occ(sp0, zs, vec2(P.h.yz)) + sun_occ(sp0 + vec2(SOCC_SPREAD, 0.0), zs, vec2(P.h.yz))) / 3.0;
+		}
+		// A sprite's black texels (a battler's painted shadow, drawn among
+		// its parts) take no light: relief, point lights and rim would turn
+		// the shadow grey.
+		float art_lit = 1.0;
+		if ((fl & F_RIM) != 0) {
+			art_lit = smoothstep(0.02, 0.08, (0.3 * float((c >> 16) & 255u) + 0.59 * float((c >> 8) & 255u) + 0.11 * float(c & 255u)) / 255.0);
+		}
+		vec3 rn = vec3(0.0, 0.0, 1.0);
+		bool relief_on = (fl & F_RIM) != 0 && pc.u.relief > 0.0 && !semi && zpass == 0;
+		if (relief_on) {
+			const int RELIEF_R = 4;
+			ivec2 dirs[4] = ivec2[4](ivec2(-tex_s.x, 0), ivec2(tex_s.x, 0), ivec2(0, -tex_s.y), ivec2(0, tex_s.y));
+			float dist[4];
+			float lumn[4];
+			for (int j = 0; j < 4; j++) {
+				dist[j] = float(RELIEF_R + 1);
+				lumn[j] = -1.0;
+				for (int s2 = 1; s2 <= RELIEF_R; s2++) {
+					ivec2 q = ivec2(u, v) + dirs[j] * s2;
+					// Past the quad's own texels is not the sprite's edge: a
+					// character is two quads stacked, and their shared side
+					// would show as a line across the body. Taken as solid.
+					bool out_ = q.x < rim_lo.x || q.x > rim_lo.y || q.y < rim_lo.z || q.y > rim_lo.w;
+					if (out_) {
+						break;
+					}
+					uint tq = texel(P, q.x, q.y);
+					if (s2 == 1 && tq != 0u) {
+						lumn[j] = (0.3 * float(tq & 31u) + 0.59 * float((tq >> 5) & 31u) + 0.11 * float((tq >> 10) & 31u)) / 31.0;
+					}
+					if (tq == 0u) {
+						dist[j] = float(s2);
+						break;
+					}
+				}
+			}
+			// The edge each way, 1 at the edge to 0 deep inside.
+			vec4 e = clamp((float(RELIEF_R + 1) - vec4(dist[0], dist[1], dist[2], dist[3])) / float(RELIEF_R), 0.0, 1.0);
+			vec2 nd = vec2(e.y - e.x, e.w - e.z);
+			// Brightness: a neighbour missing (clear) takes this texel's.
+			float l0 = (0.3 * float((c >> 16) & 255u) + 0.59 * float((c >> 8) & 255u) + 0.11 * float(c & 255u)) / 255.0;
+			for (int j = 0; j < 4; j++) {
+				lumn[j] = lumn[j] < 0.0 ? l0 : lumn[j];
+			}
+			vec2 ng = vec2(lumn[1] - lumn[0], lumn[3] - lumn[2]);
+			vec2 nxy = nd * 0.95 + ng * 0.45;
+			float m2 = min(dot(nxy, nxy), 0.81);
+			nxy *= m2 > 0.0 ? sqrt(m2 / max(dot(nxy, nxy), 1e-6)) : 1.0;
+			rn = vec3(nxy, sqrt(1.0 - min(dot(nxy, nxy), 0.81)));
+			// The light mostly across the picture plane, so the sides show.
+			vec3 L = normalize(vec3(pc.u.light_x, pc.u.light_y, abs(pc.u.light_z) * 0.5 + 0.15));
+			// Near the cave lantern its light turns the sprite instead:
+			// lit on the side toward it, the leader from the front.
+			float la = 0.0;
+			if (pc.u.lamp_scr.w > 0.0) {
+				vec2 lsp = gl_FragCoord.xy / float(k) - vec2(P.h.yz);
+				vec2 dl2 = pc.u.lamp_scr.xy - lsp;
+				float dd = length(dl2) / max(pc.u.lamp_scr.z, 1.0);
+				la = exp(-1.8 * dd * dd) * pc.u.lamp_scr.w;
+				vec3 Ll = normalize(vec3(dl2 / max(length(dl2), 6.0), 0.9));
+				L = normalize(mix(L, Ll, la));
+			}
+			// Never darker than the art: the side toward the light gets the
+			// light screened over it (warm white from the sun, the lantern's
+			// orange near it), most where it faces the light past a flat
+			// sprite and toward the dome's edge (rim-like), soft.
+			float d = max(dot(rn, L), 0.0);
+			float flat_d = L.z * mix(0.6, 0.35, la);
+			float facing = clamp((d - flat_d) / max(1.0 - flat_d, 0.05), 0.0, 1.0);
+			float edge = clamp(length(rn.xy) / 0.9, 0.0, 1.0);
+			float amt = facing * facing * (0.45 + 0.55 * edge) * 0.5 * pc.u.relief * art_lit;
+			vec3 lc = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.7, 0.38), la);
+			// In a cave no sun: only the lantern's light, by its reach.
+			if (pc.u.lamp_scr.w > 0.0) { amt = min(amt * la * 1.8, 0.75); } else { amt *= 1.0 - socc; }
+			uint o = c & ~0xffffffu;
+			for (int i = 0; i < 3; i++) {
+				float x = float((c >> (16 - 8 * i)) & 255u) / 255.0;
+				x = 1.0 - (1.0 - x) * (1.0 - lc[i] * amt);
+				o |= to8(int(x * 255.0 + 0.5)) << (16 - 8 * i);
 			}
 			c = o;
 		}
@@ -718,9 +1028,19 @@ void main() {
 				// light or away from it in view space.
 				float a = clamp(1.0 - length(sp - pc.u.pl_scr[i].xy) / pc.u.pl_scr[i].z, 0.0, 1.0);
 				float lam = (fl & F_RIM) != 0 ? 0.8 : 0.6;
+				// A relief sprite: turned toward the light on screen or away.
+				if (relief_on) {
+					vec2 dl2 = pc.u.pl_scr[i].xy - sp;
+					vec3 dl = normalize(vec3(dl2 / max(length(dl2), 1.0), 0.6));
+					lam = mix(lam, 0.8 * (0.3 + 0.9 * max(dot(rn, dl), 0.0)), pc.u.relief);
+				}
 				if (pl_face && pc.u.pl_pos[i].z > 0.0) {
 					vec3 dl = normalize(pc.u.pl_pos[i].xyz - p);
 					lam = 0.25 + 0.75 * max(dot(n, dl), 0.0);
+					// Scenery between the face and the light shades it.
+					if (a > 0.0) {
+						lam *= 1.0 - PL_SHADE * pl_occ(p, pc.u.pl_pos[i].xyz, vec2(P.h.yz));
+					}
 				}
 				add += pc.u.pl_col[i].rgb * (a * a * lam);
 			}
@@ -728,13 +1048,29 @@ void main() {
 			// Less where the pixel is bright already: a sprite inside a
 			// spell's own glow (a Flare pillar) is not driven to white.
 			float lum = (0.3 * float((c >> 16) & 255u) + 0.59 * float((c >> 8) & 255u) + 0.11 * float(c & 255u)) / 255.0;
-			add *= 1.0 - smoothstep(0.35, 0.9, lum);
+			add *= (1.0 - smoothstep(0.35, 0.9, lum)) * art_lit;
 			uint o = c & ~0xffffffu;
 			for (int i = 0; i < 3; i++) {
 				float ch = float((c >> (16 - 8 * i)) & 255u);
 				o |= to8(int(min(ch * (1.0 + add[i]) + add[i] * 40.0, max(ch, 235.0)) + 0.5)) << (16 - 8 * i);
 			}
 			c = o;
+		}
+		// Lava's glow: lit up from within (more red and orange than white),
+		// HI_GLOW so the post pass spares it the shadows and blooms it.
+		if (lava > 0.0) {
+			float e = lava * pc.u.lava;
+			vec3 gain = vec3(1.0 + 0.28 * e, 1.0 + 0.14 * e, 1.0);
+			vec3 lift = vec3(14.0, 4.0, 0.0) * e;
+			uint o = c & ~0xffffffu;
+			for (int i = 0; i < 3; i++) {
+				float ch = float((c >> (16 - 8 * i)) & 255u);
+				o |= to8(int(min(ch * gain[i] + lift[i], 255.0) + 0.5)) << (16 - 8 * i);
+			}
+			c = o;
+			if (lava > 0.8) {
+				c |= HI_GLOW;
+			}
 		}
 		// The sprite's rim (light.odin): a texel whose neighbour toward the
 		// light is clear (or past the sprite) is brightened.
@@ -744,21 +1080,53 @@ void main() {
 			float a = 0.0;
 			for (int s = 1; s <= 2; s++) {
 				ivec2 hn = ivec2(u + rim_d.x * s, v), vn = ivec2(u, v + rim_d.y * s);
-				bool hc = hn.x < rim_lo.x || hn.x > rim_lo.y || texel(P, hn.x, hn.y) == 0u;
-				bool vc = vn.y < rim_lo.z || vn.y > rim_lo.w || texel(P, vn.x, vn.y) == 0u;
+				// Past the quad's texels counts as solid (the seam between a
+				// character's two quads is not an edge).
+				bool hc = hn.x >= rim_lo.x && hn.x <= rim_lo.y && texel(P, hn.x, hn.y) == 0u;
+				bool vc = vn.y >= rim_lo.z && vn.y <= rim_lo.w && texel(P, vn.x, vn.y) == 0u;
 				float e = ((hc ? lx : 0.0) + (vc ? ly : 0.0)) / max(lx + ly, 1e-3);
 				a = max(a, s == 1 ? e : e * 0.5);
 			}
-			a *= 1.1 * pc.u.rim;
+			// rim > 1.5: the soft-light mode (vk_target.odin packs it as +2).
+			bool soft = pc.u.rim > 1.5;
+			a *= 1.1 * (soft ? pc.u.rim - 2.0 : pc.u.rim) * (1.0 - socc) * art_lit;
 			if (a > 0.0) {
 				uint o = c & ~0xffffffu;
 				vec3 lc = vec3(255.0, 246.0, 222.0);
 				for (int i = 0; i < 3; i++) {
 					float ch = float((c >> (16 - 8 * i)) & 255u);
-					o |= to8(int(ch + (lc[i] - ch) * a + 0.5)) << (16 - 8 * i);
+					float t = lc[i];
+					if (soft) {
+						// Soft light of the warm light colour over the texel:
+						// the art's hue stays, its lit edge brightens.
+						float bb = ch / 255.0, l = lc[i] / 255.0;
+						float d = bb <= 0.25 ? ((16.0 * bb - 12.0) * bb + 4.0) * bb : sqrt(bb);
+						float sl = l <= 0.5 ? bb - (1.0 - 2.0 * l) * bb * (1.0 - bb) : bb + (2.0 * l - 1.0) * (d - bb);
+						// Soft light alone is faint on mid tones: a little screen on top.
+						float sc = 1.0 - (1.0 - bb) * (1.0 - l * 0.5);
+						t = 255.0 * max(sl, sc);
+					}
+					o |= to8(int(ch + (t - ch) * a + 0.5)) << (16 - 8 * i);
 				}
 				c = o;
 			}
+		}
+		// Out of the sun the character is in shade, as the ground under a
+		// roof is: a little darker and cooler (at most SHADE_DARK off, a
+		// multiply, so the art's contrast stays), torches and the lantern
+		// already added.
+		if (socc > 0.0) {
+			const float SHADE_DARK = 0.2;
+			vec3 m = vec3(1.0) - socc * SHADE_DARK * vec3(1.0, 0.92, 0.75);
+			uint o = c & ~0xffffffu;
+			for (int i = 0; i < 3; i++) {
+				o |= to8(int(float((c >> (16 - 8 * i)) & 255u) * m[i] + 0.5)) << (16 - 8 * i);
+			}
+			c = o;
+		}
+		// BOF4_SUN_OCCL_DEBUG: sprite pixels out of the sun tinted magenta.
+		if (pc.u.occ_wide.y > 0.0 && socc > 0.0) {
+			c = (c & ~0xffffffu) | to8(int(255.0 * socc)) << 16 | to8(int(float((c >> 8) & 255u) * (1.0 - socc))) << 8 | to8(int(255.0 * socc));
 		}
 	} else {
 		c = to8(r) << 16 | to8(g) << 8 | to8(b);
@@ -769,7 +1137,7 @@ void main() {
 		precise float fw = ft * fog0.z;
 		int w = int(fw);
 		if (w > 0) {
-			uint o = c & HI_MASK;
+			uint o = c & ~0xffffffu;
 			for (int i = 0; i < 3; i++) {
 				int a = int((c >> (8 * i)) & 255u), b = int((fog_c >> (8 * i)) & 255u);
 				o |= uint((a * (256 - w) + b * w + 128) >> 8) << (8 * i);
@@ -790,8 +1158,13 @@ void main() {
 		}
 	}
 	if (semi) {
+		// What an additive texel adds: grey and not bright (dust puffs,
+		// running dust) is not a glow; fire, spells and sparks are.
+		ivec3 add = ivec3(int(c & 255u), int((c >> 8) & 255u), int((c >> 16) & 255u));
+		int amax = max(add.r, max(add.g, add.b)), amin = min(add.r, min(add.g, add.b));
+		bool glowing = amax - amin > 40 || amax > 200;
 		c = blend((P.m.x >> 2) & 3, dst, c);
-		if ((fl & F_GLOW) != 0 && ((P.m.x >> 2) & 3) == 1) {
+		if ((fl & F_GLOW) != 0 && ((P.m.x >> 2) & 3) == 1 && glowing) {
 			c |= HI_GLOW;
 		}
 	}
@@ -834,7 +1207,7 @@ void main() {
 	// Contact shadows' depth (vk_target.odin ao_key): the nearest solid
 	// pixel's full depth, as the depth buffer keeps it, for frame.comp.
 	if (pc.u.ao_key != 0u && !semi && alpha >= 1.0 && zk > 0.0) {
-		z_min(xy, pc.u.ao_key | z_step(zk));
+		z_min(xy, pc.u.ao_key | z_step_w(zk, P.m.x));
 	}
 	out_tag = (uint(P.m.x) >> 16) << 8 | ((uint(P.m.x) >> 8) & 255u);
 }

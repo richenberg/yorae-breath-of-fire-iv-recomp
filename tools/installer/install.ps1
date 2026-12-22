@@ -10,9 +10,9 @@
 # Run from the game's folder (its shortcut) it is the game's launcher: quick
 # settings written to bof4.ini, and Play.
 #
-# Behind the window: a background.jpg (or .png) next to this script, else
-# the game's key art from its Steam store page (Get-StoreArt), else an
-# original background painted here. The window follows
+# Look: warm black with an emblem on the right (emblem.png next to this
+# script, else one painted here); a background.jpg (or .png) next to it
+# replaces the backdrop. The window follows
 # Windows' language (Portuguese or English).
 #
 # Without a window (tests, scripts):
@@ -54,18 +54,23 @@ $PT = (Get-Culture).TwoLetterISOLanguageName -eq 'pt'
 function T($pt, $en) { if ($PT) { return $pt } return $en }
 
 # --- Look -----------------------------------------------------------------
+# Warm black, gold-edged fields, one glowing gold button, an emblem on the
+# right (emblem.png next to this script, else a painted one).
 $W = 1100
 $H = 640
-$C_Text = [Drawing.Color]::FromArgb(240, 236, 226)
-$C_Dim = [Drawing.Color]::FromArgb(176, 176, 186)
-$C_Gold = [Drawing.Color]::FromArgb(222, 180, 92)
+$X0 = 70
+$C_Text = [Drawing.Color]::FromArgb(236, 226, 206)
+$C_Dim = [Drawing.Color]::FromArgb(150, 140, 122)
+$C_Gold = [Drawing.Color]::FromArgb(214, 172, 88)
+$C_GoldHi = [Drawing.Color]::FromArgb(246, 214, 132)
 $C_Fire = [Drawing.Color]::FromArgb(232, 112, 40)
-$C_Card = [Drawing.Color]::FromArgb(150, 14, 16, 24)
-$C_Field = [Drawing.Color]::FromArgb(26, 28, 38)
+$C_Fill = [Drawing.Color]::FromArgb(52, 43, 22)
+$C_Btn = [Drawing.Color]::FromArgb(24, 19, 13)
+$C_BtnHot = [Drawing.Color]::FromArgb(58, 46, 24)
 
-# The project's fonts (port/assets/fonts), else Segoe UI.
+# The project's fonts (port/assets/fonts), else Windows' own.
 $fonts = New-Object Drawing.Text.PrivateFontCollection
-foreach ($f in @('CrimsonPro-MediumItalic.ttf', 'Mulish-SemiBold.ttf', 'Mulish-ExtraBold.ttf')) {
+foreach ($f in @('Mulish-SemiBold.ttf', 'Mulish-ExtraBold.ttf')) {
     $p = Join-Path $Assets "fonts\$f"
     if (Test-Path $p) { $fonts.AddFontFile($p) }
 }
@@ -73,85 +78,102 @@ function Get-Family($name, $fallback) {
     foreach ($fam in $fonts.Families) { if ($fam.Name -eq $name) { return $fam } }
     return New-Object Drawing.FontFamily($fallback)
 }
-$FamTitle = Get-Family 'Crimson Pro Medium' 'Georgia'
+$FamSerif = New-Object Drawing.FontFamily('Georgia')
 $FamBody = Get-Family 'Mulish SemiBold' 'Segoe UI'
 $FamBold = Get-Family 'Mulish ExtraBold' 'Segoe UI'
-$F_Title = New-Object Drawing.Font($FamTitle, 40, [Drawing.FontStyle]::Italic, [Drawing.GraphicsUnit]::Pixel)
-$F_Sub = New-Object Drawing.Font($FamBody, 15, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
-$F_Head = New-Object Drawing.Font($FamBold, 14, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
-$F_Body = New-Object Drawing.Font($FamBody, 13, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
-$F_Button = New-Object Drawing.Font($FamTitle, 30, [Drawing.FontStyle]::Italic, [Drawing.GraphicsUnit]::Pixel)
+function New-Font($fam, $px, $style = 'Regular') { New-Object Drawing.Font($fam, $px, [Drawing.FontStyle]$style, [Drawing.GraphicsUnit]::Pixel) }
+$F_Hero = New-Font $FamSerif 40
+$F_Sub = New-Font $FamBody 15
+$F_Label = New-Font $FamBody 15
+$F_Tag = New-Font $FamBold 13
+$F_Body = New-Font $FamBody 13
+$F_Field = New-Font $FamBody 15
+$F_Button = New-Font $FamSerif 20 'Bold'
+$F_Chrome = New-Font $FamBody 12
 
-# The game's key art, as its Steam store page shows it: fetched once (never
-# shipped with the project), kept in %LOCALAPPDATA%\BoF4Recomp; $null
-# without a connection.
-$StorePage = 'https://store.steampowered.com/app/4249150/'
-function Get-StoreArt {
-    $dir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'BoF4Recomp'
-    $file = Join-Path $dir 'store_art.jpg'
-    if (Test-Path $file) { return $file }
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $wc = New-Object Net.WebClient
-        $wc.Headers.Add('Cookie', 'birthtime=0; mature_content=1')
-        $html = $wc.DownloadString($StorePage + '?l=english')
-        $m = [regex]::Match($html, 'https://[^"\s]+/apps/4249150/[0-9a-f]+/capsule_616x353\.jpg')
-        if (-not $m.Success) { return $null }
-        New-Item -ItemType Directory -Force $dir | Out-Null
-        $wc.DownloadFile($m.Value, $file)
-        return $file
-    } catch {
-        return $null
-    }
-}
+# The gold button's place (its glow is painted into the background).
+$BtnW = 240
+$BtnH = 58
+$BtnRect = New-Object Drawing.Rectangle(([int]($X0 + 307 - $BtnW / 2)), 550, $BtnW, $BtnH)
 
-# The background: the player's own picture, or an original one painted here
-# (night blue to ember, a glow behind the flame), darkened toward the left
-# where the settings sit.
 function New-Background {
     $bmp = New-Object Drawing.Bitmap($W, $H)
     $g = [Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'
     $g.InterpolationMode = 'HighQualityBicubic'
+    $g.TextRenderingHint = 'AntiAliasGridFit'
+    $g.Clear([Drawing.Color]::FromArgb(11, 9, 7))
     $own = @('background.jpg', 'background.png') | ForEach-Object { Join-Path $Here $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $own) { $own = Get-StoreArt }
+    # The project's backgrounds (backgroundsgN.jpg): the installer always
+    # the first, the launcher one at random each time.
+    $set = $false
+    if (-not $own) {
+        $bgs = @(Get-ChildItem -Path (Join-Path $Here 'backgrounds') -Filter 'bg*.jpg' -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($bgs.Count -gt 0) {
+            $own = if ($GameMode) { ($bgs | Get-Random).FullName } else { $bgs[0].FullName }
+            $set = $true
+        }
+    }
     if ($own) {
         $img = [Drawing.Image]::FromFile($own)
         $s = [Math]::Max($W / $img.Width, $H / $img.Height)
         $iw = [int]($img.Width * $s); $ih = [int]($img.Height * $s)
         $g.DrawImage($img, [int](($W - $iw) / 2), [int](($H - $ih) / 2), $iw, $ih)
         $img.Dispose()
+        # The project's own are dark on the left already.
+        $a = if ($set) { 90 } else { 235 }
+        $shade = New-Object Drawing.Drawing2D.LinearGradientBrush((New-Object Drawing.Point(0, 0)), (New-Object Drawing.Point(720, 0)), [Drawing.Color]::FromArgb($a, 11, 9, 7), [Drawing.Color]::FromArgb(0, 11, 9, 7))
+        $g.FillRectangle($shade, 0, 0, 718, $H)
     } else {
-        $sky = New-Object Drawing.Drawing2D.LinearGradientBrush((New-Object Drawing.Point(0, 0)), (New-Object Drawing.Point(0, $H)), [Drawing.Color]::FromArgb(14, 20, 44), [Drawing.Color]::FromArgb(58, 24, 18))
-        $g.FillRectangle($sky, 0, 0, $W, $H)
+        # An ember glow on the right, where the emblem sits.
         $path = New-Object Drawing.Drawing2D.GraphicsPath
-        $path.AddEllipse(560, 40, 640, 640)
+        $path.AddEllipse(560, -120, 760, 880)
         $glow = New-Object Drawing.Drawing2D.PathGradientBrush($path)
-        $glow.CenterColor = [Drawing.Color]::FromArgb(150, 236, 120, 40)
-        $glow.SurroundColors = @([Drawing.Color]::FromArgb(0, 236, 120, 40))
+        $glow.CenterPoint = New-Object Drawing.PointF(950, 320)
+        $glow.CenterColor = [Drawing.Color]::FromArgb(60, 40, 12, 8)
+        $glow.SurroundColors = @([Drawing.Color]::FromArgb(0, 40, 12, 8))
         $g.FillPath($glow, $path)
-        # Embers.
+    }
+    $emblem = Join-Path $Here 'emblem.png'
+    if ($own) {
+        # The picture has its own emblem.
+    } elseif (Test-Path $emblem) {
+        $img = [Drawing.Image]::FromFile($emblem)
+        $s = [Math]::Min(400 / $img.Width, 400 / $img.Height)
+        $iw = [int]($img.Width * $s); $ih = [int]($img.Height * $s)
+        $g.DrawImage($img, [int](950 - $iw / 2), [int](320 - $ih / 2), $iw, $ih)
+        $img.Dispose()
+    } elseif (-not $own) {
+        # Painted emblem: a fire core, embers rising, a gold ring and "IV".
+        $core = New-Object Drawing.Drawing2D.GraphicsPath
+        $core.AddEllipse(820, 190, 260, 260)
+        $cb = New-Object Drawing.Drawing2D.PathGradientBrush($core)
+        $cb.CenterColor = [Drawing.Color]::FromArgb(200, 255, 170, 60)
+        $cb.SurroundColors = @([Drawing.Color]::FromArgb(0, 200, 70, 20))
+        $g.FillPath($cb, $core)
         $rnd = New-Object Random(4)
-        for ($i = 0; $i -lt 70; $i++) {
-            $x = 520 + $rnd.Next(560); $y = $rnd.Next($H); $r = 1 + $rnd.Next(3)
-            $a = 60 + $rnd.Next(150)
-            $ember = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb($a, 255, 190 - $rnd.Next(80), 90))
+        for ($i = 0; $i -lt 90; $i++) {
+            $x = 800 + $rnd.Next(300); $y = 60 + $rnd.Next(420); $r = 1 + $rnd.Next(3)
+            $d = [Math]::Abs($x - 950) / 150.0
+            $a = [int]([Math]::Max(0, 220 - 160 * $d) * ($rnd.NextDouble() * 0.8 + 0.2))
+            $ember = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb($a, 255, 200 - $rnd.Next(90), 80))
             $g.FillEllipse($ember, $x, $y, $r, $r)
         }
-        $flame = Join-Path $Assets 'icon\bof4.png'
-        if (Test-Path $flame) {
-            $img = [Drawing.Image]::FromFile($flame)
-            $g.DrawImage($img, (New-Object Drawing.Rectangle(690, 150, 380, 380)))
-            $img.Dispose()
-        }
+        $g.DrawEllipse((New-Object Drawing.Pen([Drawing.Color]::FromArgb(180, 214, 172, 88), 3)), 830, 200, 240, 240)
+        $g.DrawEllipse((New-Object Drawing.Pen([Drawing.Color]::FromArgb(90, 214, 172, 88), 1)), 818, 188, 264, 264)
+        $fmt = New-Object Drawing.StringFormat
+        $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
+        $iv = New-Object Drawing.Drawing2D.LinearGradientBrush((New-Object Drawing.Point(0, 250)), (New-Object Drawing.Point(0, 390)), [Drawing.Color]::FromArgb(255, 246, 222), $C_Gold)
+        $g.DrawString('IV', (New-Font $FamSerif 120 'Bold'), $iv, (New-Object Drawing.RectangleF(830, 206, 240, 240)), $fmt)
     }
-    $shade = New-Object Drawing.Drawing2D.LinearGradientBrush((New-Object Drawing.Point(0, 0)), (New-Object Drawing.Point(800, 0)), [Drawing.Color]::FromArgb(230, 8, 9, 14), [Drawing.Color]::FromArgb(0, 8, 9, 14))
-    $g.FillRectangle($shade, 0, 0, 798, $H)
-    $bottom = New-Object Drawing.Drawing2D.LinearGradientBrush((New-Object Drawing.Point(0, ($H - 162))), (New-Object Drawing.Point(0, ($H + 2))), [Drawing.Color]::FromArgb(0, 8, 9, 14), [Drawing.Color]::FromArgb(200, 8, 9, 14))
-    $g.FillRectangle($bottom, 0, $H - 160, $W, 160)
-    # A gold hairline round the edge.
-    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(140, 222, 180, 92), 2)
-    $g.DrawRectangle($pen, 1, 1, $W - 3, $H - 3)
+    # The gold button's glow.
+    for ($i = 14; $i -ge 1; $i--) {
+        $r = New-Object Drawing.Rectangle(($BtnRect.X - $i * 2), ($BtnRect.Y - $i * 2), ($BtnRect.Width + $i * 4), ($BtnRect.Height + $i * 4))
+        $b = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb([int](4 + (14 - $i) * 1.6), 255, 196, 80))
+        $g.FillRectangle($b, $r)
+    }
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(70, 214, 172, 88), 1)
+    $g.DrawRectangle($pen, 0, 0, $W - 1, $H - 1)
     $g.Dispose()
     return $bmp
 }
@@ -161,7 +183,7 @@ $form.Text = 'Breath of Fire IV'
 $form.FormBorderStyle = 'None'
 $form.ClientSize = New-Object Drawing.Size($W, $H)
 $form.StartPosition = 'CenterScreen'
-$form.BackColor = [Drawing.Color]::Black
+$form.BackColor = [Drawing.Color]::FromArgb(13, 11, 9)
 $form.BackgroundImage = New-Background
 $form.ForeColor = $C_Text
 $form.Font = $F_Body
@@ -209,66 +231,115 @@ function New-Flat($text, $x, $y, $w, $h, $back, $fore, $parent = $form) {
     $b.Cursor = [Windows.Forms.Cursors]::Hand
     # No focus rectangle on the flat buttons.
     $b.TabStop = $false
-    $b.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(0, 0, 0, 0)
     return $b
 }
 
-# The big button: a gold-edged ember plate with the word in the title font.
-function New-BigButton($text, $x, $y) {
-    $b = New-Flat $text $x $y 300 70 ([Drawing.Color]::Transparent) $C_Text
+# A dark button with a thin gold edge.
+function New-Outline($text, $x, $y, $w, $h = 36) {
+    $b = New-Flat $text $x $y $w $h $C_Btn $C_Text
+    $b.Font = $F_Field
+    $b.FlatAppearance.BorderSize = 1
+    $b.FlatAppearance.BorderColor = $C_Gold
+    $b.FlatAppearance.MouseOverBackColor = $C_BtnHot
+    $b.FlatAppearance.MouseDownBackColor = $C_Fill
+    return $b
+}
+
+# A text field: olive fill inside a gold edge.
+function New-Field($x, $y, $w) {
+    $frame = New-Control 'Panel' $x $y $w 36
+    $frame.BackColor = $C_Fill
+    $frame.Add_Paint({
+        param($s, $e)
+        $pen = New-Object Drawing.Pen($C_Gold, 2)
+        $e.Graphics.DrawRectangle($pen, 1, 1, $s.Width - 2, $s.Height - 2)
+    })
+    $box = New-Control 'TextBox' 12 9 ($w - 24) 20 $frame
+    $box.BorderStyle = 'None'
+    $box.BackColor = $C_Fill
+    $box.ForeColor = $C_Text
+    $box.Font = $F_Field
+    $frame.Add_Click({ $this.Controls[0].Focus() })
+    return $box
+}
+
+# A gold-edged square that toggles; its state is in .Tag.on.
+function New-Check($text, $x, $y, $on) {
+    $l = New-Control 'Label' $x $y 0 0
+    $l.AutoSize = $true
+    $l.Text = $text
+    $l.Font = $F_Label
+    $l.ForeColor = $C_Text
+    $l.BackColor = [Drawing.Color]::Transparent
+    $l.Padding = New-Object Windows.Forms.Padding(32, 3, 0, 3)
+    $l.Cursor = [Windows.Forms.Cursors]::Hand
+    $l.Tag = @{ on = $on }
+    $l.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = 'AntiAlias'
+        $top = [int](($s.Height - 22) / 2)
+        $box = New-Object Drawing.Rectangle(1, $top, 21, 21)
+        $g.FillRectangle((New-Object Drawing.SolidBrush($C_Fill)), $box)
+        $g.DrawRectangle((New-Object Drawing.Pen($C_Gold, 2)), $box)
+        if ($s.Tag.on) {
+            $pen = New-Object Drawing.Pen($C_GoldHi, 3)
+            $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round'
+            $g.DrawLines($pen, [Drawing.Point[]]@((New-Object Drawing.Point(6, ($top + 11))), (New-Object Drawing.Point(10, ($top + 15))), (New-Object Drawing.Point(17, ($top + 6)))))
+        }
+    })
+    $l.Add_Click({ $this.Tag.on = -not $this.Tag.on; $this.Invalidate() })
+    return $l
+}
+
+# The big button: a gold plate with the word in spaced serif capitals.
+function New-GoldButton($text) {
+    $b = New-Flat $text $BtnRect.X $BtnRect.Y $BtnRect.Width $BtnRect.Height $C_Gold ([Drawing.Color]::FromArgb(40, 28, 10))
     $b.Font = $F_Button
-    $b.FlatAppearance.MouseOverBackColor = [Drawing.Color]::Transparent
-    $b.FlatAppearance.MouseDownBackColor = [Drawing.Color]::Transparent
+    $b.FlatAppearance.MouseOverBackColor = $C_Gold
+    $b.FlatAppearance.MouseDownBackColor = $C_Gold
     $b.Add_Paint({
         param($s, $e)
         $g = $e.Graphics
         $g.SmoothingMode = 'AntiAlias'
         $g.TextRenderingHint = 'AntiAliasGridFit'
-        $r = New-Object Drawing.Rectangle(1, 1, ($s.Width - 3), ($s.Height - 3))
+        $r = New-Object Drawing.Rectangle(0, 0, $s.Width, $s.Height)
         $hot = $s.ClientRectangle.Contains($s.PointToClient([Windows.Forms.Cursor]::Position)) -and $s.Enabled
-        $top = if ($hot) { [Drawing.Color]::FromArgb(250, 150, 60) } else { [Drawing.Color]::FromArgb(226, 104, 36) }
-        $bot = if ($hot) { [Drawing.Color]::FromArgb(176, 52, 20) } else { [Drawing.Color]::FromArgb(140, 36, 16) }
-        if (-not $s.Enabled) { $top = [Drawing.Color]::FromArgb(90, 90, 96); $bot = [Drawing.Color]::FromArgb(50, 50, 56) }
-        $fill = New-Object Drawing.Drawing2D.LinearGradientBrush($r, $top, $bot, 90)
-        $g.FillRectangle($fill, $r)
-        $g.DrawRectangle((New-Object Drawing.Pen($C_Gold, 2)), $r)
+        $top = if ($hot) { [Drawing.Color]::FromArgb(255, 236, 160) } else { [Drawing.Color]::FromArgb(246, 218, 128) }
+        $bot = if ($hot) { [Drawing.Color]::FromArgb(222, 166, 58) } else { [Drawing.Color]::FromArgb(196, 142, 44) }
+        if (-not $s.Enabled) { $top = [Drawing.Color]::FromArgb(110, 100, 84); $bot = [Drawing.Color]::FromArgb(70, 62, 50) }
+        $g.FillRectangle((New-Object Drawing.Drawing2D.LinearGradientBrush($r, $top, $bot, 90)), $r)
+        $g.DrawRectangle((New-Object Drawing.Pen([Drawing.Color]::FromArgb(255, 244, 200), 1)), 0, 0, $s.Width - 1, $s.Height - 1)
+        $g.DrawRectangle((New-Object Drawing.Pen([Drawing.Color]::FromArgb(120, 120, 80, 20), 1)), 3, 3, $s.Width - 7, $s.Height - 7)
+        $word = ($s.Text.ToUpper().ToCharArray() -join [char]0x200A)
         $fmt = New-Object Drawing.StringFormat
-        $fmt.Alignment = 'Center'
-        $fmt.LineAlignment = 'Center'
-        $g.DrawString($s.Text, $s.Font, (New-Object Drawing.SolidBrush([Drawing.Color]::White)), [Drawing.RectangleF]$r, $fmt)
+        $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
+        $g.DrawString($word, $s.Font, (New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(44, 30, 10))), [Drawing.RectangleF]$r, $fmt)
     })
     $b.Add_MouseEnter({ $this.Invalidate() })
     $b.Add_MouseLeave({ $this.Invalidate() })
     return $b
 }
 
-# Title, line under it, window buttons.
-New-Label 'Breath of Fire IV' 40 28 $F_Title $C_Text | Out-Null
-$subText = if ($GameMode) { T 'Recompilado para PC' 'Recompiled for PC' } else { T 'Recompilado para PC  ·  Instalação' 'Recompiled for PC  ·  Setup' }
-New-Label $subText 44 86 $F_Sub $C_Gold | Out-Null
-$hair = New-Control 'Panel' 44 112 300 1
-$hair.BackColor = $C_Gold
-$min = New-Flat '–' ($W - 92) 8 40 32 ([Drawing.Color]::Transparent) $C_Text
-$min.Font = New-Object Drawing.Font('Segoe UI', 14)
-$min.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(60, 255, 255, 255)
+# Window chrome: the name top left, minimize and close.
+$chrome = if ($GameMode) { T 'BREATH OF FIRE IV  ·  RECOMPILADO PARA PC' 'BREATH OF FIRE IV  ·  RECOMPILED FOR PC' } else { T 'BREATH OF FIRE IV  ·  INSTALAÇÃO' 'BREATH OF FIRE IV  ·  SETUP' }
+New-Label $chrome 22 14 $F_Chrome $C_Dim | Out-Null
+$min = New-Flat '–' ($W - 92) 6 40 30 ([Drawing.Color]::Transparent) $C_Dim
+$min.Font = New-Object Drawing.Font('Segoe UI', 12)
+$min.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(40, 255, 255, 255)
 $min.Add_Click({ $form.WindowState = 'Minimized' })
-$close = New-Flat '×' ($W - 50) 8 40 32 ([Drawing.Color]::Transparent) $C_Text
-$close.Font = New-Object Drawing.Font('Segoe UI', 15)
+$close = New-Flat '×' ($W - 50) 6 40 30 ([Drawing.Color]::Transparent) $C_Dim
+$close.Font = New-Object Drawing.Font('Segoe UI', 14)
 $close.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(200, 200, 50, 40)
 $close.Add_Click({ $form.Close() })
 
-function New-Card($y, $h) {
-    $card = New-Control 'Panel' 40 $y 640 $h
-    $card.BackColor = $C_Card
-    $card.Add_MouseDown($drag)
-    return $card
-}
-
-function Style-Box($box) {
-    $box.BackColor = $C_Field
-    $box.ForeColor = $C_Text
-    $box.BorderStyle = 'FixedSingle'
-    $box.Font = $F_Body
+# The page head: a small gold tag with a line, the greeting, one line under it.
+function New-Head($tag, $hero, $sub) {
+    $line = New-Control 'Panel' $X0 66 26 1
+    $line.BackColor = $C_Gold
+    New-Label $tag ($X0 + 36) 58 $F_Tag $C_Gold | Out-Null
+    New-Label $hero ($X0 - 3) 84 $F_Hero $C_Text | Out-Null
+    New-Label $sub $X0 140 $F_Sub $C_Text | Out-Null
 }
 
 # --- bof4.ini -------------------------------------------------------------
@@ -311,34 +382,38 @@ function Set-Ini($path, $section, $pairs) {
 
 # --- The game's launcher --------------------------------------------------
 function Show-Launcher {
-    $card = New-Card 150 330
+    New-Head (T 'JOGAR' 'PLAY') (T 'Bem-vindo de volta, herói.' 'Welcome back, hero.') (T 'Ajustes rápidos. Todas as outras opções ficam no Painel do jogo: aperte F1.' 'Quick settings. Every other option is in the game''s panel: press F1.')
     $rows = @(
         @{ label = (T 'Tela cheia' 'Fullscreen'); section = 'window'; key = 'fullscreen'; items = @(@('true', (T 'Sim' 'Yes')), @('false', (T 'Não' 'No'))); def = 'false' },
         @{ label = (T 'Proporção' 'Aspect ratio'); section = 'window'; key = 'aspect'; items = @(@('monitor', (T 'A do monitor' 'Monitor''s')), @('4:3', '4:3'), @('16:10', '16:10'), @('16:9', '16:9'), @('21:9', '21:9'), @('32:9', '32:9')); def = '4:3' },
         @{ label = (T 'Widescreen no 3D' 'Widescreen 3D'); section = 'window'; key = 'widescreen'; items = @(@('true', (T 'Ligado' 'On')), @('false', (T 'Desligado' 'Off'))); def = 'false' },
-        @{ label = (T 'Detalhe' 'Detail'); section = 'window'; key = 'detail'; items = @(@('1', '1x'), @('2', '2x'), @('4', '4x')); def = '4' },
+        @{ label = (T 'Escala de resolução' 'Resolution scale'); section = 'window'; key = 'detail'; items = @(@('1', '1x'), @('2', '2x'), @('4', '4x')); def = '4' },
         @{ label = (T 'Idioma do jogo' 'Game language'); section = 'text'; key = 'game_language'; items = @(@('en', 'English'), @('pt', 'Português')); def = 'en' },
         @{ label = (T 'Idioma do Painel' 'Panel language'); section = 'ui'; key = 'language'; items = @(@('en', 'English'), @('pt', 'Português')); def = 'en' }
     )
-    $y = 18
+    $y = 186
     foreach ($r in $rows) {
-        New-Label $r.label 20 ($y + 4) $F_Head $C_Text $card | Out-Null
+        New-Label $r.label $X0 ($y + 7) $F_Label $C_Text | Out-Null
         # A selector: the value between two arrows that step through the
         # choices, each step written to bof4.ini at once.
         $now = Get-Ini $r.section $r.key $r.def
         $pick = 0
         for ($i = 0; $i -lt $r.items.Count; $i++) { if ($r.items[$i][0] -eq $now) { $pick = $i } }
-        $value = New-Control 'Label' 410 $y 180 28 $card
+        $value = New-Control 'Label' ($X0 + 380) $y 180 34
         $value.TextAlign = 'MiddleCenter'
-        $value.Font = $F_Head
-        $value.ForeColor = $C_Gold
-        $value.BackColor = [Drawing.Color]::FromArgb(120, 26, 28, 38)
+        $value.Font = $F_Field
+        $value.ForeColor = $C_GoldHi
+        $value.BackColor = $C_Fill
         $value.Text = $r.items[$pick][1]
+        $value.Add_Paint({
+            param($s, $e)
+            $e.Graphics.DrawRectangle((New-Object Drawing.Pen($C_Gold, 2)), 1, 1, $s.Width - 2, $s.Height - 2)
+        })
         $state = @{ row = $r; at = $pick; label = $value }
         foreach ($dir in @(-1, 1)) {
-            $arrow = New-Flat ($(if ($dir -lt 0) { '‹' } else { '›' })) ($(if ($dir -lt 0) { 376 } else { 592 })) $y 30 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $card
+            $ax = if ($dir -lt 0) { $X0 + 340 } else { $X0 + 566 }
+            $arrow = New-Outline ($(if ($dir -lt 0) { '‹' } else { '›' })) $ax $y 34 34
             $arrow.Font = New-Object Drawing.Font('Segoe UI', 13, [Drawing.FontStyle]::Bold)
-            $arrow.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(130, 222, 180, 92)
             $arrow.Tag = @{ state = $state; dir = $dir }
             $arrow.Add_Click({
                 $st = $this.Tag.state
@@ -350,14 +425,11 @@ function Show-Launcher {
                 Set-Ini $IniPath $st.row.section $pairs
             })
         }
-        $line = New-Control 'Panel' 20 ($y + 40) 600 1 $card
-        $line.BackColor = [Drawing.Color]::FromArgb(50, 222, 180, 92)
-        $y += 52
+        $y += 48
     }
-    New-Label (T 'Todas as outras opções ficam no Painel do jogo: aperte F1.' 'Every other option is in the game''s panel: press F1.') 42 494 $F_Body $C_Dim | Out-Null
-    $import = New-Flat (T 'Importar saves (GOG ou emulador)' 'Import saves (GOG or emulator)') 40 524 300 32 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text
+    $import = New-Outline (T 'Importar saves (GOG ou emulador)' 'Import saves (GOG or emulator)') $X0 ($y + 10) 300
     $import.Add_Click({ Import-Saves })
-    $play = New-BigButton (T 'Jogar' 'Play') ($W - 340) ($H - 110)
+    $play = New-GoldButton (T 'Jogar' 'Play')
     $play.Add_Click({
         Start-Process -FilePath (Join-Path $Port 'bof4.exe') -WorkingDirectory $Port
         $form.Close()
@@ -416,8 +488,13 @@ function Say($text) {
     }
 }
 
-function Step($n, $text) {
+function Set-Bar($n) {
     $script:bar.Value = [Math]::Min($n, $script:bar.Maximum)
+    if ($script:barFill) { $script:barFill.Width = [int](($W - 2) * $script:bar.Value / $script:bar.Maximum) }
+}
+
+function Step($n, $text) {
+    Set-Bar $n
     $script:status.Text = ((T 'Etapa ' 'Step ') + "$n / 6  ·  $text")
     Say ''
     Say "== $text"
@@ -618,7 +695,9 @@ function Copy-Game($to) {
     $tools = Join-Path $Root 'tools\bof4tools.exe'
     if (Test-Path $tools) { Copy-Item -LiteralPath $tools -Destination $to -Force }
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $to 'launcher.ps1') -Force
-    foreach ($bg in @('background.jpg', 'background.png')) {
+    $bgDir = Join-Path $Here 'backgrounds'
+    if (Test-Path $bgDir) { Copy-Item -LiteralPath $bgDir -Destination $to -Recurse -Force }
+    foreach ($bg in @('background.jpg', 'background.png', 'emblem.png')) {
         $p = Join-Path $Here $bg
         if (Test-Path $p) { Copy-Item -LiteralPath $p -Destination $to -Force }
     }
@@ -638,9 +717,13 @@ function New-Shortcuts($game, $make) {
     $exe = New-LauncherExe $game
     if (-not $exe) { $exe = Join-Path $game 'bof4.exe' }
     Say "launcher: $exe"
-    if (-not $make) { return }
+    # $make: $true/$false for both, or @{ desktop; start }.
+    if ($make -is [hashtable]) { $desk = $make.desktop; $start = $make.start } else { $desk = $make; $start = $make }
+    $dirs = @()
+    if ($desk) { $dirs += [Environment]::GetFolderPath('Desktop') }
+    if ($start) { $dirs += [Environment]::GetFolderPath('Programs') }
     $shell = New-Object -ComObject WScript.Shell
-    foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+    foreach ($dir in $dirs) {
         $lnk = $shell.CreateShortcut((Join-Path $dir 'Breath of Fire IV.lnk'))
         $lnk.TargetPath = $exe
         $lnk.WorkingDirectory = $game
@@ -664,77 +747,84 @@ function Install-All($cueFile, $gogDir, $dest, $shortcuts, $patcher = '', $jp = 
 }
 
 function Show-Installer {
-    New-Label (T 'Use a sua própria cópia do jogo. Nada do jogo é baixado ou distribuído:' 'Use your own copy of the game. Nothing of the game is downloaded or distributed:') 44 128 $F_Body $C_Dim | Out-Null
-    New-Label (T 'tudo é gerado no seu computador.' 'everything is made on your computer.') 44 146 $F_Body $C_Dim | Out-Null
-    $script:card = New-Card 170 330
-    $field = {
-        param($y, $title, $hint, $browse)
-        New-Label $title 20 $y $F_Head $C_Text $script:card | Out-Null
-        New-Label $hint 20 ($y + 22) $F_Body $C_Dim $script:card | Out-Null
-        $box = New-Control 'TextBox' 20 ($y + 42) 480 26 $script:card
-        Style-Box $box
-        $b = New-Flat (T 'Procurar' 'Browse') 510 ($y + 41) 110 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
+    New-Head (T 'I - INSTALAÇÃO' 'I - INSTALL') (T 'Bem-vindo, herói.' 'Welcome, hero.') (T 'Este instalador recompila o Breath of Fire IV no seu PC. Use a sua própria cópia do jogo.' 'This installer rebuilds Breath of Fire IV on your PC. Use your own copy of the game.')
+    $row = {
+        param($y, $title, $browse)
+        New-Label $title $X0 $y $F_Label $C_Text | Out-Null
+        $box = New-Field $X0 ($y + 24) 500
+        $b = New-Outline (T 'Procurar' 'Browse') ($X0 + 510) ($y + 24) 104
         $b.Add_Click($browse)
         return $box
     }
-    $script:cue = & $field 16 (T 'Imagem do disco' 'Disc image') (T 'O .cue da versão americana (SLUS-01324), com as duas faixas .bin.' 'The US release''s .cue (SLUS-01324), with both .bin tracks.') {
+    $script:cue = & $row 172 (T 'Imagem do disco (.cue da versão americana, SLUS-01324):' 'Disc image (the US release''s .cue, SLUS-01324):') {
         $d = New-Object Windows.Forms.OpenFileDialog
         $d.Filter = (T 'Imagem de disco (*.cue)|*.cue' 'Disc image (*.cue)|*.cue')
         if ($d.ShowDialog() -eq 'OK') { $script:cue.Text = $d.FileName }
     }
-    $script:gog = & $field 86 (T 'Versão GOG (opcional)' 'GOG release (optional)') (T 'Para tocar a trilha sonora da versão de PC.' 'To play the PC release''s soundtrack.') {
+    $script:gog = & $row 242 (T 'Pasta do GOG (opcional, trilha da versão de PC):' 'GOG folder (optional, the PC release''s soundtrack):') {
         $d = New-Object Windows.Forms.FolderBrowserDialog
         if ($d.ShowDialog() -eq 'OK') { $script:gog.Text = $d.SelectedPath }
     }
-    $script:dest = & $field 156 (T 'Onde instalar' 'Install to') (T 'A pasta do jogo, das configurações e dos saves.' 'The game''s folder, with its settings and saves.') {
+    $script:dest = & $row 312 (T 'Diretório de instalação:' 'Install folder:') {
         $d = New-Object Windows.Forms.FolderBrowserDialog
         if ($d.ShowDialog() -eq 'OK') { $script:dest.Text = Join-Path $d.SelectedPath 'Breath of Fire IV' }
     }
+    # Free space on the chosen drive.
+    $script:space = New-Label '' $X0 376 $F_Body $C_Dim
+    $script:dest.Add_TextChanged({
+        $t = (T 'O jogo ocupa cerca de 50 MB.' 'The game takes about 50 MB.')
+        try {
+            $q = [IO.Path]::GetPathRoot($script:dest.Text)
+            if ($q) {
+                $free = [Math]::Round((New-Object IO.DriveInfo($q)).AvailableFreeSpace / 1GB)
+                $t += ' ' + (T "$q tem $free GB livres." "$q has $free GB free.")
+            }
+        } catch {}
+        $script:space.Text = $t
+    })
     $script:dest.Text = $DefaultInstall
     # The censored scenes: the player's patcher folder, and the Japanese
     # disc for the third scene.
-    New-Label (T 'Cenas sem censura (opcional)' 'Uncensored scenes (optional)') 20 226 $F_Head $C_Text $script:card | Out-Null
-    New-Label (T 'A pasta do patcher "Breath of Fire IV Uncensored" v1.12; a ISO japonesa (Track 1) libera a 3ª cena.' 'The "Breath of Fire IV Uncensored" v1.12 patcher''s folder; the Japanese disc (Track 1) adds the third scene.') 20 248 $F_Body $C_Dim $script:card | Out-Null
-    $script:patchBox = New-Control 'TextBox' 20 270 210 26 $script:card
-    Style-Box $script:patchBox
-    $pb = New-Flat (T 'Patcher' 'Patcher') 236 269 80 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
+    New-Label (T 'Cenas sem censura (opcional): pasta do patcher v1.12 e, para a 3ª cena, a ISO japonesa (Track 1).' 'Uncensored scenes (optional): the v1.12 patcher''s folder and, for the third scene, the Japanese disc (Track 1).') $X0 404 $F_Body $C_Text | Out-Null
+    $script:patchBox = New-Field $X0 426 220
+    $pb = New-Outline 'Patcher' ($X0 + 226) 426 84
     $pb.Add_Click({
         $d = New-Object Windows.Forms.FolderBrowserDialog
         if ($d.ShowDialog() -eq 'OK') { $script:patchBox.Text = $d.SelectedPath }
     })
-    $script:jpBox = New-Control 'TextBox' 326 270 210 26 $script:card
-    Style-Box $script:jpBox
-    $jb = New-Flat (T 'ISO JP' 'JP disc') 542 269 78 28 ([Drawing.Color]::FromArgb(60, 222, 180, 92)) $C_Text $script:card
+    $script:jpBox = New-Field ($X0 + 320) 426 200
+    $jb = New-Outline (T 'ISO JP' 'JP disc') ($X0 + 526) 426 88
     $jb.Add_Click({
         $d = New-Object Windows.Forms.OpenFileDialog
         $d.Filter = (T 'Faixa 1 do disco japonês (*.bin)|*.bin' 'Japanese disc Track 1 (*.bin)|*.bin')
         if ($d.ShowDialog() -eq 'OK') { $script:jpBox.Text = $d.FileName }
     })
-    $script:short = New-Control 'CheckBox' 42 510 0 0
-    $script:short.AutoSize = $true
-    $script:short.BackColor = [Drawing.Color]::Transparent
-    $script:short.Text = (T 'Criar atalhos na Área de Trabalho e no Menu Iniciar' 'Create Desktop and Start menu shortcuts')
-    $script:short.Checked = $true
-    $script:status = New-Label '' 42 548 $F_Head $C_Text
-    $script:bar = New-Control 'ProgressBar' 42 576 640 8
+    $script:desk = New-Check (T 'Criar ícone na área de trabalho' 'Create a desktop icon') ($X0 - 2) 476 $true
+    $script:startm = New-Check (T 'Adicionar ao menu Iniciar' 'Add to the Start menu') ($X0 - 2) 508 $true
+    $script:status = New-Label '' $X0 616 $F_Body $C_Text
+    $script:bar = New-Object Windows.Forms.ProgressBar
     $script:bar.Maximum = 6
-    $details = New-Flat (T 'Detalhes' 'Details') 42 596 100 24 ([Drawing.Color]::Transparent) $C_Dim
-    $script:log = New-Control 'TextBox' 720 130 340 360
+    $script:barFill = New-Control 'Panel' 1 ($H - 4) 1 3
+    $script:barFill.Width = 0
+    $script:barFill.BackColor = $C_Gold
+    $details = New-Flat (T 'Detalhes' 'Details') ($X0 + 524) 610 90 24 ([Drawing.Color]::Transparent) $C_Dim
+    $details.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(30, 255, 255, 255)
+    $script:log = New-Control 'TextBox' 720 130 350 400
     $script:log.Multiline = $true
     $script:log.ScrollBars = 'Vertical'
     $script:log.ReadOnly = $true
-    $script:log.BackColor = [Drawing.Color]::FromArgb(12, 13, 17)
+    $script:log.BackColor = [Drawing.Color]::FromArgb(16, 13, 10)
     $script:log.ForeColor = $C_Dim
     $script:log.BorderStyle = 'None'
     $script:log.Font = New-Object Drawing.Font('Consolas', 8.5)
     $script:log.Visible = $false
     $details.Add_Click({ $script:log.Visible = -not $script:log.Visible })
-    $go = New-BigButton (T 'Instalar' 'Install') ($W - 340) ($H - 110)
+    $go = New-GoldButton (T 'Instalar' 'Install')
     $go.Add_Click({
         $this.Enabled = $false
         try {
-            $game = Install-All $script:cue.Text.Trim() $script:gog.Text.Trim() $script:dest.Text.Trim() $script:short.Checked $script:patchBox.Text.Trim() $script:jpBox.Text.Trim()
-            $script:bar.Value = $script:bar.Maximum
+            $game = Install-All $script:cue.Text.Trim() $script:gog.Text.Trim() $script:dest.Text.Trim() @{ desktop = $script:desk.Tag.on; start = $script:startm.Tag.on } $script:patchBox.Text.Trim() $script:jpBox.Text.Trim()
+            Set-Bar $script:bar.Maximum
             $script:status.Text = (T 'Pronto! O jogo está instalado.' 'Done! The game is installed.')
             $script:status.ForeColor = $C_Gold
             Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$(Join-Path $game 'launcher.ps1')`"" -WindowStyle Hidden

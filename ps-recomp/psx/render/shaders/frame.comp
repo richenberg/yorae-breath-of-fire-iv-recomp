@@ -10,6 +10,12 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 #include "frame_pc.glsl"
 shared bool lit;
+// The outer bands' sums in this group (frame.comp end, vk_target's FRAME_LIT_WORDS).
+shared uint band_sum[10];
+// Water reflections searched once a WATER_BLOCK square of pixels (its top
+// left one), shared with the rest: q, s and the outcome (water_found).
+const int WATER_BLOCK = 2;
+shared vec4 water_blk[(16 / WATER_BLOCK) * (16 / WATER_BLOCK)];
 // Contact shadows: the disc's radius (PS1 pixels), the crease (depth
 // steps) that shades in full, the most a pixel darkens at full strength.
 const float AO_R = 6.0, AO_Z = 6000.0, AO_MIN = 0.002, AO_FULL = 0.012, AO_FAR = 0.03, AO_MOST = 1.0;
@@ -47,7 +53,20 @@ float depth_at(ivec2 q) {
 	q -= s * ivec2(floor(vec2(q) / vec2(s)));
 	q = clamp(q, ivec2(0), s - 1);
 	uint w = pc.z.v[q.y * s.x + q.x];
-	return uint(int(w >> 16) - pc.u.size_k.w) <= 3u ? float(w & 0xffffu) * 0.25 : 0.0;
+	return uint(int(w >> 16) - pc.u.size_k.w) <= 3u ? float(w & 0xfffeu) * 0.25 : 0.0;
+}
+
+// Whether target pixel q is a water face's (water.odin, its depth word's
+// lowest bit): 1 yes, 0 no, -1 not known (no depth there).
+int water_mark(ivec2 q) {
+	ivec2 s = pc.u.size_k.xy;
+	q -= s * ivec2(floor(vec2(q) / vec2(s)));
+	q = clamp(q, ivec2(0), s - 1);
+	uint w = pc.z.v[q.y * s.x + q.x];
+	if (uint(int(w >> 16) - pc.u.size_k.w) > 3u || (w & 0xfffeu) == 0u) {
+		return -1;
+	}
+	return int(w & 1u);
 }
 
 // Contact shadow at target pixel q (colour c, scale k, strength s in
@@ -92,19 +111,717 @@ uint contact(ivec2 q, uint c, int k, int s) {
 	return c & 0xff000000u | pack(ivec3(v + 0.5));
 }
 
+// Heat haze (rays.w, 256ths): area pixel p's own pixel, or with the haze
+// one nudged by an animated wave (time t, seconds), at most HAZE_PX PS1
+// pixels, more toward the top of the area and the far end of the scene
+// (its depth step). Only scene pixels (with depth) move, and only onto
+// other scene pixels, so text, menus and the sprites keep still.
+const float HAZE_PX = 1.6, HAZE_MID = 0.12;
+uint hazed(ivec2 p, int k, float t) {
+	ivec2 q = pc.u.area.xy + p;
+	uint c = rgb_at(q);
+	int z = int(c >> 25 & 63u);
+	if (pc.u.rays.w <= 0 || z == 0) {
+		return c;
+	}
+	float top = 1.0 - float(p.y) / float(pc.u.area.w);
+	// The depth step saturates far into the field's scenes (z > 4032), so
+	// the height on screen leads and the depth only scales it.
+	float w = (0.25 + 0.75 * top * top) * (0.5 + 0.5 * float(z) / 63.0);
+	// Much fainter in the middle of the screen (where the party stands):
+	// HAZE_MID there, growing to full toward the edges.
+	vec2 e = (vec2(p) + 0.5) / vec2(pc.u.area.zw) * 2.0 - 1.0;
+	w *= mix(HAZE_MID, 1.0, smoothstep(0.0, 1.0, length(e) / 1.2));
+	vec2 f = vec2(p) / float(k);
+	float a = sin(f.y * 0.45 + t * 3.3 + 2.0 * sin(f.x * 0.07 + t * 1.1)) + 0.5 * sin(f.y * 1.3 - t * 5.1 + f.x * 0.05);
+	float b = sin(f.x * 0.21 + t * 2.4 + f.y * 0.11);
+	vec2 o = vec2(a * 0.67, b * 0.25) * HAZE_PX * w * float(pc.u.rays.w) / 256.0 * float(k);
+	ivec2 d = ivec2(round(o));
+	if (d == ivec2(0)) {
+		return c;
+	}
+	uint m = rgb_at(q + d);
+	return (m >> 25 & 63u) != 0u ? m : c;
+}
+
+// God rays (rays.x, 256ths): light added along the line from area pixel p
+// toward the origin rays.yz, gathered from the scene's bright pixels (with
+// depth, so the sky, text and menus cast none) along RAYS_TAPS taps over at
+// most RAYS_LEN of the area's height, nearer taps counting more, less
+// RAYS_SELF of the pixel's own. A fixed jitter per pixel hides the taps'
+// steps.
+const int RAYS_TAPS = 20;
+const float RAYS_LEN = 0.45, RAYS_FROM = 150.0, RAYS_DECAY = 0.93, RAYS_GAIN = 0.9, RAYS_SELF = 0.85;
+vec3 rays(ivec2 p) {
+	vec2 pf = vec2(p) + 0.5;
+	vec2 d = vec2(pc.u.rays.yz) - pf;
+	float len = length(d);
+	if (len < 1.0) {
+		return vec3(0.0);
+	}
+	float reach = min(len, RAYS_LEN * float(pc.u.area.w));
+	vec2 st = d / len * reach / float(RAYS_TAPS);
+	float j = fract(sin(dot(vec2(p), vec2(12.9898, 78.233))) * 43758.5453);
+	float acc = 0.0, sum = 0.0, wt = 1.0;
+	for (int i = 0; i < RAYS_TAPS; i++) {
+		ivec2 q = pc.u.area.xy + ivec2(pf + st * (float(i) + j));
+		uint s = rgb_at(q);
+		sum += wt;
+		if ((s >> 25 & 63u) != 0u) {
+			acc += wt * max(float(luma(s)) - RAYS_FROM, 0.0) / (255.0 - RAYS_FROM);
+		}
+		wt *= RAYS_DECAY;
+	}
+	// Less the pixel's own light: a scene bright all over (sand, snow)
+	// gets no wash, only what lies in shade past a bright patch a shaft.
+	uint own = rgb_at(pc.u.area.xy + p);
+	float self = (own >> 25 & 63u) != 0u ? max(float(luma(own)) - RAYS_FROM, 0.0) / (255.0 - RAYS_FROM) : 0.0;
+	float shaft = max(acc / sum - RAYS_SELF * self, 0.0);
+	return vec3(255.0, 238.0, 200.0) * shaft * RAYS_GAIN * float(pc.u.rays.x) / 256.0;
+}
+
+// Sky rays (sky.x, 256ths): shafts of sunlight coming down from past the
+// top edge, drifting sky.y 256ths of a pixel sideways per pixel down and
+// spreading a little lower, split into beams by a slow low-frequency
+// noise across them, strongest at the top and fading downward. Only scene
+// pixels (depth z, its step) get light, and a march of SKY_TAPS taps up
+// the beam toward the sky dims it where something nearer (a wall, a tree,
+// a person: depth well under z) or dark stands in the way, so tall things
+// cast shade into the shafts.
+const int SKY_TAPS = 12;
+const float SKY_LEN = 0.4, SKY_GAIN = 1.0, SKY_NEAR = 3.0;
+// Cloud shadows (clouds.x, 256ths): how much of a cloud's shadow lies on
+// area pixel p, 0..1. The pixel is taken to the ground plane's world x, z
+// (ground, from the screen in PS1 pixels from the view's centre), where
+// soft noise drifts with the wind: shadows held to the world, a few tiles
+// across, with clear sky between them.
+const float CLOUD_SIZE = 3200.0, CLOUD_WIND = 90.0;
+// An integer hash of a lattice point (a sin hash loses precision on the GPU
+// and breaks the noise into shards).
+float cloud_hash(vec2 q) {
+	uvec2 u = uvec2(ivec2(q) + 32768);
+	uint h = u.x * 1597334677u ^ u.y * 3812015801u;
+	h = (h ^ h >> 16) * 0x7feb352du;
+	h = (h ^ h >> 15) * 0x846ca68bu;
+	return float(h ^ h >> 16) / 4294967295.0;
+}
+float cloud_noise(vec2 q) {
+	vec2 i = floor(q), f = fract(q);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return mix(mix(cloud_hash(i), cloud_hash(i + vec2(1, 0)), f.x),
+		mix(cloud_hash(i + vec2(0, 1)), cloud_hash(i + vec2(1, 1)), f.x), f.y);
+}
+// Three octaves, each turned (no grid shows): big round masses, a little
+// ragged at the edge.
+float cloud_fbm(vec2 q) {
+	const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+	return 0.62 * cloud_noise(q) + 0.26 * cloud_noise(turn * q * 2.1 + vec2(5.3, 1.7))
+		+ 0.12 * cloud_noise(turn * turn * q * 4.3 - vec2(2.9, 7.1));
+}
+// Area pixel p on the ground plane (world x, z); ok false off it.
+bool ground_at(ivec2 p, out vec2 w) {
+	float H = float(pc.u.area.w);
+	vec2 sp = (vec2(p) + 0.5 - 0.5 * vec2(pc.u.area.zw)) * 240.0 / H;
+	vec3 g = vec3(dot(pc.u.ground[0].xyz, vec3(sp, 1.0)), dot(pc.u.ground[1].xyz, vec3(sp, 1.0)), dot(pc.u.ground[2].xyz, vec3(sp, 1.0)));
+	w = g.z > 0.0 ? g.xy / g.z : vec2(0.0);
+	return g.z > 0.0;
+}
+// Area pixel p in the world (x, y, z), ok false when there is no view.
+// The ground plane at the leader's level gives a smooth place; a pixel whose
+// depth is clearly nearer than the ground's under it stands above the
+// ground (a wall, a pillar, a person), and it is taken from its depth
+// through the view's inverse (world, lamp.w on): the depth buffer's when
+// the walk kept it, else the pixel's own coarse depth (HI_DEPTH, 64 view
+// units a step), so floors stay on the smooth plane with no banding. deep
+// says the depth was used.
+const float WORLD_ABOVE = 128.0;
+// How much farther than the plane a depth-buffer pixel is taken as a
+// lower floor (world_at).
+const float WORLD_BELOW = 96.0;
+// below: a depth-buffer pixel well farther than the plane (a lower floor)
+// is placed by its depth too (the clouds; not the water or the crowns, which
+// keeps to the leader's level).
+bool world_at_x(ivec2 p, out vec3 w, out bool deep, bool below) {
+	deep = false;
+	float H = float(pc.u.area.w);
+	vec2 sp = (vec2(p) + 0.5 - 0.5 * vec2(pc.u.area.zw)) * 240.0 / H;
+	vec3 g = vec3(dot(pc.u.ground[0].xyz, vec3(sp, 1.0)), dot(pc.u.ground[1].xyz, vec3(sp, 1.0)), dot(pc.u.ground[2].xyz, vec3(sp, 1.0)));
+	// The ground's view depth under p (the homography's w is 1 / depth).
+	float zg = g.z > 0.0 ? 1.0 / g.z : 1e9;
+	if (pc.u.lamp.w > 0.0) {
+		ivec2 q = pc.u.area.xy + p;
+		float z = depth_at(q);
+		float slack = 16.0;
+		// The depth buffer's depth is fine enough for a floor below the
+		// leader's too (a lower terrace, farther than the plane there).
+		bool fine = z > 0.0;
+		if (z <= 0.0) {
+			uint zs = rgb_at(q) >> 25 & 63u;
+			z = zs == 0u || zs == 63u ? 0.0 : float(zs) * 64.0 + 32.0;
+			slack = WORLD_ABOVE;
+		}
+		if (z > 0.0 && (z < zg - slack || below && fine && zg < 1e8 && z > zg + WORLD_BELOW)) {
+			vec4 v = vec4(sp * z, z, 1.0);
+			w = vec3(dot(pc.u.world[0], v), dot(pc.u.world[1], v), dot(pc.u.world[2], v));
+			deep = true;
+			return true;
+		}
+	}
+	if (g.z <= 0.0) {
+		w = vec3(0.0);
+		return false;
+	}
+	w = vec3(g.x / g.z, pc.u.lamp.y, g.y / g.z);
+	return true;
+}
+bool world_at(ivec2 p, out vec3 w, out bool deep) {
+	return world_at_x(p, w, deep, false);
+}
+// The cave lantern (clouds.y, 256ths; its place lamp.xyz, world):
+// a warm pool round the leader, a cool penumbra beyond, never black.
+const bool WORLD_DEBUG = false;
+const float LAMP_REACH = 1300.0, LAMP_AMBIENT = 0.6, LAMP_TALL = 0.6, LAMP_HOLE = 0.62;
+const vec3 LAMP_WARM = vec3(1.22, 1.0, 0.74), LAMP_COOL = vec3(0.86, 0.93, 1.12);
+float cloud_at(ivec2 p, float t) {
+	vec3 wp;
+	bool deep;
+	if (!world_at_x(p, wp, deep, true)) {
+		return 0.0;
+	}
+	vec2 w = wp.xz;
+	// Bit 16 of clouds.x: the world map, where they are about a seventh the size.
+	float size = (pc.u.clouds.x & 0x10000) != 0 ? CLOUD_SIZE * 0.15 : CLOUD_SIZE;
+	vec2 q = (w + vec2(CLOUD_WIND, CLOUD_WIND * 0.4) * t * size / CLOUD_SIZE) / size;
+	q = mat2(0.87, 0.5, -0.5, 0.87) * q;
+	// A gentle warp rounds the masses off.
+	q += 0.35 * vec2(cloud_noise(q * 0.7 + 3.1), cloud_noise(q * 0.7 + 8.4));
+	return smoothstep(0.5, 0.66, cloud_fbm(q));
+}
+
+// The tree crowns' shadows (forest.x, 256ths): dappled shade on the ground
+// under a forest's canopy, held to the world (world_at) as the clouds' are
+// but smaller and sharper, with flecks of sun through the leaves; the
+// crowns sway a little in the wind. 0..1.
+const float CANOPY_SIZE = 900.0, CANOPY_LOW = 24.0, CANOPY_HIGH = 160.0;
+float canopy_at(ivec2 p, float t) {
+	vec3 wp;
+	bool deep;
+	if (!world_at(p, wp, deep)) {
+		return 0.0;
+	}
+	vec2 q = mat2(0.6, 0.8, -0.8, 0.6) * (wp.xz / CANOPY_SIZE);
+	// The sway: each crown moves on its own phase, slowly, a little.
+	float ph = cloud_noise(q * 0.5 + 4.7) * 6.2832;
+	q += 0.035 * vec2(sin(t * 0.9 + ph), cos(t * 0.7 + 1.3 * ph));
+	q += 0.25 * vec2(cloud_noise(q * 0.9 + 2.3), cloud_noise(q * 0.9 + 6.1));
+	float crown = smoothstep(0.44, 0.52, cloud_fbm(q));
+	// Sun flecks through the leaves.
+	float fl = smoothstep(0.64, 0.72, cloud_noise(q * 5.5 + vec2(11.3, 3.7) + 0.06 * sin(t * 1.3 + ph)));
+	// The shade falls on the ground: what stands above it (the crowns
+	// themselves, walls, rocks) takes less the higher it is, none from
+	// CANOPY_HIGH up; a person's feet, on the ground, take it whole.
+	float up = deep ? abs(wp.y - pc.u.lamp.y) : 0.0;
+	return crown * (1.0 - 0.85 * fl) * (1.0 - smoothstep(CANOPY_LOW, CANOPY_HIGH, up));
+}
+
+// Falling leaves (forest.y, 256ths): a few leaves tumbling down and across
+// on the wind, in PS1 pixels on screen; each a small ellipse that turns
+// and flips (its width breathing), green to yellow-brown. Returns the
+// leaf's colour (rgb) and cover (a).
+vec4 leaves_at(vec2 f, float t) {
+	const float cell = 64.0;
+	vec2 q = f - vec2(t * 9.0, t * 16.0);
+	vec4 o = vec4(0.0);
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 id = floor(q / cell) + vec2(i, j);
+			vec3 h = vec3(cloud_hash(id), cloud_hash(id + vec2(17.0, 5.0)), cloud_hash(id + vec2(3.0, 29.0)));
+			if (h.z > 0.24) continue;
+			vec2 m = (id + 0.2 + 0.6 * h.xy) * cell;
+			m.x += sin(t * 1.1 + h.z * 50.0) * 8.0;
+			float a = t * (1.2 + 2.0 * h.x) + h.y * 6.2832;
+			vec2 d = q - m;
+			d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+			float L = 3.6 + 2.0 * h.y;
+			float W = L * (0.18 + 0.42 * abs(cos(t * 2.2 + h.x * 20.0)));
+			float r = length(vec2(d.x / L, d.y / W));
+			float cover = 1.0 - smoothstep(0.7, 1.0, r);
+			if (cover > o.a) {
+				vec3 col = mix(vec3(70.0, 112.0, 34.0), vec3(176.0, 132.0, 48.0), h.x);
+				// The face toward the sky a little lighter as it turns.
+				col *= 0.85 + 0.3 * abs(cos(t * 2.2 + h.x * 20.0));
+				o = vec4(col, cover);
+			}
+		}
+	}
+	return o;
+}
+
+// Water reflections (forest.z, 256ths; a map tagged water): a pixel of the
+// water (blue to teal, lying on the ground, not standing above it) shows the
+// scene mirrored in it. The camera's ray to the pixel's world place is
+// turned up at the water (its own height the mirror's) and marched through
+// the world; each step is taken back to the screen through the view's
+// inverse (world) and the first that passes behind the picture's depth
+// there is the reflection. Ripples nudge it, moving with time; with no hit
+// (off the screen, the sky) the water keeps its own colour. Returns the
+// colour (rgb) and how much of it to mix in (a).
+const int WATER_STEPS = 28;
+const float WATER_STEP = 36.0, WATER_GROW = 1.12, WATER_ABOVE = 96.0, WATER_RIPPLE = 1.4, WATER_FLAT = 4.0, WATER_RAISED = 40.0, WATER_THICK = 48.0, WATER_FAR = 4000.0;
+const int WATER_MAX_STEPS = 40, WATER_REFINE = 3;
+const float WATER_STRIDE = 4.0;
+const int WATER_FOAM = 130;
+const bool WATER_DEBUG = false;
+const bool WATER_HIT_DEBUG = false;
+bool water_texel(uint c) {
+	vec3 v = vec3(lanes(c));
+	float hi = max(v.r, max(v.g, v.b));
+	// Blue or teal: blue well over red, not far under green; not black.
+	return hi > 36.0 && v.b > v.r * 1.12 + 10.0 && v.b > v.g * 0.7 && v.g > v.r * 0.85;
+}
+// The picture's view depth at target pixel a: the depth buffer's, else the
+// pixel's coarse step (HI_DEPTH), 0 with none.
+float water_depth(ivec2 a) {
+	float z = depth_at(a);
+	if (z <= 0.0) {
+		uint zs = rgb_at(a) >> 25 & 63u;
+		z = zs == 0u || zs == 63u ? 0.0 : float(zs) * 64.0 + 32.0;
+	}
+	return z;
+}
+// Area pixel p in the world by its own depth (the buffer's, else its coarse
+// step), not the ground plane's: what the water mirrors (a bridge, a bank)
+// often stands too little above the ground for world_at to see it.
+bool water_world(ivec2 p, out vec3 w) {
+	w = vec3(0.0);
+	if (pc.u.lamp.w <= 0.0) {
+		return false;
+	}
+	float z = water_depth(pc.u.area.xy + p);
+	if (z <= 0.0) {
+		return false;
+	}
+	float H = float(pc.u.area.w);
+	vec2 sp = (vec2(p) + 0.5 - 0.5 * vec2(pc.u.area.zw)) * 240.0 / H;
+	vec4 v = vec4(sp * z, z, 1.0);
+	w = vec3(dot(pc.u.world[0], v), dot(pc.u.world[1], v), dot(pc.u.world[2], v));
+	return true;
+}
+// One step of the reflection's search at area point qi: whether it is
+// something the water mirrors, and d, how far its mirror (its world place
+// turned over the water's plane P.y, back on the screen) lies past the
+// water pixel pf along the ray's way dir; the reflection is where d
+// changes sign. A thing standing clear of the ground (world_at deep:
+// people, walls) counts from WATER_FLAT up; one seen only by its raw depth
+// (a bridge, a bank) from WATER_RAISED, and only with the buffer's depth
+// and not in the middle of the water (the water's own bright texels, with
+// coarse depths, would mirror as specks). Foam (pale, water-coloured)
+// mirrors nothing.
+bool water_mirror(vec2 qi, vec3 P, vec3 C, mat3 Mi, float toPix, vec2 mid, vec2 pf, vec2 dir, float k, out float d) {
+	d = 0.0;
+	ivec2 a = ivec2(qi);
+	ivec2 at = pc.u.area.xy + a;
+	uint qc = rgb_at(at);
+	int qm = water_mark(at);
+	bool qwater = qm == 1 || qm < 0 && water_texel(qc);
+	if (water_texel(qc) && luma(qc) > WATER_FOAM) {
+		return false;
+	}
+	vec3 W;
+	bool wd;
+	bool okw = world_at(a, W, wd) && wd;
+	float need = WATER_FLAT;
+	if (!okw) {
+		int kk = int(k);
+		if (depth_at(at) <= 0.0 || qwater || water_mark(at + ivec2(0, kk)) == 1 && water_mark(at - ivec2(0, kk)) == 1) {
+			return false;
+		}
+		okw = water_world(a, W);
+		need = WATER_RAISED;
+	}
+	if (!okw || abs(W.y - P.y) < need) {
+		return false;
+	}
+	vec3 vm = Mi * (vec3(W.x, 2.0 * P.y - W.y, W.z) - C);
+	if (vm.z <= 1.0) {
+		return false;
+	}
+	vec2 m = vm.xy / vm.z * toPix + mid;
+	if (abs(m.x - pf.x) > 3.0 * k) {
+		return false;
+	}
+	d = dot(m - pf, dir);
+	return true;
+}
+// The reflection's search for the water at area pixel p (world P), its
+// ray R turned up: hit, and where (q, area pixels) and how far (s).
+void water_search(vec3 P, vec3 C, mat3 Mi, vec3 R, ivec2 p, float toPix, vec2 mid, out vec2 q, out float s, out bool hit) {
+	q = vec2(0.0);
+	s = 0.0;
+	hit = false;
+	// The reflected ray from the water out to WATER_FAR, on the screen: its
+	// two ends, shortened while the far one lies behind the camera.
+	vec3 v0 = Mi * (P - C);
+	float far = WATER_FAR;
+	vec3 v1 = Mi * (P + R * far - C);
+	for (int i = 0; i < 8 && v1.z <= 8.0; i++) {
+		far *= 0.5;
+		v1 = Mi * (P + R * far - C);
+	}
+	if (v0.z <= 1.0 || v1.z <= 8.0) {
+		return;
+	}
+	vec2 s0 = v0.xy / v0.z * toPix + mid, s1 = v1.xy / v1.z * toPix + mid;
+	// Clipped to the area.
+	vec2 dd = s1 - s0;
+	float tmax = 1.0;
+	if (dd.x > 0.0) tmax = min(tmax, (float(pc.u.area.z) - 1.0 - s0.x) / dd.x);
+	if (dd.x < 0.0) tmax = min(tmax, -s0.x / dd.x);
+	if (dd.y > 0.0) tmax = min(tmax, (float(pc.u.area.w) - 1.0 - s0.y) / dd.y);
+	if (dd.y < 0.0) tmax = min(tmax, -s0.y / dd.y);
+	if (tmax <= 0.0) {
+		return;
+	}
+	// One step a PS1 pixel (k target pixels) along it, the depth taken
+	// perspective-correct (1 / z is linear on the screen): a thin sprite is
+	// never stepped over.
+	float k = max(toPix, 1.0);
+	int n = min(int(ceil(length(dd) * tmax / (WATER_STRIDE * k))), WATER_MAX_STEPS);
+	if (n < 2) {
+		return;
+	}
+	// Each step's own world place (its depth), mirrored in the water's
+	// plane and taken back to the screen: the reflection is the step whose
+	// mirror lands on this pixel (its row, crossed between two steps). The
+	// thing's height comes from its own place, so coarse or flat depths (a
+	// sprite's) still mirror at their true size.
+	vec2 pf = vec2(p) + 0.5;
+	vec2 dir = normalize(dd);
+	q = s0;
+	s = 0.0;
+	hit = false;
+	float prev = 0.0, tprev = 0.0;
+	bool have = false;
+	for (int i = 1; i <= n; i++) {
+		float tt = tmax * float(i) / float(n);
+		float d;
+		if (!water_mirror(mix(s0, s1, tt), P, C, Mi, toPix, mid, pf, dir, k, d)) {
+			have = false;
+			continue;
+		}
+		if (have && sign(d) != sign(prev)) {
+			// Crossed between the last step and this one: halved down to
+			// about a PS1 pixel.
+			float lo = tprev, hi = tt, dlo = prev;
+			for (int j = 0; j < WATER_REFINE; j++) {
+				float tm = 0.5 * (lo + hi), dm;
+				if (water_mirror(mix(s0, s1, tm), P, C, Mi, toPix, mid, pf, dir, k, dm) && sign(dm) == sign(dlo)) {
+					lo = tm;
+				} else {
+					hi = tm;
+				}
+			}
+			q = mix(s0, s1, hi);
+			s = far * hi;
+			hit = true;
+			break;
+		}
+		prev = d;
+		tprev = tt;
+		have = true;
+	}
+}
+// The edges of a field of cells at w (cell units): 1 on the line between
+// two cells, falling to 0 inside one. Each cell's point wanders slowly.
+const float WATER_CELL = 150.0, WATER_LINES = 0.17, WATER_UNDER = 0.45;
+float caustic(vec2 w) {
+	vec2 i = floor(w), f = fract(w);
+	float d1 = 8.0, d2 = 8.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 g = vec2(x, y);
+			float h1 = cloud_hash(i + g);
+			vec2 h = vec2(h1, fract(h1 * 97.31 + 0.37));
+			float d = length(g + 0.15 + 0.7 * h - f);
+			if (d < d1) {
+				d2 = d1;
+				d1 = d;
+			} else if (d < d2) {
+				d2 = d;
+			}
+		}
+	}
+	// A thin bright core and a wide, very soft glow round it.
+	float e = d2 - d1;
+	return 0.6 * exp(-e * e * 900.0) + 0.4 * exp(-e * e * 40.0);
+}
+// The water's own shimmer (set by water_at on a water pixel): slow bands of
+// light held to the water, broken up by a finer ripple.
+bool water_is = false;
+float water_shine = 0.0;
+// The search's outcome (water_at): 0 no water, 1 water with nothing
+// mirrored, 2 a hit at water_q (area pixels), water_s along the ray.
+int water_found = 0;
+vec2 water_q = vec2(0.0);
+float water_s = 0.0;
+// hint (1): take the hit from a block's search (hq: its q and s, hs its
+// outcome, at area pixel hp) instead of searching: the reflection moves
+// with the pixel sideways and against it up and down, as a mirror's.
+vec4 water_at(ivec2 p, uint c, float t, int hint, vec3 hq, int hs, ivec2 hp) {
+	water_found = 0;
+	// The water's faces are marked in the depth buffer; with no depth
+	// there, its colour says.
+	int wm = water_mark(pc.u.area.xy + p);
+	if (pc.u.lamp.w <= 0.0 || wm == 0 || wm < 0 && !water_texel(c)) {
+		return vec4(0.0);
+	}
+	vec3 P;
+	bool deep;
+	if (!world_at(p, P, deep)) {
+		return vec4(0.0);
+	}
+	// Water lies on the ground (or a little under it): what stands above
+	// it (a blue wall, a person's clothes) is no water.
+	if (deep && abs(P.y - pc.u.lamp.y) > WATER_ABOVE) {
+		return vec4(0.0);
+	}
+	if (WATER_DEBUG) {
+		return vec4(0.0, 255.0, 255.0, 1.0);
+	}
+	water_is = true;
+	water_found = 1;
+	{
+		// Two layers of caustic lines drifting slowly apart: each the
+		// edges of a field of cells (where the nearest two cells' distances
+		// meet), held to the water; faint, a light net over it.
+		vec2 w = P.xz / WATER_CELL;
+		// A gentle warp (shared by both) bends the edges into the soft
+		// curves of light on water.
+		w += 0.22 * vec2(cloud_noise(w * 1.7 + 3.1), cloud_noise(w * 1.7 + 8.3)) - 0.11;
+		// The top net, and under it a smaller, fainter one drifting the
+		// other way.
+		float top = caustic(w + vec2(0.11, 0.05) * t);
+		float under = caustic(mat2(0.8, 0.6, -0.6, 0.8) * w * 1.7 - vec2(0.04, 0.09) * t);
+		water_shine = WATER_LINES * max(top, WATER_UNDER * under);
+	}
+	vec3 C = vec3(pc.u.world[0].w, pc.u.world[1].w, pc.u.world[2].w);
+	mat3 M = transpose(mat3(pc.u.world[0].xyz, pc.u.world[1].xyz, pc.u.world[2].xyz));
+	mat3 Mi = inverse(M);
+	vec3 D = normalize(P - C);
+	vec3 R = vec3(D.x, -D.y, D.z);
+	// Ripples: the mirror's normal tilts a little with slow waves held to
+	// the water.
+	vec2 wq = P.xz;
+	vec2 rip = vec2(0.6 * sin(wq.y * 0.03 + t * 2.2) + 0.4 * sin(wq.y * 0.071 - t * 3.1 + wq.x * 0.004),
+		sin(wq.y * 0.013 + t * 1.3) + 0.6 * sin(wq.x * 0.019 + t * 2.1 - wq.y * 0.005));
+	float H = float(pc.u.area.w);
+	float toPix = H / 240.0;
+	vec2 mid = 0.5 * vec2(pc.u.area.zw);
+	vec2 q = vec2(0.0);
+	float s = 0.0;
+	bool hit = false;
+	if (hint != 0) {
+		hit = hs == 2;
+		q = hq.xy + vec2(float(p.x - hp.x), float(hp.y - p.y));
+		s = hq.z;
+	} else {
+		water_search(P, C, Mi, R, p, toPix, mid, q, s, hit);
+	}
+	if (!hit) {
+		return vec4(0.0);
+	}
+	water_found = 2;
+	water_q = q;
+	water_s = s;
+		ivec2 a = pc.u.area.xy + ivec2(q);
+		{
+			vec3 hw;
+			bool hdeep;
+			// What lies on the water itself (the water past a bend, a glowing
+			// see-through draw) mirrors nothing.
+			if ((rgb_at(a) & 0x01000000u) != 0u || world_at(ivec2(q), hw, hdeep) && abs(hw.y - P.y) < WATER_FLAT) {
+				return vec4(0.0);
+			}
+			if (WATER_HIT_DEBUG) {
+				return vec4(255.0, 0.0, 0.0, 1.0);
+			}
+			// Ripples: a sideways sway, more the farther the mirrored thing.
+			ivec2 o = ivec2(round(vec2(rip.x, 0.15 * rip.y) * WATER_RIPPLE * toPix * (0.4 + 0.6 * min(s / 1500.0, 1.0))));
+			uint m = rgb_at(a + o);
+			if ((m >> 25 & 63u) == 0u) {
+				m = rgb_at(a);
+			}
+			// Faint toward the screen's edges, where the ray left it.
+			vec2 e = q / vec2(pc.u.area.zw);
+			float edge = smoothstep(0.0, 0.08, e.y) * smoothstep(0.0, 0.05, e.x) * smoothstep(0.0, 0.05, 1.0 - e.x);
+			// Fresnel: more mirror the flatter the camera looks at it.
+			float fr = mix(0.45, 0.85, clamp(1.0 - abs(D.y) * 1.3, 0.0, 1.0));
+			// Tinted by the water's colour.
+			vec3 tint = mix(vec3(1.0), vec3(lanes(c)) / max(float(max(lanes(c).r, max(lanes(c).g, lanes(c).b))), 1.0), 0.35);
+			return vec4(vec3(lanes(m)) * tint * 0.92, fr * edge);
+		}
+}
+
+// The sky's beams (post.odin sky_beams_hook): each a cone of hazy light
+// held to the world, from a point high up toward the sun down to its foot on
+// the ground, opening as it falls, strongest high and dissolving before the
+// ground, strongest high and all but gone by its foot (a faint warm pool); streaked inside (a broad and a thin
+// shaft side by side), each breathing slowly. Blocked by what stands before
+// it (a march toward its top). Returns the light to add and how much of a
+// beam the pixel is in (the scene round the beams is dimmed by sky.z).
+// A cave's beams (sky.w 1): the sky's, faint and warm as the lantern's
+// light; a slight lift where they land (sky_pool) and the motes in them
+// sparkle (sky_air).
+float sky_pool = 0.0, sky_air = 0.0;
+vec4 sky_rays(ivec2 p, int z, float t) {
+	bool cave = pc.u.sky.w != 0;
+	sky_pool = 0.0;
+	sky_air = 0.0;
+	vec2 pf = vec2(p) + 0.5;
+	float W = float(pc.u.area.z), H = float(pc.u.area.w);
+	// PS1 pixels (16ths) from the view's centre to area pixels.
+	float k = H / 240.0 / 16.0;
+	vec2 mid = vec2(0.5 * W, 0.5 * H);
+	float air = 0.0, pool = 0.0;
+	vec2 up = vec2(0.0, -1.0);
+	float best = 0.0;
+	for (int i = 0; i < 8; i++) {
+		int bw = pc.u.beam_w[i / 4][i % 4];
+		float w = float(bw & 0xfffff) * k, fade = float(bw >> 20 & 255) / 255.0;
+		if (w <= 0.0 || fade <= 0.0) {
+			continue;
+		}
+		ivec4 bm = pc.u.beams[i];
+		vec2 foot = mid + vec2(bm.xy) * k, top = mid + vec2(bm.zw) * k;
+		vec2 d = top - foot;
+		float len = length(d);
+		if (len < 1.0) {
+			continue;
+		}
+		vec2 a = d / len;
+		// A cave's shaft lands on the floor the leader walks: one whose
+		// foot is on raised rock (a wall's top) is dropped.
+		if (cave && pc.u.lamp.w > 0.0) {
+			ivec2 fp = ivec2(foot);
+			if (fp.x >= 0 && fp.y >= 0 && fp.x < int(W) && fp.y < int(H)) {
+				vec3 fw;
+				bool fdeep;
+				if (world_at(fp, fw, fdeep) && fdeep && abs(fw.y - pc.u.lamp.y) > 120.0) {
+					continue;
+				}
+			}
+		}
+		vec2 q = pf - foot;
+		float along = dot(q, a) / len;
+		float across = q.x * a.y - q.y * a.x;
+		// The cone: narrow high up, w wide at the foot.
+		float wide = w * mix(1.0, 0.35, clamp(along, 0.0, 1.0));
+		float c = across / wide;
+		float body = exp(-c * c * 1.3);
+		// Streaks: a broad shaft and a thin one beside it, drifting slowly.
+		float streak = 0.84 + 0.1 * smoothstep(0.3, 1.0, sin(c * 3.1 + float(i) * 2.1 + t * 0.05))
+			+ 0.06 * smoothstep(0.6, 1.0, sin(c * 9.0 - float(i) * 1.3 - t * 0.08));
+		float breathe = 0.82 + 0.18 * sin(t * 0.6 + float(i) * 1.9) * sin(t * 0.27 + float(i) * 4.3);
+		// Strong high, thinning out as it comes down: almost nothing by the
+		// ground.
+		float rise = smoothstep(0.08, 0.65, along) * (1.0 - 0.35 * smoothstep(0.75, 1.3, along));
+		float b = body * streak * rise * breathe * fade;
+		// The pool where it lands: an ellipse flattened along the ground.
+		vec2 pq = vec2(across / (w * 1.1), dot(q, a) / (w * 0.55));
+		float pl = exp(-dot(pq, pq) * 2.4) * breathe * fade;
+		if (b > best) {
+			best = b;
+			up = a;
+		}
+		air = max(air, b);
+		pool = max(pool, pl);
+	}
+	float cover = max(air, pool);
+	if (cover < 0.01) {
+		return vec4(0.0);
+	}
+	// The march toward the beam's top: what stands before it shades it.
+	vec2 st = up * SKY_LEN * H / float(SKY_TAPS);
+	float j = fract(sin(dot(vec2(p), vec2(12.9898, 78.233))) * 43758.5453);
+	float occ = 0.0, sum = 0.0, wt = 1.0;
+	for (int i = 1; i <= SKY_TAPS; i++) {
+		vec2 at = pf + st * (float(i) - j);
+		if (at.y < 0.0) {
+			break;
+		}
+		uint cc = rgb_at(pc.u.area.xy + ivec2(at));
+		int zq = int(cc >> 25 & 63u);
+		float o = 0.0;
+		if (zq != 0) {
+			if (float(zq) < float(z) - SKY_NEAR) {
+				o = 1.0;
+			}
+			o = max(o, clamp((70.0 - float(luma(cc))) / 70.0, 0.0, 1.0) * 0.6);
+		}
+		occ += wt * o;
+		sum += wt;
+		wt *= 0.9;
+	}
+	float lit = sum > 0.0 ? 1.0 - 0.9 * occ / sum : 1.0;
+	float own = float(luma(rgb_at(pc.u.area.xy + p))) / 255.0;
+	float g = SKY_GAIN * float(pc.u.sky.x) / 256.0;
+	vec3 light = (vec3(255.0, 240.0, 210.0) * air * (1.0 - 0.5 * own) + vec3(255.0, 214.0, 150.0) * pool * 0.08) * lit * g;
+	if (cave) {
+		// The sky's beams, faint, in the lantern's warm tint: a haze you
+		// barely notice.
+		light = (vec3(255.0, 214.0, 160.0) * air * 0.8 * (1.0 - 0.5 * own) + vec3(255.0, 206.0, 140.0) * pool * 0.08) * lit * g;
+		sky_pool = pool * lit * min(g, 1.0) * 0.15;
+		sky_air = air * lit;
+	}
+	return vec4(light, cover * lit);
+}
+
 void main() {
 	if (gl_LocalInvocationIndex == 0u) {
 		lit = false;
+	}
+	if (gl_LocalInvocationIndex < 10u) {
+		band_sum[gl_LocalInvocationIndex] = 0u;
 	}
 	barrier();
 	ivec4 area = pc.u.area;
 	int k = pc.u.size_k.z;
 	ivec3 dof = pc.u.dof.xyz, vig = pc.u.vig.xyz;
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 lb = ivec2(gl_LocalInvocationID.xy) / WATER_BLOCK;
+	int bi = lb.y * (16 / WATER_BLOCK) + lb.x;
+	ivec2 bp = ivec2(gl_WorkGroupID.xy) * 16 + lb * WATER_BLOCK;
+	if (pc.u.forest.z > 0) {
+		// The first threads take the blocks, one each, so the searches run
+		// side by side in the same waves and the rest pass straight on (a
+		// wave takes as long as its slowest lane).
+		const int NB = (16 / WATER_BLOCK) * (16 / WATER_BLOCK);
+		int li = int(gl_LocalInvocationIndex);
+		if (li < NB) {
+			ivec2 bq = ivec2(gl_WorkGroupID.xy) * 16 + ivec2(li % (16 / WATER_BLOCK), li / (16 / WATER_BLOCK)) * WATER_BLOCK;
+			vec4 r = vec4(0.0);
+			if (bq.x < area.z && bq.y < area.w) {
+				uint c0 = rgb_at(area.xy + bq);
+				if ((c0 >> 25 & 63u) != 0u && (c0 & 0x01000000u) == 0u) {
+					water_at(bq, c0, float(pc.u.hd.w) / 60.0, 0, vec3(0.0), 0, ivec2(0));
+					r = vec4(water_q, water_s, float(water_found));
+				}
+			}
+			water_blk[li] = r;
+		}
+		barrier();
+	}
+	water_is = false;
 	if (p.x < area.z && p.y < area.w) {
-		uint c = rgb_at(area.xy + p);
+		uint c = hazed(p, k, float(pc.u.hd.w) / 60.0);
+		// Whether the pixel is the scene's (has depth), kept before the
+		// blurs below repack it without the depth.
+		bool scene = (c >> 25 & 63u) != 0u;
+		// A glowing pixel (lava, a spell's glow): no cloud or beam shade.
+		bool glows = (c & 0x01000000u) != 0u;
+		int zs = int(c >> 25 & 63u);
 		// FXAA-lite (post.odin fxaa_pixel), crt.z on.
-		if (pc.u.crt.z != 0) {
+		if ((pc.u.crt.z & 1) != 0) {
 			ivec2 q = area.xy + p;
 			uint un = rgb_at(q + ivec2(0, -1)), us = rgb_at(q + ivec2(0, 1));
 			uint uw = rgb_at(q + ivec2(-1, 0)), ue = rgb_at(q + ivec2(1, 0));
@@ -136,7 +853,7 @@ void main() {
 		}
 		// Contact shadows (post.odin Post.ao, crt.w its strength): only
 		// pixels with scene depth (HI_DEPTH, 64 view units a step).
-		if (pc.u.crt.w > 0 && (c >> 25 & 63u) != 0u) {
+		if (pc.u.crt.w > 0 && (c >> 25 & 63u) != 0u && (c & 0x01000000u) == 0u) {
 			c = contact(area.xy + p, c, k, pc.u.crt.w);
 		}
 		ivec2 n = area.zw / k;
@@ -151,18 +868,104 @@ void main() {
 		if (hd.x > 0 || hd.y > 0) {
 			ivec3 b = bilerp(pc.blur, n.x, sx, sy);
 			ivec3 o = lanes(c);
-			if (hd.x > 0) {
+			// Only the scene: text, menus and the HUD stay sharp.
+			if (hd.x > 0 && scene) {
 				int ty = abs(2 * p.y + 1 - area.w) * 256 / area.w;
 				int tw = clamp((ty - 72) * hd.x / (256 - 72), 0, hd.x);
 				o = (o * (256 - tw) + b * tw + 128) >> 8;
 			}
-			if (hd.y > 0) {
+			if (hd.y > 0 && scene) {
 				o = min(o + ((max(b, ivec3(150)) - 150) * hd.y * 2 >> 8), ivec3(255));
 			}
 			c = pack(o);
 		}
-		if (pc.u.fx.x > 0) {
+		if (pc.u.fx.x > 0 && scene) {
 			c = pack(min(lanes(c) + ((bilerp(pc.glow, n.x, sx, sy) * pc.u.fx.y + 128) >> 8), ivec3(255)));
+		}
+		// God rays, before the grade so it tints them as the scene; only on
+		// the scene's pixels (not text, menus or the HUD).
+		if (pc.u.rays.x > 0 && scene) {
+			c = pack(min(lanes(c) + ivec3(rays(p) + 0.5), ivec3(255)));
+		}
+		// Water reflections, before the shades so clouds and crowns
+		// darken the mirrored scene too.
+		if (pc.u.forest.z > 0 && scene && !glows) {
+			// The block's search when it found water there, else this
+			// pixel's own (the water's edge).
+			vec4 wb = water_blk[bi];
+			int hs = int(wb.w);
+			vec4 wr = water_at(p, c, float(pc.u.hd.w) / 60.0, hs != 0 ? 1 : 0, wb.xyz, hs, bp);
+			if (wr.a > 0.0) {
+				float e = wr.a * min(float(pc.u.forest.z) / 256.0, 1.0);
+				c = c & 0xff000000u | pack(ivec3(mix(vec3(lanes(c)), wr.rgb, WATER_DEBUG ? 1.0 : e) + 0.5));
+			}
+			// The shimmer over it all, as strong as the reflections.
+			if (water_is) {
+				float e = min(float(pc.u.forest.z) / 256.0, 1.0);
+				vec3 v = vec3(lanes(c));
+				// A light net over it, in proportion to the water's own
+				// colour (faint on dark water, as on bright).
+				v *= 1.0 + 1.3 * water_shine * e * vec3(0.92, 1.0, 1.05);
+				c = c & 0xff000000u | pack(ivec3(clamp(v + 0.5, 0.0, 255.0)));
+			}
+		}
+		float shade = 0.0;
+		if (pc.u.clouds.x > 0 && scene && !glows) {
+			shade = cloud_at(p, float(pc.u.hd.w) / 60.0);
+			c = pack(ivec3(vec3(lanes(c)) * (1.0 - 0.55 * shade * float(pc.u.clouds.x & 0xffff) / 256.0) + 0.5));
+		}
+		if (pc.u.forest.x > 0 && scene && !glows) {
+			float cs = canopy_at(p, float(pc.u.hd.w) / 60.0);
+			c = pack(ivec3(vec3(lanes(c)) * (1.0 - 0.5 * cs * float(pc.u.forest.x) / 256.0) + 0.5));
+			shade = max(shade, cs);
+		}
+		if (pc.u.clouds.y > 0 && scene && !glows) {
+			vec3 w;
+			bool deep;
+			// By the true distance: a wall beside the leader is lit up its
+			// height; height counts a little less (the lamp's light falls
+			// down more than across).
+			float d = world_at(p, w, deep) ? length((w - pc.u.lamp.xyz) * vec3(1.0, LAMP_TALL, 1.0)) / LAMP_REACH : 4.0;
+			// The see-through hole round the focus: the game ghosts the
+			// occluders before it, so the hole shows the floor past them
+			// (with no depth of its own) and the wall round it stands
+			// nearer. Both take the light by their distance from the focus
+			// on screen (LAMP_HOLE of the reach at the hole's edge), the hole
+			// as much as the wall at its edge, so the light runs on across
+			// the edge with no ring.
+			if (pc.u.focus.z > 0.0) {
+				float H = float(pc.u.area.w);
+				vec2 sp = (vec2(p) + 0.5 - 0.5 * vec2(pc.u.area.zw)) * 240.0 / H;
+				float zd = depth_at(pc.u.area.xy + p);
+				float hs = LAMP_HOLE * length(sp - pc.u.focus.xy) / pc.u.focus.z;
+				if (deep && zd < pc.u.focus.w) {
+					d = min(d, hs);
+				} else if (!deep && zd <= 0.0 && hs < LAMP_HOLE * 1.1) {
+					d = hs;
+				}
+			}
+			// Smooth, no edge: full near the lamp, down to the penumbra.
+			float pool = exp(-1.8 * d * d);
+			float e = float(pc.u.clouds.y) / 256.0;
+			vec3 lit = mix(vec3(LAMP_AMBIENT) * LAMP_COOL, LAMP_WARM, pool);
+			vec3 m = mix(vec3(1.0), lit, e);
+			c = pack(min(ivec3(vec3(lanes(c)) * m + vec3(18.0, 8.0, 0.0) * pool * pool * e + 0.5), ivec3(255)));
+			if (WORLD_DEBUG) {
+				float zd = depth_at(pc.u.area.xy + p);
+				c = pack(ivec3(deep ? 255 : 0, zd > 0.0 ? (zd < pc.u.focus.w ? 255 : 90) : 0, pc.u.focus.z > 0.0 ? 255 : 0));
+			}
+		}
+		if (pc.u.sky.x > 0 && scene) {
+			vec4 sr = sky_rays(p, zs, float(pc.u.hd.w) / 60.0);
+			// The beams come down through the gaps between the clouds.
+			sr *= 1.0 - 0.75 * shade;
+			// The scene round a beam a little darker (sky.z, 256ths), so it
+			// glows by contrast.
+			float dim = glows ? 1.0 : 1.0 - float(pc.u.sky.z) / 256.0 * (1.0 - sr.w);
+			// A cave's pool lifts the floor it lands on (through the
+			// lantern's dark), a little cool.
+			vec3 lift = vec3(1.0) + sky_pool * vec3(0.9, 0.8, 0.65);
+			c = pack(min(ivec3(vec3(lanes(c)) * dim * lift + sr.rgb + 0.5), ivec3(255)));
 		}
 		if (pc.u.fx.z != 0) {
 			ivec3 l = lanes(c);
@@ -175,6 +978,16 @@ void main() {
 			vec2 f = vec2(p) / float(k);
 			float cell = 40.0;
 			vec2 q = f + vec2(0.0, t * 7.0);
+			// Held to the world where the pixel has ground under it (as the
+			// clouds' shadows are): walking leaves them behind. In world
+			// units a cell is about the screen's 40 pixels at the field's
+			// distance; elsewhere (sky) they keep to the screen.
+			vec3 wp;
+			bool deep;
+			if (world_at_x(p, wp, deep, true)) {
+				const float W = 6.0; // world units per screen pixel, roughly
+				q = wp.xz / W + vec2(0.0, t * 7.0);
+			}
 			float lit = 0.0;
 			for (int j = -1; j <= 1; j++) {
 				for (int i = -1; i <= 1; i++) {
@@ -191,20 +1004,50 @@ void main() {
 				}
 			}
 			if (lit > 0.0) {
-				vec3 col = vec3(255.0, 236.0, 190.0) * min(lit, 1.0) * float(hd.z) / 256.0 * 0.8;
+				// Motes in a cave's beam catch it and sparkle softly.
+				float sh = clamp(sky_air * 2.5, 0.0, 1.0);
+				float spk = 1.0 + sh * (0.6 + 0.6 * sin(t * 5.3 + f.x * 0.37 + f.y * 0.21));
+				vec3 col = vec3(255.0, 236.0, 190.0) * min(lit * spk, 1.0) * float(hd.z) / 256.0 * 0.8;
 				c = pack(min(lanes(c) + ivec3(col), ivec3(255)));
 			}
 		}
-		if (vig.x != 0) {
+		// Falling leaves, over the scene (not the HUD).
+		if (pc.u.forest.y > 0 && scene) {
+			vec4 lf = leaves_at(vec2(p) / float(k), float(hd.w) / 60.0);
+			if (lf.a > 0.0) {
+				float e = lf.a * min(float(pc.u.forest.y) / 256.0 * 1.6, 1.0);
+				c = pack(ivec3(mix(vec3(lanes(c)), lf.rgb, e) + 0.5));
+			}
+		}
+		// The world map in widescreen (vig.x bit 1): the game frames the
+		// parchment with a dark oval sized to the widened picture, and in
+		// 4:3 its corners are the black of the cleared screen; the wider
+		// picture shows more of the map there, so past the oval's outer
+		// edge (measured: about 0.985 of the half width, 1.59 of the half
+		// height) it goes black, softly into the oval's own dark.
+		if ((vig.x & 2) != 0) {
+			vec2 n = (vec2(2 * p + 1) - vec2(area.zw)) / vec2(area.zw);
+			float d = length(n / vec2(0.985, 1.59));
+			float f = smoothstep(0.86, 0.95, d);
+			if (f > 0.0) {
+				c = pack(ivec3(vec3(lanes(c)) * (1.0 - f) + 0.5));
+			}
+		}
+		if ((vig.x & 1) != 0) {
 			int nx = abs(2 * p.x + 1 - area.z) * 256 / area.z;
 			int ny = abs(2 * p.y + 1 - area.w) * 256 / area.w;
 			int r2 = (nx * nx + ny * ny) >> 8;
 			int dark = clamp((r2 - vig.y) * vig.z / (512 - vig.y), 0, vig.z);
 			c = pack((lanes(c) * (256 - dark) + 128) >> 8);
 		}
+		// The picture before the CRT lines: the bands below judge the sides
+		// by it (scanlines alone must not make a plain band look busy).
+		uint pre_crt = c;
 		// Scanlines and aperture grille (post.odin crt_apply).
+		// Selective (crt.z bit 1): only where the picture had no depth
+		// (character sprites, menus, text, 2D screens).
 		ivec4 crt = pc.u.crt;
-		if (crt.x > 0 || crt.y > 0) {
+		if ((crt.x > 0 || crt.y > 0) && !((crt.z & 2) != 0 && scene)) {
 			int dark = 0;
 			if (k > 1) {
 				int nn = k;
@@ -223,6 +1066,24 @@ void main() {
 		}
 		c &= 0xffffffu;
 		pc.px.v[p.y * area.z + p.x] = c;
+		// The outer bands (EDGE_BAND of 320 a side), every other row, as
+		// the window's band_plain: sums, pixels and pixels off the last
+		// mean (fx.w left, dof.w right) for the widescreen sides.
+		int bw = max(area.z * 16 / 320, 1);
+		if ((p.y & 1) == 0 && (p.x < bw || p.x >= area.z - bw)) {
+			int side = p.x < bw ? 0 : 1;
+			uint o = uint(side) * 5u;
+			ivec3 l = lanes(pre_crt & 0xffffffu);
+			atomicAdd(band_sum[o], uint(l.x));
+			atomicAdd(band_sum[o + 1u], uint(l.y));
+			atomicAdd(band_sum[o + 2u], uint(l.z));
+			atomicAdd(band_sum[o + 3u], 1u);
+			ivec3 m = lanes(uint(side == 0 ? pc.u.fx.w : pc.u.dof.w));
+			ivec3 d = abs(l - m);
+			if (d.x + d.y + d.z > 36) {
+				atomicAdd(band_sum[o + 4u], 1u);
+			}
+		}
 		// A channel byte above BLACK_MAX (0x10).
 		if (max(c & 255u, max(c >> 8 & 255u, c >> 16 & 255u)) > 0x10u) {
 			lit = true;
@@ -231,5 +1092,8 @@ void main() {
 	barrier();
 	if (gl_LocalInvocationIndex == 0u && lit) {
 		atomicOr(pc.bright.v[0], 1u);
+	}
+	if (gl_LocalInvocationIndex < 10u && band_sum[gl_LocalInvocationIndex] != 0u) {
+		atomicAdd(pc.bright.v[1u + gl_LocalInvocationIndex], band_sum[gl_LocalInvocationIndex]);
 	}
 }

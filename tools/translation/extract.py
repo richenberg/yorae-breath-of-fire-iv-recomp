@@ -94,9 +94,18 @@ def inline_tails(raw, table, depth=0):
             if entry < len(table):
                 out += inline_tails(table[entry], table, depth + 1)
                 break
-        out.append(c)
-        i += 1
+        # A code's operand bytes go with it: they may be 00 (17 C 00, the
+        # speaker), which is not the string's end.
+        n = 1 + CODE_OPERANDS.get(c, 0)
+        out += raw[i:i + n]
+        i += n
     return bytes(out)
+
+
+# Operand bytes after a control code, as the US strings use them (a 00 is
+# only ever seen right after these): 17 the speaker (object, mode), 09 its
+# two, 04 a name, 05 a colour, 07 a number, 0c 14 15 1c their one byte.
+CODE_OPERANDS = {0x17: 2, 0x09: 2, 0x04: 1, 0x05: 1, 0x07: 1, 0x0C: 1, 0x14: 1, 0x15: 1, 0x1C: 1}
 
 
 def fnv(b):

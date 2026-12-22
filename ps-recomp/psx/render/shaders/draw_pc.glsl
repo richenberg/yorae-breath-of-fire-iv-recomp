@@ -32,12 +32,21 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	// Contact shadows: the walk key their depths go in the depth buffer
 	// under (0 none; vk_target.odin ao_key).
 	uint ao_key;
-	float pl_pad1, pl_pad2;
+	// The lava's glow (light.odin lava_glow, 0 off).
+	float lava;
+	// Sprite relief (light.odin sprite_relief, 0 off).
+	float relief;
 	vec4 pl_pos[8];
 	vec4 pl_col[8];
 	// Each light's place on screen (PS1 pixels from the drawing offset)
 	// and radius there.
 	vec4 pl_scr[8];
+	// The cave lantern on screen, its reach there, strength (w 0 none).
+	vec4 lamp_scr;
+	// Sun blocked (light.odin sun_occlusion): x strength (0 off), y the
+	// projection's distance, zw its centre; occ_wide.x the widescreen factor.
+	vec4 occ;
+	vec4 occ_wide;
 };
 layout(push_constant) uniform Push {
 	Prims prims;

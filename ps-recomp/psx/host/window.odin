@@ -44,6 +44,7 @@ Detail :: enum u8 {
 	X4,
 	X6,
 	X8,
+	X9,
 }
 
 // The render scale each Detail draws at.
@@ -53,6 +54,7 @@ DETAIL_SCALE := [Detail]i32 {
 	.X4 = 4,
 	.X6 = 6,
 	.X8 = 8,
+	.X9 = 9,
 }
 
 // The window's shape: the logical canvas is 480 tall and as wide as this
@@ -216,6 +218,12 @@ window_apply :: proc(o: Window_Options) -> bool {
 @(private)
 texture_filter_apply :: proc() -> bool {
 	linear := window.opts.filter == .Linear
+	// Sharp pixels only when the picture is enlarged: shrunk (a fine
+	// resolution scale in a smaller window) the nearest pixel drops whole
+	// rows and columns, and text and edges come out jagged.
+	if fh := render_scale * 240; canvas_out_h() > 0 && fh > canvas_out_h() {
+		linear = true
+	}
 	canvas_tex_linear(host.texture, linear)
 	canvas_tex_linear(host.held, linear)
 	return true
@@ -427,6 +435,12 @@ pause_wait :: proc() {
 		if menu_open && menu_tick != nil {
 			menu_tick()
 		}
+		// An option changed in the Painel: the held game picture is worked
+		// out again with it, so a slider is seen as it moves.
+		if picture_redo {
+			picture_redo = false
+			picture_refresh()
+		}
 	}
 	pacing_rebase()
 }
@@ -473,10 +487,61 @@ edges_unfiltered: [2]bool
 @(private)
 edges_backdrop: bool
 
+// After a movie (4:3) the sides open out from the picture's edges over
+// EDGES_OPEN vblanks, from the first lit picture after it (the title's
+// "Press Start"), instead of the window jumping to its full width.
+@(private)
+EDGES_OPEN :: 30
+@(private)
+edges_open: struct {
+	pending: bool, // a movie ended; no lit picture since
+	at:      u64, // the vblank (cpu.presents) the sides began to open
+}
+
 @(private)
 edges_fill :: proc(tex: ^Canvas_Tex, src: sdl.Rect) {
+	if mdec.movie_playing() {
+		edges_open.pending = widescreen_allowed
+		edges_unfiltered, edges_backdrop = {}, false
+		return
+	}
+	edges_draw(tex, src)
+	if !widescreen_allowed || wide_shown || src.w <= 0 {
+		return
+	}
+	if edges_open.pending {
+		lit, known := render.gpu_frame_bright(host.frame_mark)
+		if tex != host.texture || !known || lit {
+			edges_open.pending = false
+			edges_open.at = cpu.presents
+		}
+	}
+	t := f32(1)
+	if edges_open.pending {
+		t = 0
+	} else if d := cpu.presents - edges_open.at; d < EDGES_OPEN {
+		t = f32(d) / EDGES_OPEN
+		t = t * t * (3 - 2 * t)
+	}
+	if t >= 1 {
+		return
+	}
+	// Black over the part of each side not yet open (the outer part).
+	g := game_rect()
+	l := i32(f32(g.x) * (1 - t))
+	rw := canvas_w - g.x - g.w
+	r := i32(f32(rw) * (1 - t))
+	canvas_color(0, 0, 0, 255)
+	left := sdl.Rect{0, 0, l, WINDOW_H}
+	right := sdl.Rect{canvas_w - r, 0, r, WINDOW_H}
+	canvas_fill(&left)
+	canvas_fill(&right)
+}
+
+@(private)
+edges_draw :: proc(tex: ^Canvas_Tex, src: sdl.Rect) {
 	edges_unfiltered, edges_backdrop = {}, false
-	if !widescreen_allowed || wide_shown || src.w <= 0 || mdec.movie_playing() {
+	if !widescreen_allowed || wide_shown || src.w <= 0 {
 		return
 	}
 	g := game_rect()
@@ -492,15 +557,43 @@ edges_fill :: proc(tex: ^Canvas_Tex, src: sdl.Rect) {
 	// A plain band (the title's flat backdrop): the side takes its colour,
 	// so a stray mark or the picture's edge line is not repeated across it.
 	if tex == host.texture {
-		pix := frame_pixels()
+		// The frame still on the device: its bands were worked out there
+		// (render.gpu_frame_bands), so nothing is read back for them.
+		bands: render.Frame_Bands
+		if host.frame == nil && host.frame_slot >= 0 {
+			bands = render.gpu_frame_bands(render.gpu_frame_mark(host.frame_slot))
+		}
+		pix: []u32
 		fw, fh := frame_size()
+		if !bands.known {
+			pix = frame_pixels()
+		}
 		for side in 0 ..< 2 {
 			x0 := side == 0 ? i32(0) : fw - band
-			if c, plain := band_plain(pix, fw, fh, x0, band); plain {
-				canvas_color(u8(c >> 16), u8(c >> 8), u8(c), 255)
+			c: u32
+			plain: bool
+			if bands.known {
+				c, plain = bands.mean[side], bands.plain[side]
+			} else {
+				c, plain = band_plain(pix, fw, fh, x0, band)
+			}
+			if plain {
 				r := side == 0 ? sdl.Rect{0, 0, g.x, WINDOW_H} : sdl.Rect{g.x + g.w, 0, canvas_w - g.x - g.w, WINDOW_H}
-				canvas_fill(&r)
-				edges_unfiltered[side] = true
+				if render.crt_scan > 0 && render.crt_mask <= 0 {
+					// With TV lines the side takes the picture's outermost
+					// column stretched, lines and all: a flat colour showed
+					// the 4:3 picture as a box, a mirrored band its marks.
+					// Not with the grille: its columns are vertical, and one
+					// column stretched is one phosphor's tint (a blue side
+					// and a pink one); the flat colour takes the grille and
+					// lines afterwards (canvas_crt_sides).
+					col := sdl.Rect{side == 0 ? src.x : src.x + src.w - 1, src.y, 1, src.h}
+					canvas_copy(tex, &col, &r)
+				} else {
+					canvas_color(u8(c >> 16), u8(c >> 8), u8(c), 255)
+					canvas_fill(&r)
+					edges_unfiltered[side] = true
+				}
 			} else {
 				edge_copies(tex, src, g, band, band_w, side)
 			}
@@ -656,10 +749,10 @@ compose :: proc() {
 	// The picture's scanlines and grille go on over the widescreen sides
 	// (the GPU frame takes them inside the picture only).
 	if host.holding {
-		canvas_crt_sides(dst, edges_unfiltered, !edges_backdrop, host.held_area.h, render.shown_target().scale, render.crt_scan, render.crt_mask)
+		canvas_crt_sides(dst, edges_unfiltered, !edges_backdrop, host.held_area.h, render.shown_target().scale, render.crt_scan, render.crt_mask, render.crt_selective)
 	} else if gpu.display.enabled && gpu.display.w > 0 && gpu.display.h > 0 {
 		_, fh := frame_size()
-		canvas_crt_sides(dst, edges_unfiltered, !edges_backdrop, fh, render.shown_target().scale, render.crt_scan, render.crt_mask)
+		canvas_crt_sides(dst, edges_unfiltered, !edges_backdrop, fh, render.shown_target().scale, render.crt_scan, render.crt_mask, render.crt_selective)
 	}
 	if window.paused && !photo_mode {
 		canvas_color(0, 0, 0, PAUSE_DIM)

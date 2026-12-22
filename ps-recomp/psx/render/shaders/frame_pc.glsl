@@ -19,6 +19,29 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	// 60ths; scanlines, mask, anti-aliasing.
 	ivec4 hd;
 	ivec4 crt;
+	// God rays' strength and origin (area pixels, may lie off the area),
+	// the heat haze's strength (post.odin Post.rays, rays_at, haze).
+	ivec4 rays;
+	// The sky rays' strength and slope (post.odin Post.sky, sky_slope).
+	ivec4 sky;
+	// The sky's beams: foot x, y and a point up toward the sun, 16ths of a
+	// PS1 pixel from the view's centre; half widths (0 none), 4 a vector.
+	ivec4 beams[8];
+	ivec4 beam_w[2];
+	// Cloud shadows' strength (x, 256ths) and the map from the screen (PS1
+	// pixels from the view's centre, 1) to the ground's world x, z.
+	ivec4 clouds;
+	vec4 ground[3];
+	// World per pixel: (sx * z, sy * z, z, 1) to world x, y, z by rows;
+	// the lantern's world place, w 1 when the world map holds.
+	vec4 world[3];
+	vec4 lamp;
+	// The see-through focus (PS1 pixels from the view's centre), its
+	// hole's radius in pixels (0 none) and its view depth.
+	vec4 focus;
+	// Forests: the crowns' shadows (x) and falling leaves (y); water
+	// reflections (z), 256ths.
+	ivec4 forest;
 };
 layout(push_constant) uniform Push {
 	Buf rgb;

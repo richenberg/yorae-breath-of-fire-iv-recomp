@@ -1,5 +1,6 @@
 // The Painel: the config's options in an overlay over the held game picture,
-// open anywhere (field, battle, scenes) with F1 or by holding Select+Start.
+// open anywhere (field, battle, scenes) with F1, or the controller's Guide
+// button or L3 (left stick click).
 // While it is open the game is paused (host.menu_set); it lists the same
 // option table as the Setting screen's Extras and Screen pages and the game's
 // Options screen (options.odin), so a change made in one shows in the other.
@@ -25,9 +26,9 @@ import "core:fmt"
 import "core:os"
 import "core:strconv"
 import "core:strings"
-import "core:time"
 import sdl "vendor:sdl2"
 
+import "ps:core"
 import host "ps:psx/host"
 
 // The config as built in, before the config file: what Reset restores.
@@ -36,30 +37,40 @@ config_defaults: Config
 
 @(private = "file")
 Tab :: enum u8 {
-	Graphics,
+	Picture,
+	Display,
+	Audio,
 	Gameplay,
-	Battle,
+	Text,
 	Controls,
 	Access,
 	Guide,
+	// Shown only with [cheats] enabled (tab_shown).
+	Cheats,
 }
 
 @(private = "file")
 TAB_NAMES := [Tab]string {
-	.Graphics = "GRÁFICOS",
+	.Picture  = "IMAGEM",
+	.Display  = "TELA",
+	.Audio    = "SOM",
 	.Gameplay = "JOGO",
-	.Battle   = "BATALHA",
+	.Text     = "TEXTO",
 	.Controls = "CONTROLES",
 	.Access   = "ACESSIBILIDADE",
 	.Guide    = "GUIA",
+	.Cheats   = "TRAPAÇAS",
+}
+
+@(private = "file")
+Slider_Hit :: struct {
+	r:      Rect,
+	option: int,
+	line:   int,
 }
 
 @(private = "file")
 TABS :: len(Tab)
-
-// Real time Select+Start must be held to open the Painel.
-@(private = "file")
-OPEN_HOLD :: 500 * time.Millisecond
 
 // Menu ticks (about 16 ms each) before a held direction repeats, then
 // between repeats.
@@ -97,7 +108,7 @@ BUTTONS_Y :: BOX_Y + BOX_H - 24
 SLIDER_W :: 72
 // The scrollbar: its width, and the gap left between it and the values.
 @(private = "file")
-SCROLL_W :: 4
+SCROLL_W :: 8
 @(private = "file")
 SCROLL_GAP :: 6
 
@@ -131,6 +142,7 @@ Rect :: struct {
 
 @(private = "file")
 Button :: enum u8 {
+	Save_Preset,
 	Reset_Row,
 	Reset_Tab,
 	Close,
@@ -138,6 +150,7 @@ Button :: enum u8 {
 
 @(private = "file")
 BUTTON_TEXT := [Button]string {
+	.Save_Preset = "Salvar predefinição",
 	.Reset_Row = "Restaurar opção",
 	.Reset_Tab = "Restaurar aba",
 	.Close     = "Fechar",
@@ -171,8 +184,7 @@ painel: struct {
 	changed:    [OPTION_COUNT]bool,
 	prev:       u16, // buttons held on the last tick
 	repeat_for: int, // ticks the current direction has been held
-	combo_from: time.Tick, // when Select+Start went down together
-	combo_held: bool,
+guide_held: bool, // the Guide button on the last vblank
 	f1:         bool, // F1 went down (handled on the next vblank or tick)
 	closing:    bool, // a click asked to close (on the next tick)
 	tabs:       [Tab]Rect, // where the last draw put each tab
@@ -184,18 +196,28 @@ painel: struct {
 	bar_shown:  int,
 	dragging:   bool,
 	grab:       int,
+	// The box moved by dragging its title bar (canvas pixels), and the drag.
+	off_x:      int,
+	off_y:      int,
+	moving:     bool,
+	move_x:     int,
+	move_y:     int,
+	// The sliders the last draw showed (track rectangles, by option), and
+	// the option whose slider the mouse is dragging (-1 none).
+	sliders:    [dynamic]Slider_Hit,
+	slide:      int,
+	// Where the cursor row's "<" was drawn: a click there lowers the value.
+	left_arrow: Rect,
 	// BOF4_PAINEL: open on this tab at this present (debug).
 	debug_tab:  int,
 	debug_at:   int,
-	next_pad:   proc(held: u16) -> u16,
 	next_key:   proc(k: sdl.KeyboardEvent) -> bool,
 }
 
 painel_init :: proc() -> bool {
 	font_init() or_return
 	build_tabs()
-	painel.next_pad = host.pad_hook
-	host.pad_hook = painel_pad
+	painel.slide = -1
 	painel.next_key = host.key_hook
 	host.key_hook = painel_key
 	host.menu_tick = painel_tick
@@ -220,33 +242,36 @@ painel_init :: proc() -> bool {
 place :: proc(o: Option) -> (Tab, string) {
 	switch {
 	case o.section == "window" && (o.key == "colorblind" || o.key == "reduce_flashes"),
-	     o.section == "text" && o.key == "font_scale",
 	     o.section == "camera" && o.key == "screen_shake":
 		return .Access, "Acessibilidade"
+	case o.section == "text":
+		return .Text, "Texto"
+	case o.section == "audio":
+		return .Audio, "Áudio"
 	}
 	if o.page == .Picture {
-		return .Graphics, "Imagem"
+		return .Picture, "Imagem"
+	}
+	if o.page == .Cheats {
+		return .Cheats, "Trapaças"
 	}
 	if o.section == "window" && o.page != .Display && o.page != .Look {
-		return .Graphics, "Visual"
+		return .Display, "Visual"
 	}
 	switch o.section {
-	case "text":
-		return .Gameplay, "Texto"
 	case "camera":
 		return .Controls, "Câmera"
 	case "move":
 		return .Controls, "Movimento"
 	case "mouse":
 		return .Controls, "Mouse"
-	case "audio":
-		return .Graphics, "Áudio"
 	}
 	#partial switch o.page {
 	case .Display, .Look:
-		return .Graphics, PAGE_HEADS[o.page]
+		return .Display, PAGE_HEADS[o.page]
 	case .Battle, .Balance, .Enemies:
-		return .Battle, PAGE_HEADS[o.page]
+		// Battle is a part of the game: its sections close the JOGO tab.
+		return .Gameplay, PAGE_HEADS[o.page]
 	}
 	return .Gameplay, PAGE_HEADS[o.page]
 }
@@ -263,6 +288,7 @@ PAGE_HEADS := [Options_Page]string {
 	.Display = "Tela",
 	.Options = "Opções",
 	.Picture = "Imagem",
+	.Cheats  = "Trapaças",
 }
 
 // Lay the option table out in tabs, in table order, with a heading wherever
@@ -310,7 +336,7 @@ next_option :: proc(tab: Tab, from, dir: int) -> int {
 	return max(from, 0)
 }
 
-// Once per emulated vblank: open on F1, or on Select+Start held long enough.
+// Once per emulated vblank: open on F1, Guide or L3.
 painel_vblank :: proc() {
 	if host.menu_open {
 		return
@@ -321,28 +347,15 @@ painel_vblank :: proc() {
 		painel_open()
 		return
 	}
-	held := host.pad_buttons()
-	both := held & (host.PAD_SELECT | host.PAD_START) == host.PAD_SELECT | host.PAD_START
-	if both && !painel.combo_held {
-		painel.combo_from = time.tick_now()
-	}
-	painel.combo_held = both
-	if painel.f1 || (both && time.tick_since(painel.combo_from) >= OPEN_HOLD) {
+	// The controller's Guide button or L3 opens it at a press: buttons the
+	// game never reads (Select+Start paused it or opened its menu).
+	guide := core.input_painel_held()
+	pressed := guide && !painel.guide_held
+	painel.guide_held = guide
+	if painel.f1 || pressed {
 		painel.f1 = false
-		painel.combo_held = false
 		painel_open()
 	}
-}
-
-// host.pad_hook: while Select is held the game does not see Start, so the
-// Select+Start hold does not open the game's menu or skip its scene.
-@(private = "file")
-painel_pad :: proc(held: u16) -> u16 {
-	held := held
-	if held & host.PAD_SELECT != 0 {
-		held &~= host.PAD_START
-	}
-	return painel.next_pad != nil ? painel.next_pad(held) : held
 }
 
 // host.key_hook: F1 opens or closes the Painel; while it is open PageUp,
@@ -366,7 +379,7 @@ painel_key :: proc(k: sdl.KeyboardEvent) -> bool {
 			return true
 		case .NUM1 ..= .NUM9:
 			n := int(sc) - int(sdl.Scancode.NUM1)
-			if n < TABS {
+			if n < TABS && tab_shown(Tab(n)) {
 				painel.tab = Tab(n)
 				painel_draw()
 			}
@@ -392,6 +405,7 @@ painel_close :: proc() {
 	painel.closing = false
 	host.menu_set(false)
 	host.menu_shown = false
+	host.menu_offset = {}
 	host.menu_changed()
 	any_changed := false
 	waits := false
@@ -472,14 +486,44 @@ painel_tick :: proc() {
 // host.menu_mouse: point, click and scroll.
 @(private = "file")
 painel_mouse :: proc(ev: sdl.Event) {
+	ev := ev
+	// Pointer in the unmoved box's coordinates.
+	if ev.type == .MOUSEMOTION {
+		if painel.moving {
+			if ev.motion.state & sdl.BUTTON_LMASK == 0 {
+				painel.moving = false
+				return
+			}
+			// On a wide window the box can go out over the sides too.
+			side := max(int(host.canvas_w) - host.WINDOW_W, 0) / 2
+			painel.off_x = clamp(int(ev.motion.x) - painel.move_x, -BOX_X - BOX_W + 80 - side, host.WINDOW_W - BOX_X - 80 + side)
+			painel.off_y = clamp(int(ev.motion.y) - painel.move_y, -BOX_Y, host.WINDOW_H - BOX_Y - 40)
+			painel_draw()
+			return
+		}
+		ev.motion.x -= i32(painel.off_x)
+		ev.motion.y -= i32(painel.off_y)
+	} else if ev.type == .MOUSEBUTTONDOWN || ev.type == .MOUSEBUTTONUP {
+		ev.button.x -= i32(painel.off_x)
+		ev.button.y -= i32(painel.off_y)
+	}
 	#partial switch ev.type {
 	case .MOUSEWHEEL:
+		// The wheel scrolls the list wherever the pointer is (3 lines a notch).
 		if painel.tab == .Guide {
 			guide_step(ev.wheel.y > 0 ? -1 : 1)
 		} else {
-			row_step(ev.wheel.y > 0 ? -1 : 1)
+			wheel_scroll(ev.wheel.y > 0 ? -3 : 3)
 		}
 	case .MOUSEMOTION:
+		if painel.slide >= 0 {
+			if ev.motion.state & sdl.BUTTON_LMASK == 0 {
+				painel.slide = -1
+				return
+			}
+			slide_to(int(ev.motion.x))
+			break
+		}
 		if painel.dragging {
 			if ev.motion.state & sdl.BUTTON_LMASK == 0 {
 				painel.dragging = false
@@ -497,10 +541,33 @@ painel_mouse :: proc(ev: sdl.Event) {
 		}
 		painel.row[painel.tab] = r
 	case .MOUSEBUTTONUP:
+		painel.slide = -1
 		painel.dragging = false
+		painel.moving = false
 		return
 	case .MOUSEBUTTONDOWN:
 		x, y := int(ev.button.x), int(ev.button.y)
+		// The title bar drags the whole box (to compare the picture behind).
+		if ev.button.button == sdl.BUTTON_LEFT && inside({BOX_X, BOX_Y, BOX_W, TABS_Y - 6 - BOX_Y}, x, y) {
+			painel.moving = true
+			painel.move_x = x
+			painel.move_y = y
+			return
+		}
+		// A value's slider: the value follows the pointer while held.
+		if ev.button.button == sdl.BUTTON_LEFT {
+			for h in painel.sliders {
+				if inside(h.r, x, y) {
+					painel.row[painel.tab] = h.line
+					painel.slide = h.option
+					slide_to(x)
+					break
+				}
+			}
+			if painel.slide >= 0 {
+				break
+			}
+		}
 		// The scrollbar (a few pixels wider than drawn, to be easy to hit):
 		// a click on the thumb grabs it, elsewhere jumps there.
 		bar := painel.bar
@@ -526,14 +593,49 @@ painel_mouse :: proc(ev: sdl.Event) {
 			}
 		}
 		if r, ok := line_at(x, y); ok && painel.tab != .Guide {
+			dir := ev.button.button == sdl.BUTTON_RIGHT ? -1 : 1
+			// The "<" of the row already chosen lowers, like Left.
+			if r == painel.row[painel.tab] && inside(painel.left_arrow, x, y) {
+				dir = -1
+			}
 			painel.row[painel.tab] = r
-			change(ev.button.button == sdl.BUTTON_RIGHT ? -1 : 1)
+			change(dir)
 		}
 	case:
 		return
 	}
 	if !painel.closing {
 		painel_draw()
+	}
+}
+
+// The dragged slider's value from the pointer's x (canvas, unmoved box).
+@(private = "file")
+slide_to :: proc(x: int) {
+	for h in painel.sliders {
+		if h.option == painel.slide {
+			t := f64(x - (h.r.x + 4)) / f64(SLIDER_W)
+			if option_set_fraction(options[h.option], t) {
+				painel.changed[h.option] = true
+				host.picture_redo = true
+			}
+			return
+		}
+	}
+}
+
+// Scroll the list n lines (the cursor kept in view).
+@(private = "file")
+wheel_scroll :: proc(n: int) {
+	tab := painel.tab
+	most := max(painel.line_count[tab] - ROWS_SHOWN, 0)
+	top := clamp(painel.top[tab] + n, 0, most)
+	painel.top[tab] = top
+	row := painel.row[tab]
+	if row < top {
+		painel.row[tab] = next_option(tab, top - 1, 1)
+	} else if row >= top + ROWS_SHOWN {
+		painel.row[tab] = next_option(tab, top + ROWS_SHOWN, -1)
 	}
 }
 
@@ -573,7 +675,7 @@ scroll_to :: proc(y: int) {
 	top := clamp(((y - b.y) * most + span / 2) / span, 0, most)
 	if painel.tab == .Guide {
 		guide.top = top
-		if !guide.feats {
+		if !guide.feats && !guide.fish {
 			guide.row = clamp(guide.row, top, top + GUIDE_ROWS - 1)
 		}
 		return
@@ -628,8 +730,19 @@ current :: proc() -> int {
 
 @(private = "file")
 tab_step :: proc(dir: int) {
-	painel.tab = Tab((int(painel.tab) + TABS + dir) % TABS)
+	for {
+		painel.tab = Tab((int(painel.tab) + TABS + dir) % TABS)
+		if tab_shown(painel.tab) {
+			break
+		}
+	}
 	painel_draw()
+}
+
+// Whether a tab is shown: the CHEATS tab only with [cheats] enabled.
+@(private = "file")
+tab_shown :: proc(tab: Tab) -> bool {
+	return tab != .Cheats || config.cheats_enabled
 }
 
 @(private = "file")
@@ -648,15 +761,19 @@ row_step :: proc(dir: int) {
 
 @(private = "file")
 change :: proc(dir: int) {
+	// Seen at once on the paused picture (host.picture_refresh).
+	defer host.picture_redo = true
 	i := current()
 	if i == PICTURE_PRESET_LINE {
-		// Cycle the four presets; from Custom either way goes to Original.
-		now := picture_preset_now()
-		next := Picture_Preset.Original
-		if now != .Custom {
-			next = Picture_Preset((int(now) + 4 + dir) % 4)
+		// Cycle the presets (built-in, then the player's); from Custom
+		// either way goes to Original.
+		now := picture_preset_index_now()
+		n := picture_preset_count()
+		next := 0
+		if now >= 0 {
+			next = (now + n + dir) % n
 		}
-		picture_preset_apply(next, painel.changed[:])
+		picture_preset_index_apply(next, painel.changed[:])
 		return
 	}
 	if i == PRESET_LINE {
@@ -676,6 +793,13 @@ press :: proc(b: Button) {
 		return
 	}
 	switch b {
+	case .Save_Preset:
+		// The picture now, as a preset of the player's ([preset.<name>]).
+		if name, ok := picture_preset_save(); ok {
+			host.osd_toast(fmt.tprintf(tr("Predefinicao salva: %s", "Preset saved: %s"), name))
+		} else {
+			host.osd_toast(tr("Predefinicao nao salva", "Preset not saved"))
+		}
 	case .Reset_Row:
 		i := current()
 		if i == PRESET_LINE {
@@ -770,6 +894,7 @@ slider_of :: proc(o: Option) -> (f64, bool) {
 @(private = "file")
 painel_draw :: proc() {
 	host.menu_pixels = {}
+	host.menu_align_right = false
 	left := BOX_X + PAD_X
 	right := BOX_X + BOX_W - PAD_X
 	font_fill(BOX_X, BOX_Y, BOX_W, BOX_H, COL_BACK)
@@ -786,18 +911,25 @@ painel_draw :: proc() {
 	tab_font: Menu_Font = .Body
 	names_w := 0
 	for tab in Tab {
+		if !tab_shown(tab) {continue}
 		names_w += font_width(tr(TAB_NAMES[tab], TAB_NAMES_EN[tab])) + 16
 	}
 	if names_w > right - left - 2 * hint_w {
 		tab_font = .Small
 		names_w = 0
 		for tab in Tab {
+			if !tab_shown(tab) {continue}
 			names_w += font_width(tr(TAB_NAMES[tab], TAB_NAMES_EN[tab]), .Small) + 16
 		}
 	}
-	gap := max((right - left - 2 * hint_w - names_w) / TABS, 0)
+	shown := config.cheats_enabled ? TABS : TABS - 1
+	gap := max((right - left - 2 * hint_w - names_w) / shown, 0)
 	x := left + hint_w + gap / 2
 	for tab in Tab {
+		if !tab_shown(tab) {
+			painel.tabs[tab] = {}
+			continue
+		}
 		name := tr(TAB_NAMES[tab], TAB_NAMES_EN[tab])
 		w := font_width(name, tab_font) + 16
 		defer x += w + gap
@@ -813,6 +945,8 @@ painel_draw :: proc() {
 
 	tab := painel.tab
 	painel.bar = {}
+	painel.left_arrow = {}
+	clear(&painel.sliders)
 	if tab == .Guide {
 		guide_draw(left, right)
 	} else {
@@ -861,10 +995,13 @@ painel_draw :: proc() {
 		}
 		if on {
 			value = strings.concatenate({"<  ", value, "  >"}, context.temp_allocator)
+			vx := right - font_width(value)
+			painel.left_arrow = {vx - 6, y - 3, font_width("<  ") + 6, ROW_H}
 		}
 		text_right(value, right, y - 2, colour)
 		if t, ok := slider_of(o); ok {
 			sx := right - 112 - SLIDER_W
+			append(&painel.sliders, Slider_Hit{{sx - 4, y - 4, SLIDER_W + 8, 16}, l.option, r})
 			font_fill(sx, y + 3, SLIDER_W, 2, COL_LINE)
 			font_fill(sx, y + 3, int(t * SLIDER_W), 2, COL_SLIDER)
 			font_fill(sx + int(t * (SLIDER_W - 4)), y, 4, 8, COL_TEXT)
@@ -879,14 +1016,14 @@ painel_draw :: proc() {
 	case PRESET_LINE:
 		help = tr("Original: o jogo como no PS1, sem melhorias. Recomendado: os padrões do port", "Original: the game as on the PS1, no improvements. Recommended: the port's defaults")
 	case PICTURE_PRESET_LINE:
-		help = tr("Original: sem efeitos. HD-2D: miniatura, brilho, cor quente e partículas. CRT: linhas e máscara de TV. Nítido: nitidez, antisserrilhado e pixel art.", "Original: no effects. HD-2D: miniature, glow, warm colour and dust motes. CRT: TV scanlines and mask. Sharp: sharpening, anti-aliasing and pixel art.")
+		help = tr("Original: sem efeitos. As demais vêm da pasta presets/ (um arquivo cada: edite, copie ou apague). Salvar predefinição grava a imagem atual lá.", "Original: no effects. The others come from the presets/ folder (one file each: edit, copy or delete). Save preset writes the picture now there.")
 	case:
 		help = names_help(options[current()])
 	}
 	wrap(help, left, HELP_Y + 2, right - left, COL_TEXT)
 	}
 	font_text(tr("Setas mudam   L1/R1 ou Q/R: abas   Círculo, Esc ou F1: fecha", "Arrows change   L1/R1 or Q/R: tabs   Circle, Esc or F1: close"), left, HINT_Y, COL_DIM, .Small)
-	font_text(tr("Quadrado (Tab): restaura opção   Triângulo (Espaço): restaura aba", "Square (Tab): reset option   Triangle (Space): reset tab"), left, HINT_Y + 11, COL_DIM, .Small)
+	font_text(tr("Quadrado/Tab: restaura opção   Triângulo/Espaço: aba", "Square/Tab: reset option   Triangle/Space: tab"), left, HINT_Y + 11, COL_DIM, .Small)
 
 	// Buttons, right-aligned.
 	bx := right
@@ -902,8 +1039,16 @@ painel_draw :: proc() {
 		bx -= 8
 	}
 
+	shift_box()
 	host.menu_shown = true
 	host.menu_changed()
+}
+
+// Move the drawn box by the drag offset: the menu picture is drawn moved
+// (host.menu_offset), so the box can leave the 4:3 picture on a wide window.
+@(private = "file")
+shift_box :: proc() {
+	host.menu_offset = {i32(painel.off_x), i32(painel.off_y)}
 }
 
 // The option's name and help line in Portuguese, or the English ones when
@@ -951,16 +1096,20 @@ text_right :: proc(s: string, right, y: int, colour: u32, f: Menu_Font = .Body) 
 
 @(private = "file")
 TAB_NAMES_EN := [Tab]string {
-	.Graphics = "GRAPHICS",
+	.Picture  = "PICTURE",
+	.Display  = "DISPLAY",
+	.Audio    = "SOUND",
 	.Gameplay = "GAMEPLAY",
-	.Battle   = "BATTLE",
+	.Text     = "TEXT",
 	.Controls = "CONTROLS",
 	.Access   = "ACCESSIBILITY",
 	.Guide    = "GUIDE",
+	.Cheats   = "CHEATS",
 }
 
 @(private = "file")
 BUTTON_TEXT_EN := [Button]string {
+	.Save_Preset = "Save preset",
 	.Reset_Row = "Reset option",
 	.Reset_Tab = "Reset tab",
 	.Close     = "Close",
@@ -1012,6 +1161,7 @@ draw_preset :: proc(on: bool, y, left, right: int, value: string) {
 	value := value
 	if on {
 		value = strings.concatenate({"<  ", value, "  >"}, context.temp_allocator)
+		painel.left_arrow = {right - font_width(value) - 6, y - 3, font_width("<  ") + 6, ROW_H}
 	}
 	text_right(value, right, y - 2, COL_HEAD)
 }
@@ -1024,15 +1174,16 @@ preset_text :: proc() -> string {
 
 @(private = "file")
 picture_preset_text :: proc() -> string {
-	names := PICTURE_PRESET_TEXT[picture_preset_now()]
-	return tr(names[0], names[1])
+	return picture_preset_index_name(picture_preset_index_now())
 }
 
 @(private = "file")
 guide: struct {
 	row, top: int,
-	// Square: the Bestiary (false) or the achievements.
+	// Square: the Bestiary, then the achievements (feats), then the
+	// fishing records (fish).
 	feats:    bool,
+	fish:     bool,
 }
 
 @(private = "file")
@@ -1052,12 +1203,19 @@ guide_step :: proc(dir: int) {
 @(private = "file")
 guide_input :: proc(pressed: u16) {
 	if pressed & host.PAD_SQUARE != 0 {
-		guide.feats = !guide.feats
+		switch {
+		case guide.fish:
+			guide.fish = false
+		case guide.feats:
+			guide.feats, guide.fish = false, true
+		case:
+			guide.feats = true
+		}
 		guide.row, guide.top = 0, 0
 		return
 	}
-	if guide.feats {
-		most := max(ACHIEVEMENT_COUNT - (GUIDE_ROWS - 1), 0)
+	if guide.feats || guide.fish {
+		most := max((guide.fish ? FISH_RECORD_KINDS : ACHIEVEMENT_COUNT) - (GUIDE_ROWS - 1), 0)
 		if pressed & host.PAD_DOWN != 0 {
 			guide.top = min(guide.top + 1, most)
 		}
@@ -1102,6 +1260,10 @@ KIND_NAMES := [4][2]string {
 
 @(private = "file")
 guide_draw :: proc(left, right: int) {
+	if guide.fish {
+		fish_draw(left, right)
+		return
+	}
 	if guide.feats {
 		feats_draw(left, right)
 		return
@@ -1212,7 +1374,7 @@ guide_draw :: proc(left, right: int) {
 feats_draw :: proc(left, right: int) {
 	pt := config.ui_language == .Portuguese
 	font_text(fmt.tprintf("%s  %d / %d", tr("Conquistas", "Achievements"), achievements_unlocked(), ACHIEVEMENT_COUNT), left + 4, ROWS_Y - 4, COL_HEAD)
-	font_text(tr("□ Bestiário", "□ Bestiary"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
+	font_text(tr("□ Pesca", "□ Fishing"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
 	y := ROWS_Y + ROW_H + 6
 	scrollbar(right - SCROLL_W, y - 3, (GUIDE_ROWS - 1) * ROW_H, guide.top, GUIDE_ROWS - 1, ACHIEVEMENT_COUNT)
 	n := 0
@@ -1230,6 +1392,39 @@ feats_draw :: proc(left, right: int) {
 			font_text(mark, left + 4, y, got ? COL_TOP : COL_DIM)
 			font_text(a.name[pt ? 0 : 1], left + 22, y, got ? COL_TEXT : COL_DIM)
 			font_text(a.desc[pt ? 0 : 1], left + 200, y, COL_DIM, .Small)
+			y += ROW_H
+		}
+	}
+}
+
+// The fishing records (fish_records.odin): each kind's best catch in points,
+// the caught ones first; Square goes back to the Bestiary.
+@(private = "file")
+fish_draw :: proc(left, right: int) {
+	recs := fish_records()
+	total, caught := 0, 0
+	for r in recs {
+		total += r.points
+		caught += r.points > 0 ? 1 : 0
+	}
+	font_text(fmt.tprintf("%s  %d / %d   %s %d", tr("Pesca", "Fishing"), caught, FISH_RECORD_KINDS, tr("pontos", "points"), total), left + 4, ROWS_Y - 4, COL_HEAD)
+	font_text(tr("□ Bestiário", "□ Bestiary"), right - 110, ROWS_Y + GUIDE_ROWS * ROW_H + 2, COL_DIM, .Small)
+	y := ROWS_Y + ROW_H + 6
+	scrollbar(right - SCROLL_W, y - 3, (GUIDE_ROWS - 1) * ROW_H, guide.top, GUIDE_ROWS - 1, FISH_RECORD_KINDS)
+	n := 0
+	for pass in 0 ..< 2 {
+		for r in recs {
+			got := r.points > 0
+			if got != (pass == 0) {
+				continue
+			}
+			n += 1
+			if n <= guide.top || n > guide.top + GUIDE_ROWS - 1 {
+				continue
+			}
+			font_text(got ? "★" : "☆", left + 4, y, got ? COL_TOP : COL_DIM)
+			font_text(got ? r.name : "?????", left + 22, y, got ? COL_TEXT : COL_DIM)
+			text_right(got ? fmt.tprintf("%d", r.points) : "—", right - 16, y, got ? COL_TEXT : COL_DIM)
 			y += ROW_H
 		}
 	}
