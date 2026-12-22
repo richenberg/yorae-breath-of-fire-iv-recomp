@@ -41,6 +41,7 @@
   </a>
   <nav class="bar-nav" aria-label="Sections">
     <a href="#features">Features</a>
+    <a href="#everything">Everything</a>
     <a href="#gallery">Gallery</a>
     <a href="#install">Install</a>
     <a href="#notes">Changelog</a>
@@ -350,10 +351,259 @@
 
 <div class="seam" role="presentation"><span>❖</span></div>
 
+<!-- ────────────────────── everything, in full ───────────────────── -->
+<section class="band side-a" id="everything">
+  <div class="wrap">
+    <p class="eyebrow">III · Everything</p>
+    <h2 class="display">Every comparison, and the full list</h2>
+    <p class="lede">
+      The section above shows the four that carry the most. Here is the
+      rest of them, every before and after the port can be photographed in,
+      and under those the whole of what v1.0.0 adds, grouped the way the
+      options panel groups it. Drag any seam. The corner of a picture opens
+      it full size, with its name on it.
+    </p>
+  </div>
+
+  <div class="wrap pairs">
+    <article class="pair" id="pair-port">
+      <h3>The disc and the port</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/ps1-before.webp" alt="The scene as the PlayStation drew it, in 4:3" width="1280" height="960" loading="lazy">
+        <img class="cmp-b" src="shots/ps1-after.webp" alt="The same scene in widescreen with the port&rsquo;s lighting and effects" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare disc with yorae">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Disc</span><span>Yorae</span></figcaption>
+      </figure>
+      <p>Everything at once: real widescreen, 4&times; resolution, the HD-2D pass and its lighting.</p>
+    </article>
+    <article class="pair" id="pair-widescreen">
+      <h3>Widescreen, 4:3 to 16:9</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/aspect-43.webp" alt="The game in its original 4:3 frame" width="1280" height="960" loading="lazy">
+        <img class="cmp-b" src="shots/aspect-169.webp" alt="The same place in 16:9 widescreen" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare 4:3 with widescreen">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>4:3</span><span>Widescreen</span></figcaption>
+      </figure>
+      <p>The 3D camera sees wider. Nothing is stretched and nothing is cropped.</p>
+    </article>
+    <article class="pair" id="pair-ultrawide">
+      <h3>Ultrawide, up to 32:9</h3>
+      <figure class="compare ultra" data-compare>
+        <img class="cmp-a" src="shots/aspect-43.webp" alt="The game in its original 4:3 frame" width="1280" height="960" loading="lazy">
+        <img class="cmp-b" src="shots/aspect-219.webp" alt="The same place at 21:9 on an ultrawide monitor" width="1920" height="810" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare 4:3 with 21:9">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>4:3</span><span>21:9</span></figcaption>
+      </figure>
+      <p>The 2D layer keeps its shape at every aspect, so the HUD text stays square.</p>
+    </article>
+    <article class="pair" id="pair-hd2d">
+      <h3>HD-2D lighting</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/hd2d-off.webp" alt="A harbour town of stilt houses with HD-2D off" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/hd2d-on.webp" alt="The same harbour town with HD-2D lighting on" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare off with hd-2d">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Off</span><span>HD-2D</span></figcaption>
+      </figure>
+      <p>Tilt-shift, scene glow, dust motes, a warm grade and a vignette, over scenery shaded by its own geometry.</p>
+    </article>
+    <article class="pair" id="pair-torches">
+      <h3>Fires that light the room</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/torches-off.webp" alt="A cave with the game&rsquo;s own lighting" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/torches-on.webp" alt="The same cave lit by its fires, with shadows thrown on the walls" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare off with lit">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Off</span><span>Lit</span></figcaption>
+      </figure>
+      <p>The game&rsquo;s own glowing draws become point lights, and their shadows are marched through the depth buffer.</p>
+    </article>
+    <article class="pair" id="pair-water">
+      <h3>Water reflections</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/water-off.webp" alt="A pier over flat water, as on the disc" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/water-on.webp" alt="The same pier, its walkways mirrored in the water" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare disc with reflections">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Disc</span><span>Reflections</span></figcaption>
+      </figure>
+      <p>Rivers, lakes and the sea mirror the scene above them. Switched on per map.</p>
+    </article>
+    <article class="pair" id="pair-rays">
+      <h3>God rays and cloud shadows</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/rays-off.webp" alt="A jungle path by the shore under flat daylight" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/rays-on.webp" alt="The same path with god rays and cloud shadows falling across it" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare off with sky">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Off</span><span>Sky</span></figcaption>
+      </figure>
+      <p>Rays stand on the real height of the ground they fall on, and cloud shadows follow the floor under them.</p>
+    </article>
+    <article class="pair" id="pair-presets">
+      <h3>Presets, Cinema and Vivid</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/preset-cinema.webp" alt="A temple platform under an amber sky, in the Cinema preset" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/preset-vivid.webp" alt="The same platform in the Vivid preset" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare cinema with vivid">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Cinema</span><span>Vivid</span></figcaption>
+      </figure>
+      <p>Nine presets ship as plain files in <code>presets/</code>. Edit one, delete it, or share your own.</p>
+    </article>
+    <article class="pair" id="pair-text">
+      <h3>English and Portuguese</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/text-en.webp" alt="A shopkeeper&rsquo;s line in English" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/text-pt.webp" alt="The same line in Brazilian Portuguese" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare english with portugu&ecirc;s">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>English</span><span>Portugu&ecirc;s</span></figcaption>
+      </figure>
+      <p>Dialogue, items, skills and enemy names translated and drawn in TrueType at any resolution.</p>
+    </article>
+    <article class="pair" id="pair-panel">
+      <h3>The panel, in either language</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/panel-en.webp" alt="The options panel in English over a harbour town" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/panel-pt.webp" alt="The same options panel in Brazilian Portuguese" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare english with portugu&ecirc;s">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>English</span><span>Portugu&ecirc;s</span></figcaption>
+      </figure>
+      <p>The panel&rsquo;s own language is set apart from the game&rsquo;s, so you can read it in one and play in the other.</p>
+    </article>
+  </div>
+
+  <div class="wrap">
+    <h3 class="mini">Everything v1.0.0 adds</h3>
+  </div>
+  <div class="wrap index-grid">
+    <div class="index-group">
+      <h3>Picture</h3>
+      <ul class="ticks">
+        <li>Real widescreen from 4:3 to 32:9, at any size up to 3840&times;2160</li>
+        <li>Resolution scale of 1&times; to 9&times; the PlayStation&rsquo;s 320&times;240</li>
+        <li>HD-2D pass: tilt-shift, scene glow, dust motes, warm grade, vignette</li>
+        <li>FidelityFX CAS sharpening, FXAA, a pixel-art scaler</li>
+        <li>CRT scanlines and aperture mask, and a CRT-on-2D-only mode</li>
+        <li>Brightness, contrast, saturation and temperature</li>
+        <li>Nine editable presets, from HD-2D to Original</li>
+        <li>Smooth motion at 60, 120 or 240 Hz, and a free third-person camera</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Lighting, sky and water</h3>
+      <ul class="ticks">
+        <li>Scenery shaded by its own geometry under a sun fixed in the world</li>
+        <li>Automatic point lights from torches, campfires and braziers</li>
+        <li>Torch shadows marched through the depth buffer</li>
+        <li>Contact shadows, body-shaped character shadows, rim light on sprites</li>
+        <li>Sprites taking the light of the ground they stand on</li>
+        <li>God rays, cloud shadows, canopy shadows, falling leaves, heat haze</li>
+        <li>Water reflections in rivers, lakes and the sea</li>
+        <li>Each effect switched on per map, so a cave gets none of it</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Options panel</h3>
+      <ul class="ticks">
+        <li><kbd>F1</kbd>, or L3 and the Guide button on a controller</li>
+        <li>Mouse, keyboard and pad; keys 1 to 9 pick the tabs</li>
+        <li>Picture, Display, Sound, Gameplay, Text, Controls, Accessibility, Guide</li>
+        <li>Every change applied at once to the paused picture</li>
+        <li>The box drags aside, so you can see what a slider did</li>
+        <li>A Guide tab: bestiary, 33 achievements, all 30 fishing records</li>
+        <li>English or Brazilian Portuguese, set apart from the game&rsquo;s own</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Text and translation</h3>
+      <ul class="ticks">
+        <li>Brazilian Portuguese dialogue, item, skill and enemy names</li>
+        <li>Drawn in TrueType, crisp at any resolution</li>
+        <li>Words painted into the art redrawn: title, world map, battle HUD, clock</li>
+        <li>Names glued together to fit the game&rsquo;s blocks are spaced again</li>
+        <li>Subtitles for the opening movie&rsquo;s Japanese voice lines</li>
+        <li>Adjustable text size</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Texture and video packs</h3>
+      <ul class="ticks">
+        <li>Upscaled PNGs drawn in full colour on the GPU, sub-texel precise</li>
+        <li>Loaded in the background while play goes on</li>
+        <li>A collector that walks every map, fight, boss, spell and menu</li>
+        <li>Textures sorted by kind as they are written</li>
+        <li><kbd>F9</kbd> names and boxes every upscaled texture on screen</li>
+        <li>Opening movie frames extracted and loaded back upscaled</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Audio</h3>
+      <ul class="ticks">
+        <li>The PC release&rsquo;s soundtrack in place of the PS1 sequences, if you own it</li>
+        <li>Positional sound that leans with the camera and fades with distance</li>
+        <li>A 5.1 upmix that folds back down on a stereo output</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Restored and cut content</h3>
+      <ul class="ticks">
+        <li>The Dengeki store, reopened south-west of Mt. Glom</li>
+        <li>Noritake&rsquo;s Town, the test village, with its shop and Manillo</li>
+        <li>The items US shops stopped selling</li>
+        <li>The Identify skill, learned by Scias at level 3</li>
+        <li>Uncensored scenes, patched in from your own copy. Nothing is shipped here</li>
+        <li>Every one of them off unless you turn it on</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Convenience</h3>
+      <ul class="ticks">
+        <li>Turbo, hold-Start scene skip, instant doors and loading, seamless towns</li>
+        <li>Faster text, repeat last battle action, quick victory</li>
+        <li>Photo mode, an FPS counter, save anywhere and autosave</li>
+        <li>A speedrun timer with LiveSplit autosplitter output</li>
+        <li>33 local achievements, and RetroAchievements through rcheevos</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Battle and balance</h3>
+      <ul class="ticks">
+        <li>Encounter rate, EXP rate and Zenny rate</li>
+        <li>Enemy AI moods, combo rules, timed attacks and parries</li>
+        <li>A battle info window: each enemy&rsquo;s HP and weaknesses</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Accessibility</h3>
+      <ul class="ticks">
+        <li>Colour-blind correction</li>
+        <li>Reduced flashes and camera shake off</li>
+        <li>Larger text, and a tab that keeps these together</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Install and launcher</h3>
+      <ul class="ticks">
+        <li>One file, <strong>YoraeSetup.exe</strong>, which fetches the build tools itself</li>
+        <li>Recompiles on your machine from your own disc</li>
+        <li>Desktop and Start menu shortcuts made for you</li>
+        <li>Afterwards it is the launcher: quick settings, Play, Update</li>
+        <li>Imports saves from the Windows and GOG release, or an emulator card</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
 <!-- ─────────────────────────── gallery ──────────────────────────── -->
 <section class="band side-a" id="gallery">
   <div class="wrap">
-    <p class="eyebrow">III · Gallery</p>
+    <p class="eyebrow">IV · Gallery</p>
     <h2 class="display">In motion</h2>
     <p class="lede">
       Captured from the port itself while running the game, across different
@@ -377,7 +627,7 @@
 <!-- ─────────────────────────── install ──────────────────────────── -->
 <section class="band side-b" id="install">
   <div class="wrap">
-    <p class="eyebrow">IV · Install</p>
+    <p class="eyebrow">V · Install</p>
     <h2 class="display">Four steps to play</h2>
     <p class="lede">
       The installer builds the game on your machine from your own disc. That
@@ -447,7 +697,7 @@
 <!-- ─────────────────────────── changelog ────────────────────────── -->
 <section class="band side-b" id="notes">
   <div class="wrap">
-    <p class="eyebrow">V · What's new</p>
+    <p class="eyebrow">VI · What's new</p>
     <h2 class="display">Update notes</h2>
     <p class="lede">Newest first. Each release includes everything before it.</p>
   </div>
@@ -469,7 +719,7 @@
 <!-- ─────────────────────────── source ───────────────────────────── -->
 <section class="band side-b" id="source">
   <div class="wrap">
-    <p class="eyebrow">VI · Developers</p>
+    <p class="eyebrow">VII · Developers</p>
     <h2 class="display">The source is open</h2>
     <p class="lede">
       GPL-3.0. The port is written in <a href="https://odin-lang.org/">Odin</a>,
@@ -495,6 +745,7 @@
   <nav class="wrap foot-nav" aria-label="Footer">
     <a href="#download">Download</a>
     <a href="#features">Features</a>
+    <a href="#everything">Everything</a>
     <a href="#gallery">Gallery</a>
     <a href="#install">Install</a>
     <a href="#notes">Changelog</a>
@@ -528,7 +779,10 @@
     <button class="lightbox-close" type="button" aria-label="Close">&times;</button>
   </div>
   <div class="lightbox-bar">
-    <p class="lightbox-cap"></p>
+    <div class="lightbox-meta">
+      <p class="lightbox-title"></p>
+      <p class="lightbox-cap"></p>
+    </div>
   </div>
 </dialog>
 

@@ -9,19 +9,20 @@
 
   // Used when shots/gallery.json is absent or unreadable (file://, say).
   // Slugs and captions follow tools/assets/site_shots.py.
+  // slug, name, caption. Slugs and captions follow tools/assets/site_shots.py.
   var SHOTS = [
-    ['ps1-after', 'Native widescreen with the HD-2D pass.'],
-    ['aspect-219', 'Ultrawide, 21:9. 32:9 works too.'],
-    ['rays-on', 'Cloud shadows drifting over the shallows.'],
-    ['battle', 'Battle, with the redrawn HUD.'],
-    ['menu', 'The camp menu, drawn in TrueType.'],
-    ['preset-vivid', 'The Vivid preset.'],
-    ['scenery-dock', 'Boats at the pier.'],
-    ['scenery-wall', 'The wall town.'],
-    ['scenery-temple', 'The temple, lit from within.'],
-    ['scenery-market', 'Market stalls.'],
-    ['scenery-beach', 'The shallows.'],
-    ['scenery-town', 'The desert town.']
+    ['ps1-after', 'Widescreen and HD-2D', 'Native widescreen with the HD-2D pass.'],
+    ['aspect-219', 'Ultrawide', 'Ultrawide, 21:9. 32:9 works too.'],
+    ['rays-on', 'Cloud shadows', 'Cloud shadows drifting over the shallows.'],
+    ['battle', 'Battle', 'Battle, with the redrawn HUD.'],
+    ['menu', 'The camp menu', 'The camp menu, drawn in TrueType.'],
+    ['preset-vivid', 'The Vivid preset', 'The Vivid preset.'],
+    ['scenery-dock', 'The pier', 'Boats at the pier.'],
+    ['scenery-wall', 'The wall town', 'The wall town.'],
+    ['scenery-temple', 'The temple', 'The temple, lit from within.'],
+    ['scenery-market', 'The market', 'Market stalls.'],
+    ['scenery-beach', 'The shallows', 'The shallows.'],
+    ['scenery-town', 'The desert town', 'The desert town.']
   ];
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -80,6 +81,7 @@
     node.dataset.zoomSrc = shot.src;
     node.dataset.zoomAlt = shot.alt || '';
     node.dataset.zoomCap = shot.caption || shot.alt || '';
+    node.dataset.zoomTitle = shot.title || '';
     node.dataset.zoomW = shot.width || '';
     node.dataset.zoomH = shot.height || '';
     return node;
@@ -102,6 +104,18 @@
     return button;
   }
 
+  /* A picture's name is the heading of the block it belongs to: the h3 of
+     its feature, pair or card, and failing that the section's own h2. The
+     lightbox shows it, so an enlarged picture still says what it is of. */
+  function titleFor(node) {
+    var host = node.closest && node.closest('article');
+    var h = host && host.querySelector('h3');
+    if (h) return h.textContent.trim();
+    var sec = node.closest && node.closest('section');
+    var h2 = sec && sec.querySelector('h2');
+    return h2 ? h2.textContent.trim() : '';
+  }
+
   function imgInfo(img) {
     return {
       src: img.getAttribute('src') || img.currentSrc,
@@ -119,6 +133,7 @@
       var capNode = $('figcaption', box);
       var shot = imgInfo(img);
       shot.caption = capNode ? capNode.textContent.trim() : img.alt;
+      shot.title = titleFor(box);
       var button = addZoomButton(box, shot, open);
       img.classList.add('is-zoomable');
       img.addEventListener('click', function () { if (open) open(button); });
@@ -176,6 +191,7 @@
         compare: true,
         src: before.getAttribute('src'),
         alt: before.alt,
+        title: titleFor(fig),
         caption: 'Drag the seam to compare. ' +
           (labels[0] || 'Before') + ' on the left, ' +
           (labels[1] || 'After') + ' on the right.'
@@ -209,6 +225,7 @@
     var frame = $('.lightbox-frame', box);
     var img = $('img', box);
     var cap = $('.lightbox-cap', box);
+    var title = $('.lightbox-title', box);
     var close = $('.lightbox-close', box);
     var prev = $('.lightbox-prev', box);
     var next = $('.lightbox-next', box);
@@ -270,6 +287,10 @@
         img.style.width = 'min(calc(94vw - 2px), ' + (78 * w / h).toFixed(2) + 'vh)';
         img.alt = d.zoomAlt || '';
         img.src = d.zoomSrc;
+      }
+      if (title) {
+        title.textContent = d.zoomTitle || '';
+        title.hidden = !d.zoomTitle;
       }
       cap.textContent = d.zoomCap || d.zoomAlt || '';
 
@@ -334,7 +355,7 @@
     button.appendChild(el('figcaption', '', shot.caption));
     describe(button, {
       src: shot.src, alt: shot.caption, caption: shot.caption,
-      width: 1920, height: 1080
+      title: shot.title || '', width: 1920, height: 1080
     });
     button.addEventListener('click', function () { if (open) open(button); });
     return button;
@@ -350,7 +371,8 @@
       if (!file) return null;
       return {
         src: 'shots/' + String(file).replace(/^shots\//, ''),
-        caption: item.caption || ''
+        caption: item.caption || '',
+        title: item.title || ''
       };
     }).filter(Boolean);
   }
@@ -359,7 +381,7 @@
     var gallery = $('div.gallery[data-gallery]');
     if (!gallery) return;
     var fallback = SHOTS.map(function (s) {
-      return { src: 'shots/' + s[0] + '.webp', caption: s[1] };
+      return { src: 'shots/' + s[0] + '.webp', title: s[1], caption: s[2] };
     });
 
     function fill(shots) {
