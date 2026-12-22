@@ -25,6 +25,13 @@ the community around them.
 - The page is deployed by a workflow (`.github/workflows/pages.yml`) rather
   than from a branch folder: GitHub Pages serves a branch's root or its
   `/docs`, and the page lives in `/site`.
+- A release now carries **YoraeSetup.exe**, built and attached by a workflow
+  (`.github/workflows/installer-release.yml`) when the release is published,
+  so a player downloads one file instead of the source archive. The exe is
+  only the bootstrap: it fetches the source and opens the installer window,
+  which builds the port on the player's own machine from their own disc, so
+  nothing derived from the game is distributed. The page's Download button
+  already picks that file out of the newest release by itself.
 
 ### Writing
 

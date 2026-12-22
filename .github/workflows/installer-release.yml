@@ -1,0 +1,48 @@
+# Build YoraeSetup.exe and attach it to the release, so a player downloads
+# one file instead of the source archive.
+#
+# The exe is only the bootstrap (tools/installer/bootstrap/Bootstrap.cs): it
+# fetches this repository's source and opens the installer window, which then
+# builds the port on the player's own machine from their own disc. Nothing of
+# Capcom's is in it, and the recompiled code is still never distributed
+# (docs/projeto/adr/0004).
+#
+# Fires when a release is published, and can be fired by hand from the
+# Actions tab to add the exe to a tag that is already out.
+name: Attach installer to release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to attach the installer to (e.g. v1.0.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # csc.exe from the .NET Framework, which every Windows has; the same
+      # build the maintainer runs by hand (tools\installer\bootstrap\build.bat).
+      # The branch stays main: the installer always builds the newest source.
+      - name: Build the installer
+        shell: cmd
+        run: call tools\installer\bootstrap\build.bat ${{ github.repository }} main
+
+      - name: Name it for the download
+        shell: cmd
+        run: move /y tools\installer\bootstrap\BoF4-Installer.exe YoraeSetup.exe
+
+      - name: Attach it to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" YoraeSetup.exe --clobber
