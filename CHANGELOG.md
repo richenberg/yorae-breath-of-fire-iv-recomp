@@ -16,6 +16,16 @@ lists, in full, everything this project changes from upstream
 Nothing here changes the game: this is the repository, the project page and
 the community around them.
 
+### Published
+
+- The repository is public at
+  [richenberg/yorae-project](https://github.com/richenberg/yorae-project),
+  with the project page at
+  <https://richenberg.github.io/yorae-project/> and **v1.0.0** tagged.
+- The page is deployed by a workflow (`.github/workflows/pages.yml`) rather
+  than from a branch folder: GitHub Pages serves a branch's root or its
+  `/docs`, and the page lives in `/site`.
+
 ### Project page
 
 - The cover is now a single centred column: the dragon emblem leads as a
@@ -93,6 +103,9 @@ the community around them.
   handed out by onboarding, and a release announcement workflow
   (`.github/workflows/discord-release.yml`) that needs a `DISCORD_WEBHOOK`
   secret to speak.
+- Two more project categories in the same server, Drapy and Stream2Local,
+  each private to a role of its own, each with an about post, a devlog, a
+  release channel, help, suggestions and general.
 
 ## v1.0.0 — 2026-12-21
 
