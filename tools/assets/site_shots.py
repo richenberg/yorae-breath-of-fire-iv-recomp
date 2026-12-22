@@ -233,10 +233,6 @@ def shot(slug, map_id, caption, ini="", script=FIELD, settle=150, turn=40,
                 timeout=timeout, env=env or {}, crop=crop)
 
 
-# The CRT mask is one screen pixel wide, so both sides of its pair keep the
-# same box of the frame, blown back up: shrunk whole, the grain would go.
-CRT_CROP = (700, 280, 640, 360)
-
 # Maps picked from docs/capturas/mapas/ for what each one shows well.
 HARBOUR = 0x1011    # Shikk, roofs over the water
 BEACH = 0x0491      # palms and shallows
@@ -302,14 +298,14 @@ SHOTS = [
              "scene_glow = 0.6\nbloom_effects = true\nglow_rays = 0.5\n",
          detail=6),
 
-    # --- CRT, a pair at the same magnification so the mask can be seen
+    # --- CRT. The mask is one screen pixel wide, so it only shows on a
+    # screen that gives the picture close to its own 1920: shrunk to the
+    # page's width the grain averages away and the grade is what is left.
     shot("crt-off", TOWN, "The picture with no filter on it.",
-         ini="color_grade = true\ncontrast = 1.1\n", detail=4,
-         crop=CRT_CROP),
+         ini="color_grade = true\ncontrast = 1.1\n", detail=4),
     shot("crt-on", TOWN, "The CRT filter: scanlines and aperture mask.",
          ini="scanlines = 0.8\ncrt_mask = 0.8\ncrt_selective = false\n"
-             "color_grade = true\ncontrast = 1.1\n", detail=4,
-         crop=CRT_CROP),
+             "color_grade = true\ncontrast = 1.1\n", detail=4),
 
     # --- heat haze
     shot("desert", DUNES, "Heat haze over the south desert.",
