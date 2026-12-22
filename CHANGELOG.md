@@ -2,13 +2,13 @@
 
 Releases of the **Yorae Project**, a native PC port of *Breath of Fire IV*
 (PlayStation, US release SLUS-01324) built by static recompilation. Versions
-follow [semantic versioning](https://semver.org/); the format follows
+follow [semantic versioning](https://semver.org/), and the format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
 Every option named below can be turned off. The catalogue after the releases
 lists, in full, everything this project changes from upstream
 [plaught-armor/bof4-recomp](https://github.com/plaught-armor/bof4-recomp)
-(forked at `019605d`); what upstream already changes from the PS1 game is in
+(forked at `019605d`). What upstream already changes from the PS1 game is in
 [docs/port-changes.md](docs/port-changes.md).
 
 ## Unreleased
@@ -25,6 +25,13 @@ the community around them.
 - The page is deployed by a workflow (`.github/workflows/pages.yml`) rather
   than from a branch folder: GitHub Pages serves a branch's root or its
   `/docs`, and the page lives in `/site`.
+
+### Writing
+
+- The em dash and the semicolon are gone from the prose of the README, the
+  contributing guide and the project page, along with the two run-on bullets
+  that held them (restored cut content, and the setup steps), which are lists
+  now. The same pass went through the Discord posts.
 
 ### Project page
 
