@@ -9,7 +9,7 @@ Qualquer mudança opcional em relação ao comportamento original do jogo.
 _Avoid_: Mod, hack, feature
 
 **Painel**:
-Overlay de configurações aberto durante o jogo (Select+Start no controle ou F1), que pausa o jogo enquanto está aberto.
+Overlay de configurações aberto durante o jogo (L3 ou o botão central no controle, ou F1), que pausa o jogo enquanto está aberto.
 _Avoid_: Menu de opções, menu do port (para não confundir com o menu do próprio jogo)
 
 **Extras**:

@@ -26,6 +26,8 @@ builds the port.
 | [graphics.md](graphics.md) | Ordering table, map tiles and models, sprites, GTE, and what the port's renderer adds. |
 | [debugging.md](debugging.md) | Every `BOF4_*` environment variable: tracing, dumps, input scripts, warps, the test autopilot. |
 | [port-changes.md](port-changes.md) | Everything the port adds to or changes from the original game, by area, with the setting for each. |
+| [painel.md](painel.md) | Guia do Painel de opções (F1, ou L3 / botão central no controle), para jogadores: abas, opções, predefinições e controles. |
+| [diferencas-do-original.md](diferencas-do-original.md) | Tudo o que o port muda em relação ao jogo original de PS1, por tema, e o que é opcional. |
 | [wizard-mode.md](wizard-mode.md) | What the fan Wizard Mode hard mod changes (reference for balance work). |
 | [address-map.md](address-map.md) | Generated table of every RAM address the port names, with notes and source lines. |
 

@@ -53,7 +53,7 @@ Se algo der errado, anote: o que fez, onde estava (mapa ou cena), e se estava em
 
 ## 7. Iluminação HD-2D (predefinição HD-2D liga tudo)
 
-As opções ficam em GRÁFICOS, Imagem: Iluminação, Contorno nos sprites, Luzes automáticas, Sombras dos personagens, Sombra original e Sombra de contato.
+As opções ficam em GRÁFICOS, Imagem: Iluminação, Contorno nos sprites, Luzes automáticas, Sombras dos personagens, Sombra original, Sombra de contato, Raios de luz, Brilho radiante e Tremor de calor.
 
 - [ ] Luz do sol: pedras e paredes com um lado claro e outro escuro. Ao girar a câmera, o lado claro fica no mesmo lugar do mundo.
 - [ ] Intensidade agradável? Nem lavada, nem escura demais.
@@ -68,6 +68,11 @@ As opções ficam em GRÁFICOS, Imagem: Iluminação, Contorno nos sprites, Luze
 - [ ] Personagem de costas para uma parede: a sombra não sobe pela parede. Isso não foi confirmado.
 - [ ] Sombra de contato: escurecimento bem visível em 50% no pé das paredes, das pedras e das moitas (Sarai e campo); sem sujeira, sem contorno escuro em volta das coisas, sem tremer ao girar a câmera.
 - [ ] Sombra de contato: HUD, menus, diálogos e vídeos nunca escurecem.
+- [ ] Raios de luz (HD-2D 40%): feixes descendo do alto da tela, inclinados conforme o sol; ao girar a câmera a inclinação acompanha; pedras, árvores e pessoas fazem sombra no feixe. Conferir numa floresta e numa caverna/interior (num interior escuro sem sol talvez precise desligar).
+- [ ] Raios de luz: com "Reduzir flashes" ficam na metade; a gradação do mapa tinge os raios; os feixes se mexem devagar, sem piscar nem "chuviscar".
+- [ ] Raios de luz e Brilho radiante: HUD, menus, diálogos e vídeos nunca ganham raio (caixas translúcidas mostram a cena por baixo com raio, isso é esperado).
+- [ ] Brilho radiante (o efeito antigo, ligar à mão): igual ao "Raios de luz" de antes; um bof4.ini antigo com god_rays leva o valor para glow_rays.
+- [ ] Tremor de calor (ligar à mão, padrão 0): o ar ondula de leve, mais no alto e nas bordas da tela e bem pouco no centro (onde fica o grupo); personagens, texto e menus não ondulam; nada pisca nem rasga nas bordas dos sprites.
 - [ ] Desempenho com a predefinição HD-2D ligada: continua a 60 FPS?
 - [ ] Jogo ligado por muito tempo (mais de 20 minutos no campo com Sombra de contato): nenhum quadro com sombras ou recortes errados.
 
