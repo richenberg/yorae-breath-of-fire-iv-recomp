@@ -329,9 +329,9 @@
     <p class="lede">
       The section above shows the four that carry the most. Here is the
       rest of them, every before and after the port can be photographed in,
-      then filters, presets and resolution scale, two more shots on their
-      own, and under those the whole of what v1.0.0 adds, grouped the way the
-      options panel groups it. Drag any seam. The corner of a picture opens it full size, with its name on
+      then presets and resolution scale, two more shots on their own, and
+      under those the whole of what v1.0.0 adds, grouped the way the options
+      panel groups it. Drag any seam. The corner of a picture opens it full size, with its name on
       it.
     </p>
   </div>
@@ -425,6 +425,17 @@
       </figure>
       <p>Nine presets ship as plain files in <code>presets/</code>. Edit one, delete it, or share your own.</p>
     </article>
+    <article class="pair" id="pair-crt">
+      <h3>The CRT filter</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/crt-off.webp" alt="A desert town gate, magnified, with no filter on it" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/crt-on.webp" alt="The same gate under the CRT filter, its scanlines and aperture mask on every pixel" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare off with CRT">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Off</span><span>CRT</span></figcaption>
+      </figure>
+      <p>Scanlines and an aperture mask, beside FidelityFX CAS sharpening, FXAA and a pixel-art scaler. Magnified here, because the mask is one pixel wide. A selective mode lays it on the 2D layer only and leaves the 3D scenery clean.</p>
+    </article>
     <article class="pair" id="pair-text">
       <h3>English and Portuguese</h3>
       <figure class="compare" data-compare>
@@ -450,16 +461,6 @@
   </div>
 
   <div class="wrap grid-3">
-    <article class="card">
-      <img src="shots/crt.webp" alt="A close-up of a desert town gate under the CRT filter, its scanlines and aperture mask on every pixel" width="1920" height="1080" loading="lazy">
-      <h3>Filters, including CRT</h3>
-      <p>
-        FidelityFX CAS sharpening, FXAA, a pixel-art scaler, scanlines and an
-        aperture mask. Magnified here, because the mask is one pixel wide: a
-        selective mode lays it on the 2D layer only and leaves the 3D scenery
-        clean, while the plain mode, shown, puts it over everything.
-      </p>
-    </article>
     <article class="card">
       <img src="shots/preset-cinema.webp" alt="A painted stone plaza under the Cinema preset" width="1920" height="1080" loading="lazy">
       <h3>Presets you can edit</h3>

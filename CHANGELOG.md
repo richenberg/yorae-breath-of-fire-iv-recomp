@@ -73,10 +73,15 @@ the community around them.
   `crt_selective = true` and the mask at 0.8, so the mask fell only on 2D
   pixels and that scene has none worth seeing; and even with the mask on
   everything, one screen pixel of grain averages away to nothing when the
-  frame is shrunk to a card. The shot is taken with scanlines and the mask
-  over the whole picture now, and the script grew a `crop` option that keeps
-  a 640 by 360 box of the frame and blows it back up pixel for pixel, so the
-  card shows a magnified piece of the real render.
+  frame is shrunk. The shot is taken with scanlines and the mask over the
+  whole picture now, and the script grew a `crop` option that keeps a 640 by
+  360 box of the frame and blows it back up pixel for pixel, so what the page
+  shows is a magnified piece of the real render.
+- The CRT is a comparison with a seam to drag now, `crt-off` against
+  `crt-on`, in the run with HD-2D and the rest, rather than a card with one
+  picture. Both sides keep the same box of the same frame, so dragging the
+  seam only turns the filter on. The card it replaces also named CAS, FXAA
+  and the pixel-art scaler; the pair's line names them.
 - The cover is now a single centred column: the dragon emblem leads as a
   crest, with the wordmark under it, and the seam falls from the top edge
   into the diamond above it instead of dividing two columns.
