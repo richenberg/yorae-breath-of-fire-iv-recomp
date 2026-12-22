@@ -84,6 +84,27 @@ the community around them.
   spot it chose so a before/after pair cannot drift apart, and the two halves
   of each pair come from the same place. The water pair moved to the pier,
   where there is open water to mirror.
+- An enlarged picture says what it is of. The lightbox printed a caption
+  and nothing else, so a pair opened full size read "Drag the seam to
+  compare" with no hint of which comparison it was. Each enlarge control
+  now carries the heading of the block it belongs to, read from the h3 of
+  its feature, pair or card with the section's own h2 as the fallback, and
+  the dialog sets that above the caption. The gallery's shots were given
+  names of their own, and `gallery.json` takes a "title" if one is ever
+  written there.
+- A new section, **Everything**, between the features and the gallery. The
+  features section keeps the four comparisons that carry the most, and this
+  one holds all ten the shipped shots can make: the disc against the port,
+  4:3 against 16:9 and against 21:9, HD-2D, torches, water, god rays, the
+  Cinema and Vivid presets, English against Portuguese, and the panel in
+  either language. Each one has a name above it and a line saying what it
+  is for. Under them the whole of what v1.0.0 adds, in eleven groups taken
+  from this file. The sections after it are renumbered and both navigation
+  bars carry the link.
+- Four of the page's alt texts were written from this changelog rather than
+  from the pictures, and described the wrong place: the god rays pair is a
+  jungle path by the shore, not the shallows, and the preset pair is a
+  temple platform, not a plaza.
 
 ### README
 
