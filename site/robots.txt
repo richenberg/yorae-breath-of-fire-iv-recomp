@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/sitemap.xml

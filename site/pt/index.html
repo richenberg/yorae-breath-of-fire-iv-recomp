@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-base="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Breath of Fire IV em português para PC | Yorae Project</title>
+<meta name="description" content="Yorae é um recomp de Breath of Fire IV: um port nativo do jogo de PS1 para Windows, com widescreen de verdade, visual HD-2D, texturas em HD e tradução em português do Brasil. Não é emulador. Use o seu próprio disco.">
+<meta name="theme-color" content="#07090a">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/pt/">
+<link rel="icon" type="image/png" href="../assets/img/icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Breath of Fire IV em português para PC | Yorae Project">
+<meta property="og:description" content="Breath of Fire IV recompilado em um programa de Windows de verdade, com widescreen, iluminação HD-2D, texturas em HD e tradução em português. Sem emulador.">
+<meta property="og:url" content="https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/pt/">
+<meta property="og:image" content="https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/assets/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="alternate" hreflang="en" href="https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/">
+<link rel="alternate" hreflang="pt-BR" href="https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/pt/">
+<link rel="alternate" hreflang="x-default" href="https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Yorae Project",
+  "alternateName": "Breath of Fire IV Recomp",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "inLanguage": ["pt-BR", "en"],
+  "url": "https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/pt/",
+  "downloadUrl": "https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases/latest",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "image": "https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/assets/img/og.jpg",
+  "screenshot": "https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/shots/ps1-after.webp",
+  "description": "Port nativo de Breath of Fire IV (PlayStation) para Windows, feito por recompilação estática, com widescreen de verdade até 32:9, iluminação HD-2D, pacotes de textura em HD, painel de opções, 33 conquistas e tradução em português do Brasil. Não é emulador. O jogo é compilado na sua máquina a partir do seu próprio disco, e nada do jogo é distribuído aqui.",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "BRL"
+  }
+}
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+<noscript><style>
+  /* sem o script: os pares empilham, e os blocos preenchidos por ele somem */
+  .compare { display: grid; gap: 2px; aspect-ratio: auto; }
+  .compare img, .compare .cmp-b { position: static; clip-path: none; height: auto; aspect-ratio: 16/9; }
+  .compare input, .cmp-seam { display: none; }
+  .gallery, .releases { display: none; }
+  .compare figcaption { position: static; grid-row: 3; }
+</style></noscript>
+</head>
+<body>
+
+<a class="skip" href="#download">Ir para o download</a>
+
+<header class="bar" id="bar">
+  <a class="bar-brand" href="#top" aria-label="Yorae Project, início">
+    <img class="bar-logo" src="../assets/img/wordmark-sm.webp"
+         alt="Yorae Project" width="300" height="156">
+  </a>
+  <nav class="bar-nav" aria-label="Seções">
+    <a href="#features">O que faz</a>
+    <a href="#everything">Tudo</a>
+    <a href="#gallery">Galeria</a>
+    <a href="#install">Instalar</a>
+    <a href="#notes">Novidades</a>
+    <a href="#source">Código</a>
+    <a href="https://discord.gg/y8JbC4UEYw" rel="noopener">Discord</a>
+    <a href="../" hreflang="en" lang="en">English</a>
+  </nav>
+  <a class="btn btn-sm" href="#download">Baixar</a>
+</header>
+
+<!-- ───────────────────────────── hero ───────────────────────────── -->
+<section class="hero side-a" id="top">
+  <div class="hero-video" aria-hidden="true">
+    <iframe
+      title="Cenas do jogo"
+      src="https://www.youtube-nocookie.com/embed/03r_dpZ-mGg?autoplay=1&mute=1&controls=0&loop=1&playlist=03r_dpZ-mGg&playsinline=1&modestbranding=1&rel=0&start=30&iv_load_policy=3"
+      allow="autoplay; encrypted-media" frameborder="0" tabindex="-1"></iframe>
+  </div>
+  <div class="hero-veil" aria-hidden="true"></div>
+  <div class="hero-wash" aria-hidden="true">
+    <img src="../assets/img/emblem.png" alt="" width="440" height="380" fetchpriority="low">
+  </div>
+  <div class="motes" aria-hidden="true"></div>
+  <div class="hero-seam" aria-hidden="true"><span class="seam-node"></span></div>
+
+  <figure class="hero-crest">
+    <img src="../assets/img/emblem.png" alt="O emblema do Yorae Project: um dragão sobre o fogo"
+         width="440" height="380" fetchpriority="high">
+    <figcaption>
+      <img class="wordmark-img" src="../assets/img/wordmark.webp"
+           alt="Yorae Project" width="900" height="469" fetchpriority="high">
+      <span class="rule"></span>
+      <span class="wordmark-sub">Breath of Fire IV</span>
+    </figcaption>
+  </figure>
+
+  <div class="hero-inner">
+    <p class="eyebrow">I · Download</p>
+    <h1 class="display">Breath&nbsp;of&nbsp;Fire&nbsp;IV,<br>em português e nativo no PC</h1>
+    <p class="lede">
+      O Yorae transforma a sua própria cópia do disco de PlayStation em um
+      programa de Windows de verdade, desenhado com Vulkan em widescreen real
+      e traduzido para o português do Brasil. <strong>Sem emulador.</strong>
+    </p>
+
+    <p class="cta-row">
+      <a class="btn btn-gold" id="download" href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases/latest" data-release-url>Baixar o instalador</a>
+      <a class="btn" href="#install">Como instalar</a>
+      <a class="btn" href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp">GitHub</a>
+      <a class="btn" href="https://discord.gg/y8JbC4UEYw" rel="noopener">Discord</a>
+    </p>
+
+    <dl class="facts">
+      <div class="fact">
+        <dt>Versão mais recente</dt>
+        <dd><span data-release-name>Yorae v1.0.0</span>
+          <small data-release-date>21 de dez. de 2026</small></dd>
+        <dd class="fact-side"><a href="#notes">O que mudou ›</a></dd>
+      </div>
+      <div class="fact">
+        <dt>Para Windows</dt>
+        <dd><span data-asset-name>YoraeSetup.exe</span>
+          <small>O instalador baixa sozinho as ferramentas de compilação.</small></dd>
+      </div>
+    </dl>
+
+    <p class="reqs">
+      Windows 10 ou 11 · placa de vídeo com Vulkan 1.3 · 16 GB de RAM para compilar ·
+      <strong>a sua própria cópia do jogo</strong>
+    </p>
+  </div>
+
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── features ─────────────────────────── -->
+<section class="band side-a" id="features">
+  <div class="wrap">
+    <p class="eyebrow">II · O que ele faz</p>
+    <h2 class="display">O jogo, desenhado de novo</h2>
+    <p class="lede">
+      O código MIPS vira código nativo de PC rodando sobre um PlayStation
+      reimplementado. Nada aqui é filtro em cima de emulador: o renderizador
+      sabe o que o jogo está desenhando, então consegue iluminar, alargar e
+      deixar a imagem nítida. Arraste qualquer divisória abaixo.
+    </p>
+  </div>
+
+  <article class="feature wrap">
+    <div class="feature-text">
+      <h3>Widescreen de verdade, até 32:9</h3>
+      <p>
+        A câmera 3D enxerga mais largo mesmo. Não é esticada nem cortada. A
+        camada 2D mantém a proporção e a HUD de batalha é estreitada de volta,
+        então o texto continua quadrado em qualquer formato, de 4:3 a
+        ultrawide.
+      </p>
+      <ul class="ticks">
+        <li>4:3, 16:10, 16:9, 21:9, 32:9 ou o formato do seu monitor</li>
+        <li>Qualquer tamanho de janela até 3840&times;2160</li>
+        <li>Menus e tela de título ficam em 4:3 sobre o próprio fundo</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="../shots/aspect-43.webp" alt="O jogo no formato original, 4:3" width="1280" height="960" loading="lazy">
+      <img class="cmp-b" src="../shots/aspect-169.webp" alt="O mesmo lugar em widescreen 16:9" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Comparar 4:3 com widescreen">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>4:3</span><span>Widescreen</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap reverse">
+    <div class="feature-text">
+      <h3>Iluminação HD-2D</h3>
+      <p>
+        O cenário é sombreado pela própria geometria, sob um sol fixo no
+        mundo. O que o jogo desenhava brilhando, como tochas, fogueiras e
+        braseiros, vira luz de verdade, e os sprites recebem a luz do chão em
+        que pisam.
+      </p>
+      <ul class="ticks">
+        <li>Tilt-shift, brilho de cena, poeira no ar, tom quente, vinheta</li>
+        <li>Sombras de contato, sombras de tocha e sombra com o formato do corpo</li>
+        <li>Cada peça é um controle de 0 a 1, ou desligada</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="../shots/hd2d-off.webp" alt="Uma vila portuária de palafitas com o HD-2D desligado" width="1920" height="1080" loading="lazy">
+      <img class="cmp-b" src="../shots/hd2d-on.webp" alt="A mesma vila portuária com a iluminação HD-2D ligada" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Comparar HD-2D desligado e ligado">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>Desligado</span><span>HD-2D</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap">
+    <div class="feature-text">
+      <h3>Céu, clima e água</h3>
+      <p>
+        Os raios de sol se apoiam na altura real do chão em que caem. As
+        sombras de nuvem acompanham o piso embaixo delas. Rios e mar refletem
+        a cena acima. Cada efeito é ligado por mapa, então uma caverna não
+        recebe nenhum deles.
+      </p>
+      <ul class="ticks">
+        <li>Raios de sol, sombras de nuvem, sombras de copa e folhas caindo</li>
+        <li>Ar tremendo de calor no deserto</li>
+        <li>Reflexo na água</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="../shots/water-off.webp" alt="Um píer sobre a água lisa, como no disco" width="1920" height="1080" loading="lazy">
+      <img class="cmp-b" src="../shots/water-on.webp" alt="O mesmo píer, com as passarelas refletidas na água" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Comparar água lisa com reflexo">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>Disco</span><span>Reflexo</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap reverse">
+    <div class="feature-text">
+      <h3>Luz no escuro</h3>
+      <p>
+        O fogo ilumina as paredes em volta e projeta a sombra do cenário,
+        marchada pelo buffer de profundidade. O que o jogo desenhava como um
+        sprite laranja chapado agora tem um cômodo para iluminar.
+      </p>
+      <ul class="ticks">
+        <li>Luzes pontuais criadas sozinhas a partir do que o jogo desenha brilhando</li>
+        <li>Sombras de tocha barradas por tendas, caixotes e paredes</li>
+        <li>Bloom nos efeitos e brilho radiante</li>
+      </ul>
+    </div>
+    <figure class="compare" data-compare>
+      <img class="cmp-a" src="../shots/torches-off.webp" alt="Uma caverna com a iluminação original do jogo" width="1920" height="1080" loading="lazy">
+      <img class="cmp-b" src="../shots/torches-on.webp" alt="A mesma caverna iluminada pelo próprio fogo" width="1920" height="1080" loading="lazy">
+      <input type="range" min="0" max="100" value="50" aria-label="Comparar caverna sem e com iluminação">
+      <div class="cmp-seam" aria-hidden="true"></div>
+      <figcaption><span>Desligado</span><span>Iluminado</span></figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap">
+    <div class="feature-text">
+      <h3>Um painel de opções, não um arquivo ini</h3>
+      <p>
+        <kbd>F1</kbd>, ou L3 no controle, abre um painel que funciona com
+        mouse, teclado e controle. Toda mudança é aplicada na hora à imagem
+        pausada, então dá para julgar um controle enquanto você o move, e
+        arrastar o painel para o lado para ver o que ele fez.
+      </p>
+      <ul class="ticks">
+        <li>Imagem, Tela, Som, Jogabilidade, Texto, Controles, Acessibilidade</li>
+        <li>Uma aba Guia: bestiário, 33 conquistas e recordes de pesca</li>
+        <li>Português do Brasil ou inglês, separado do idioma do jogo</li>
+      </ul>
+    </div>
+    <figure class="shot">
+      <img src="../shots/panel-pt.webp" alt="O painel de opções em português, aberto sobre uma vila portuária" width="1920" height="1080" loading="lazy">
+      <figcaption>O painel sobre uma vila portuária. Ele também existe em inglês.</figcaption>
+    </figure>
+  </article>
+
+  <article class="feature wrap reverse">
+    <div class="feature-text">
+      <h3>Português do Brasil, em fonte de verdade</h3>
+      <p>
+        Os diálogos e os nomes de itens, habilidades e inimigos traduzidos e
+        desenhados em TrueType, então ficam nítidos em qualquer resolução. As
+        palavras pintadas na arte, como a tela de título, os nomes de lugar do
+        mapa-múndi e a HUD de batalha, também foram redesenhadas, preservando
+        a arte em volta.
+      </p>
+      <ul class="ticks">
+        <li>Legendas para as falas em japonês do vídeo de abertura</li>
+        <li>Nomes que o jogo colava para caber nos blocos voltam a ter espaço</li>
+        <li>Tamanho de texto ajustável</li>
+      </ul>
+    </div>
+    <figure class="shot">
+      <img src="../shots/text-pt.webp" alt="Uma caixa de diálogo em português do Brasil" width="1920" height="1080" loading="lazy">
+      <figcaption>Diálogo em português, desenhado em TrueType.</figcaption>
+    </figure>
+  </article>
+
+  <div class="wrap grid-3">
+    <article class="card plain">
+      <h3>Pacotes de textura</h3>
+      <p>
+        PNGs ampliados, desenhados em cor completa na GPU e com precisão
+        abaixo do texel. Um coletor roda o jogo por todo mapa, luta, chefe,
+        magia e menu e grava cada textura uma vez, separada por tipo. O
+        <kbd>F9</kbd> mostra quais estão na tela.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Conteúdo restaurado</h3>
+      <p>
+        A loja Dengeki cortada da versão americana, a vila de teste Noritake's
+        Town, os itens que as lojas americanas deixaram de vender e a
+        habilidade Identificar. Cada um é uma opção, desligada até você
+        querer.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Comodidades</h3>
+      <p>
+        Turbo, pular cena, portas e carregamento instantâneos, cidades sem
+        corte, repetir a última ação de batalha, modo foto, cronômetro de
+        speedrun com saída para o LiveSplit, salvar em qualquer lugar,
+        salvamento automático, 33 conquistas e RetroAchievements.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Acessibilidade</h3>
+      <p>
+        Correção para daltonismo, menos flashes, tremor de câmera desligado,
+        texto maior e uma aba de acessibilidade que mantém tudo isso junto.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Som</h3>
+      <p>
+        A trilha da versão de PC no lugar das sequências de PS1, se você a
+        tiver. Som posicional que acompanha a câmera e uma mixagem 5.1 que
+        volta a caber em estéreo.
+      </p>
+    </article>
+    <article class="card plain">
+      <h3>Batalha e balanceamento</h3>
+      <p>
+        Taxa de encontros, de EXP e de Zenny, humores da IA inimiga, regras de
+        combo, ataques e defesas no tempo certo, vitória rápida e uma janela
+        de informação mostrando o HP e as fraquezas de cada inimigo.
+      </p>
+    </article>
+  </div>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ────────────────────── everything, in full ───────────────────── -->
+<section class="band side-a" id="everything">
+  <div class="wrap">
+    <p class="eyebrow">III · Tudo</p>
+    <h2 class="display">Todas as comparações, e a lista completa</h2>
+    <p class="lede">
+      A seção acima mostra as quatro que mais pesam. Aqui está o resto delas,
+      todo antes e depois que o port permite fotografar, depois os presets e a
+      escala de resolução, mais duas imagens sozinhas e, abaixo, tudo o que a
+      v1.0.0 acrescenta, agrupado como o painel de opções agrupa. Arraste
+      qualquer divisória. O canto de uma imagem a abre em tamanho real, com o
+      nome dela.
+    </p>
+  </div>
+
+  <div class="wrap pairs">
+    <article class="pair" id="pair-port">
+      <h3>O disco e o port</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/ps1-before.webp" alt="A cena como o PlayStation desenhava, em 4:3" width="1280" height="960" loading="lazy">
+        <img class="cmp-b" src="../shots/ps1-after.webp" alt="A mesma cena em widescreen, com a iluminação e os efeitos do port" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar disco com Yorae">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Disco</span><span>Yorae</span></figcaption>
+      </figure>
+      <p>Tudo de uma vez: widescreen real, 4&times; de resolução, o passe HD-2D e a iluminação dele.</p>
+    </article>
+    <article class="pair" id="pair-widescreen">
+      <h3>Widescreen, de 4:3 a 16:9</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/aspect-43.webp" alt="O jogo no formato original, 4:3" width="1280" height="960" loading="lazy">
+        <img class="cmp-b" src="../shots/aspect-169.webp" alt="O mesmo lugar em widescreen 16:9" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar 4:3 com widescreen">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>4:3</span><span>Widescreen</span></figcaption>
+      </figure>
+      <p>A câmera 3D enxerga mais largo. Nada é esticado e nada é cortado.</p>
+    </article>
+    <article class="pair" id="pair-ultrawide">
+      <h3>Ultrawide, até 32:9</h3>
+      <figure class="compare ultra" data-compare>
+        <img class="cmp-a" src="../shots/aspect-43.webp" alt="O jogo no formato original, 4:3" width="1280" height="960" loading="lazy">
+        <img class="cmp-b" src="../shots/aspect-219.webp" alt="O mesmo lugar em 21:9, num monitor ultrawide" width="1920" height="810" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar 4:3 com 21:9">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>4:3</span><span>21:9</span></figcaption>
+      </figure>
+      <p>A camada 2D mantém a proporção em qualquer formato, então o texto da HUD continua quadrado.</p>
+    </article>
+    <article class="pair" id="pair-hd2d">
+      <h3>Iluminação HD-2D</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/hd2d-off.webp" alt="Uma vila portuária de palafitas com o HD-2D desligado" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/hd2d-on.webp" alt="A mesma vila portuária com a iluminação HD-2D ligada" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar desligado com HD-2D">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Desligado</span><span>HD-2D</span></figcaption>
+      </figure>
+      <p>Tilt-shift, brilho de cena, poeira no ar, tom quente e vinheta, sobre um cenário sombreado pela própria geometria.</p>
+    </article>
+    <article class="pair" id="pair-torches">
+      <h3>Fogo que ilumina o cômodo</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/torches-off.webp" alt="Uma caverna com a iluminação original do jogo" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/torches-on.webp" alt="A mesma caverna iluminada pelo fogo, com sombras nas paredes" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar desligado com iluminado">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Desligado</span><span>Iluminado</span></figcaption>
+      </figure>
+      <p>O que o jogo desenha brilhando vira luz pontual, e a sombra dela é marchada pelo buffer de profundidade.</p>
+    </article>
+    <article class="pair" id="pair-water">
+      <h3>Reflexo na água</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/water-off.webp" alt="Um píer sobre a água lisa, como no disco" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/water-on.webp" alt="O mesmo píer, com as passarelas refletidas na água" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar disco com reflexo">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Disco</span><span>Reflexo</span></figcaption>
+      </figure>
+      <p>Rios, lagos e o mar refletem a cena acima deles. Ligado por mapa.</p>
+    </article>
+    <article class="pair" id="pair-rays">
+      <h3>Raios de sol e sombras de nuvem</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/rays-off.webp" alt="Uma trilha de selva à beira-mar sob luz do dia chapada" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/rays-on.webp" alt="A mesma trilha com raios de sol e sombras de nuvem passando por ela" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar desligado com céu">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Desligado</span><span>Céu</span></figcaption>
+      </figure>
+      <p>Os raios se apoiam na altura real do chão em que caem, e as sombras de nuvem acompanham o piso embaixo delas.</p>
+    </article>
+    <article class="pair" id="pair-presets">
+      <h3>Presets, Cinema e Vivid</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/preset-cinema.webp" alt="A plataforma de um templo sob um céu âmbar, no preset Cinema" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/preset-vivid.webp" alt="A mesma plataforma no preset Vivid" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar Cinema com Vivid">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Cinema</span><span>Vivid</span></figcaption>
+      </figure>
+      <p>Nove presets vêm como arquivos comuns em <code>presets/</code>. Edite um, apague, ou compartilhe o seu.</p>
+    </article>
+    <article class="pair" id="pair-crt">
+      <h3>O filtro de CRT</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/crt-off.webp" alt="O portão de uma cidade do deserto, sem filtro" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/crt-on.webp" alt="O mesmo portão sob o filtro de CRT, com scanlines e máscara de abertura em cada pixel" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar desligado com CRT">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Desligado</span><span>CRT</span></figcaption>
+      </figure>
+      <p>Scanlines e máscara de abertura, ao lado da nitidez FidelityFX CAS, do FXAA e de um ampliador de pixel art. A máscara tem a largura de um pixel de tela, então abra a imagem para enxergá-la. Um modo seletivo aplica tudo só na camada 2D e deixa o cenário 3D limpo.</p>
+    </article>
+    <article class="pair" id="pair-text">
+      <h3>Português e inglês</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/text-pt.webp" alt="A fala de um lojista em português do Brasil" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/text-en.webp" alt="A mesma fala em inglês" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar português com inglês">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Português</span><span>English</span></figcaption>
+      </figure>
+      <p>Diálogos e nomes de itens, habilidades e inimigos traduzidos e desenhados em TrueType, em qualquer resolução.</p>
+    </article>
+    <article class="pair" id="pair-panel">
+      <h3>O painel, nos dois idiomas</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/panel-pt.webp" alt="O painel de opções em português, sobre uma vila portuária" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/panel-en.webp" alt="O mesmo painel de opções em inglês" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar português com inglês">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Português</span><span>English</span></figcaption>
+      </figure>
+      <p>O idioma do painel é separado do idioma do jogo, então dá para ler um em português e jogar em inglês, ou o contrário.</p>
+    </article>
+  </div>
+
+  <div class="wrap grid-3">
+    <article class="card">
+      <img src="../shots/preset-cinema.webp" alt="Uma praça de pedra pintada sob o preset Cinema" width="1920" height="1080" loading="lazy">
+      <h3>Presets que você pode editar</h3>
+      <p>
+        HD-2D, HD-2D suave e forte, CRT, Sharp, Cinema, Vivid, Soft e
+        Original. São arquivos comuns em <code>presets/</code>, então dá para
+        mudar um, apagar, ou compartilhar o seu.
+      </p>
+    </article>
+    <article class="card">
+      <img src="../shots/desert.webp" alt="O ar tremendo de calor sobre o deserto do sul" width="1920" height="1080" loading="lazy">
+      <h3>Até 9&times; de resolução</h3>
+      <p>
+        A cena é desenhada em até nove vezes os 320&times;240 do PlayStation,
+        por um renderizador Vulkan que mantém a imagem na GPU. 4&times; por
+        padrão, 6&times; para 1440p, 8&times; para 4K. Sobre a areia, o ar
+        entorta.
+      </p>
+    </article>
+  </div>
+
+  <div class="wrap">
+    <h3 class="mini">Sozinhas</h3>
+    <p class="muted">
+      Mais duas, sem divisória para arrastar: compará-las com o disco diria
+      menos do que simplesmente olhar para elas.
+    </p>
+  </div>
+  <div class="wrap singles">
+    <article class="single" id="single-battle">
+      <h3>Batalha, com a HUD redesenhada</h3>
+      <figure class="shot">
+        <img src="../shots/battle.webp" alt="Uma batalha, com a HUD redesenhada do port" width="1920" height="1080" loading="lazy">
+        <figcaption>A HUD é estreitada de volta em qualquer formato, então os comandos e os números continuam quadrados de 4:3 a 32:9.</figcaption>
+      </figure>
+    </article>
+    <article class="single" id="single-menu">
+      <h3>Menus, desenhados em TrueType</h3>
+      <figure class="shot">
+        <img src="../shots/menu.webp" alt="O menu de acampamento, desenhado em fonte TrueType" width="1920" height="1080" loading="lazy">
+        <figcaption>Menus e tela de título ficam em 4:3 sobre o próprio fundo, em qualquer tamanho de janela.</figcaption>
+      </figure>
+    </article>
+  </div>
+
+  <div class="wrap">
+    <h3 class="mini">Tudo o que a v1.0.0 acrescenta</h3>
+  </div>
+  <div class="wrap index-grid">
+    <div class="index-group">
+      <h3>Imagem</h3>
+      <ul class="ticks">
+        <li>Widescreen real de 4:3 a 32:9, em qualquer tamanho até 3840&times;2160</li>
+        <li>Escala de resolução de 1&times; a 9&times; os 320&times;240 do PlayStation</li>
+        <li>Passe HD-2D: tilt-shift, brilho de cena, poeira no ar, tom quente, vinheta</li>
+        <li>Nitidez FidelityFX CAS, FXAA e um ampliador de pixel art</li>
+        <li>Scanlines e máscara de abertura de CRT, e um modo de CRT só na camada 2D</li>
+        <li>Brilho, contraste, saturação e temperatura</li>
+        <li>Nove presets editáveis, do HD-2D ao Original</li>
+        <li>Movimento suave em 60, 120 ou 240 Hz, e uma câmera livre em terceira pessoa</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Luz, céu e água</h3>
+      <ul class="ticks">
+        <li>Cenário sombreado pela própria geometria, sob um sol fixo no mundo</li>
+        <li>Luzes pontuais criadas sozinhas a partir de tochas, fogueiras e braseiros</li>
+        <li>Sombras de tocha marchadas pelo buffer de profundidade</li>
+        <li>Sombras de contato, sombra com o formato do corpo e luz de contorno nos sprites</li>
+        <li>Sprites recebendo a luz do chão em que pisam</li>
+        <li>Raios de sol, sombras de nuvem, sombras de copa, folhas caindo e ar tremendo de calor</li>
+        <li>Reflexo na água de rios, lagos e mar</li>
+        <li>Cada efeito ligado por mapa, então uma caverna não recebe nenhum</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Painel de opções</h3>
+      <ul class="ticks">
+        <li><kbd>F1</kbd>, ou L3 e o botão Guia no controle</li>
+        <li>Mouse, teclado e controle, com as teclas de 1 a 9 escolhendo as abas</li>
+        <li>Imagem, Tela, Som, Jogabilidade, Texto, Controles, Acessibilidade e Guia</li>
+        <li>Toda mudança aplicada na hora à imagem pausada</li>
+        <li>A caixa se arrasta para o lado, para você ver o que um controle fez</li>
+        <li>Uma aba Guia: bestiário, 33 conquistas e todos os 30 recordes de pesca</li>
+        <li>Português do Brasil ou inglês, separado do idioma do jogo</li>
+        <li>Uma aba Trapaças escondida atrás de uma chave no ini: HP e AP infinitos, Zenny no máximo, inimigo morto em um golpe e teleporte entre salas</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Texto e tradução</h3>
+      <ul class="ticks">
+        <li>Diálogos e nomes de itens, habilidades e inimigos em português do Brasil</li>
+        <li>Desenhados em TrueType, nítidos em qualquer resolução</li>
+        <li>Palavras pintadas na arte redesenhadas: título, mapa-múndi, HUD de batalha e relógio</li>
+        <li>Nomes que o jogo colava para caber nos blocos voltam a ter espaço</li>
+        <li>Legendas para as falas em japonês do vídeo de abertura</li>
+        <li>Tamanho de texto ajustável</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Pacotes de textura e vídeo</h3>
+      <ul class="ticks">
+        <li>PNGs ampliados, em cor completa na GPU e com precisão abaixo do texel</li>
+        <li>Carregados em segundo plano enquanto o jogo continua</li>
+        <li>Um coletor que percorre todo mapa, luta, chefe, magia e menu</li>
+        <li>Texturas separadas por tipo conforme são gravadas</li>
+        <li><kbd>F9</kbd> nomeia e marca cada textura ampliada na tela</li>
+        <li>Quadros do vídeo de abertura extraídos e recarregados ampliados</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Áudio</h3>
+      <ul class="ticks">
+        <li>A trilha da versão de PC no lugar das sequências de PS1, se você a tiver</li>
+        <li>Som posicional que acompanha a câmera e diminui com a distância</li>
+        <li>Uma mixagem 5.1 que volta a caber numa saída estéreo</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Conteúdo restaurado e cortado</h3>
+      <ul class="ticks">
+        <li>A loja Dengeki, reaberta a sudoeste do Monte Glom</li>
+        <li>Noritake's Town, a vila de teste, com a loja e o Manillo dela</li>
+        <li>Os itens que as lojas americanas deixaram de vender</li>
+        <li>A habilidade Identificar, aprendida por Scias no nível 3</li>
+        <li>Cenas sem censura, aplicadas a partir da sua própria cópia. Nada disso é distribuído aqui</li>
+        <li>Tudo desligado até você ligar</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Comodidades</h3>
+      <ul class="ticks">
+        <li>Turbo, pular cena segurando Start, portas e carregamento instantâneos, cidades sem corte</li>
+        <li>Texto mais rápido, repetir a última ação de batalha e vitória rápida</li>
+        <li>Modo foto, contador de FPS, salvar em qualquer lugar e salvamento automático</li>
+        <li>Cronômetro de speedrun com saída de autosplitter para o LiveSplit</li>
+        <li>33 conquistas locais, e RetroAchievements pelo rcheevos</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Batalha e balanceamento</h3>
+      <ul class="ticks">
+        <li>Taxa de encontros, taxa de EXP e taxa de Zenny</li>
+        <li>Humores da IA inimiga, regras de combo, ataques e defesas no tempo certo</li>
+        <li>Uma janela de informação de batalha: o HP e as fraquezas de cada inimigo</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Acessibilidade</h3>
+      <ul class="ticks">
+        <li>Correção para daltonismo</li>
+        <li>Menos flashes e tremor de câmera desligado</li>
+        <li>Texto maior, e uma aba que mantém tudo isso junto</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Instalação e launcher</h3>
+      <ul class="ticks">
+        <li>Um arquivo só, <strong>YoraeSetup.exe</strong>, que baixa sozinho as ferramentas de compilação</li>
+        <li>Recompila na sua máquina, a partir do seu próprio disco</li>
+        <li>Atalhos na área de trabalho e no menu Iniciar criados para você</li>
+        <li>Depois disso ele vira o launcher: ajustes rápidos, Jogar e Atualizar</li>
+        <li>Importa saves da versão de Windows, da versão da GOG ou de um cartão de emulador</li>
+      </ul>
+    </div>
+    <div class="index-group">
+      <h3>Documentação</h3>
+      <ul class="ticks">
+        <li>Um guia do jogador para cada aba, opção, padrão e chave do ini</li>
+        <li>Uma lista do que o port muda em relação ao jogo de PS1, e do que é opcional</li>
+        <li>Notas de engenharia reversa em <code>docs/</code>, com endereços</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────────── gallery ──────────────────────────── -->
+<section class="band side-a" id="gallery">
+  <div class="wrap">
+    <p class="eyebrow">IV · Galeria</p>
+    <h2 class="display">Em movimento</h2>
+    <p class="lede">
+      Capturado do próprio port enquanto o jogo roda, em presets e formatos de
+      tela diferentes. Clique numa imagem para vê-la em tamanho real.
+    </p>
+  </div>
+  <div class="wrap gallery" data-gallery>
+    <!-- preenchido a partir de shots/gallery.json, com a lista do script como reserva -->
+  </div>
+  <noscript>
+    <p class="wrap muted">
+      A galeria precisa de JavaScript. Você ainda pode
+      <a href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases/latest">baixar a versão mais recente</a> ou ver
+      <a href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases">todas as versões no GitHub</a>.
+    </p>
+  </noscript>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── install ──────────────────────────── -->
+<section class="band side-b" id="install">
+  <div class="wrap">
+    <p class="eyebrow">V · Instalação</p>
+    <h2 class="display">Quatro passos para jogar</h2>
+    <p class="lede">
+      O instalador compila o jogo na sua máquina, a partir do seu próprio
+      disco. Isso leva alguns minutos na primeira vez, e nada da Capcom é
+      baixado.
+    </p>
+  </div>
+
+  <ol class="steps wrap">
+    <li>
+      <span class="num">I</span>
+      <h3>Baixe</h3>
+      <p>Pegue o <strong data-asset-name>YoraeSetup.exe</strong> na versão mais recente e execute. O Windows pode avisar que o programa não é assinado, e o código é público.</p>
+    </li>
+    <li>
+      <span class="num">II</span>
+      <h3>Aponte para o seu disco</h3>
+      <p>Escolha a imagem <code>.cue</code> + <code>.bin</code> da versão americana (SLUS-01324). Se você tiver a versão de PC da GOG, aponte também para a pasta dela, por causa da trilha sonora.</p>
+    </li>
+    <li>
+      <span class="num">III</span>
+      <h3>Compile</h3>
+      <p>Ele baixa o Visual Studio Build Tools e o compilador Odin, extrai o disco, recompila o código do jogo e monta o port. Cerca de 10 GB de RAM livre enquanto trabalha.</p>
+    </li>
+    <li>
+      <span class="num">IV</span>
+      <h3>Jogue</h3>
+      <p>Os atalhos na área de trabalho e no menu Iniciar são criados para você. Daí em diante o mesmo programa é o launcher: ajustes rápidos, Jogar e importar saves antigos.</p>
+    </li>
+  </ol>
+
+  <div class="wrap cols-2">
+    <div>
+      <h3 class="mini">Antes de começar</h3>
+      <dl class="defs">
+        <dt>Windows</dt><dd>10 ou 11, 64 bits.</dd>
+        <dt>Vídeo</dt><dd>Um driver com Vulkan 1.3, dynamic rendering local read e inteiros de 64 bits no shader. Sem isso, o port desenha por software.</dd>
+        <dt>Memória</dt><dd>Cerca de 10 GB livres durante a compilação, e bem menos para jogar.</dd>
+        <dt>Disco</dt><dd>Alguns GB, mais o espaço da imagem do disco que você já tem.</dd>
+        <dt>O jogo</dt><dd>A sua própria cópia do disco americano, extraída como <code>.cue</code> com faixas <code>.bin</code> cruas de 2352 bytes.</dd>
+      </dl>
+    </div>
+    <div>
+      <h3 class="mini">Traga o seu próprio jogo</h3>
+      <p>
+        Este projeto não contém <strong>nenhum código, arte ou som do
+        jogo</strong>. Tudo é gerado na sua máquina, a partir do disco que
+        você tem. O instalador não funciona sem um, e não podemos ajudar você
+        a encontrar um.
+      </p>
+      <h3 class="mini">Já está jogando?</h3>
+      <p>
+        Rode o instalador de novo sobre a mesma pasta, ou clique em Atualizar
+        no launcher. Seus saves, ajustes e presets ficam onde estão.
+      </p>
+      <h3 class="mini">Linux e macOS</h3>
+      <p>
+        O projeto original compila e roda no Linux, e o código deste fork é o
+        mesmo. Só o instalador e o launcher são exclusivos do Windows. Compile
+        à mão com o <code>setup.sh</code>. O macOS não foi testado.
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── changelog ────────────────────────── -->
+<section class="band side-b" id="notes">
+  <div class="wrap">
+    <p class="eyebrow">VI · Novidades</p>
+    <h2 class="display">Notas de atualização</h2>
+    <p class="lede">Da mais nova para a mais antiga. Cada versão inclui tudo o que veio antes.</p>
+  </div>
+  <div class="wrap releases" data-releases>
+    <p class="muted">Lendo a lista de versões…</p>
+  </div>
+  <noscript>
+    <p class="wrap muted">
+      As notas de cada versão estão na
+      <a href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases">página de releases do GitHub</a>, onde você também pode
+      <a href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases/latest">baixar o instalador mais recente</a>.
+    </p>
+  </noscript>
+  <p class="wrap"><a class="btn" href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/blob/main/CHANGELOG.md">Changelog completo</a></p>
+</section>
+
+<div class="seam" role="presentation"><span>❖</span></div>
+
+<!-- ─────────────────────────── source ───────────────────────────── -->
+<section class="band side-b" id="source">
+  <div class="wrap">
+    <p class="eyebrow">VII · Desenvolvedores</p>
+    <h2 class="display">O código é aberto</h2>
+    <p class="lede">
+      GPL-3.0. O port é escrito em <a href="https://odin-lang.org/">Odin</a>,
+      sobre um PlayStation reimplementado (CPU, GTE, GPU, SPU, CD-ROM, MDEC,
+      XA, controles e memory cards), sem núcleo de emulador e sem imagem de
+      BIOS. As notas de engenharia reversa em <code>docs/</code> registram o
+      que se sabe sobre o motor de campo, os mapas, as flags de história, a
+      batalha, o texto e os gráficos, com endereços.
+    </p>
+    <p class="cta-row">
+      <a class="btn btn-gold" href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp">Ver o código</a>
+      <a class="btn" href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/issues">Relatar um problema</a>
+      <a class="btn" href="https://github.com/plaught-armor/bof4-recomp">Projeto original</a>
+    </p>
+    <p class="muted small">
+      Construído sobre o <a href="https://github.com/plaught-armor/bof4-recomp">plaught-armor/bof4-recomp</a>,
+      que fez a recompilação em que tudo isso se apoia.
+    </p>
+  </div>
+</section>
+
+<footer class="foot">
+  <nav class="wrap foot-nav" aria-label="Rodapé">
+    <a href="#download">Baixar</a>
+    <a href="#features">O que faz</a>
+    <a href="#everything">Tudo</a>
+    <a href="#gallery">Galeria</a>
+    <a href="#install">Instalar</a>
+    <a href="#notes">Novidades</a>
+    <a href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp">GitHub</a>
+    <a href="https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases">Todas as versões</a>
+    <a href="https://discord.gg/y8JbC4UEYw" rel="noopener">Discord</a>
+    <a href="../" hreflang="en" lang="en">This page in English</a>
+  </nav>
+  <div class="wrap foot-community">
+    <h3>Comunidade</h3>
+    <p>
+      Dúvidas, relatos de bug e versões de teste ficam no Discord, nos canais
+      do projeto.
+    </p>
+    <p class="cta-row">
+      <a class="btn btn-sm" href="https://discord.gg/y8JbC4UEYw"
+         rel="noopener">Entrar no Discord</a>
+    </p>
+  </div>
+  <p class="wrap legal">
+    <em>Breath of Fire IV</em> é &copy; Capcom. O Yorae Project é um projeto
+    de fã, sem ligação com a Capcom e sem aval dela, e não distribui nenhum
+    código, arte ou som do jogo. Licenciado sob a GPL-3.0.
+  </p>
+</footer>
+
+<dialog class="lightbox" data-lightbox aria-label="Imagem em tamanho real">
+  <p class="lightbox-title"></p>
+  <div class="lightbox-frame">
+    <img alt="">
+    <button class="lightbox-nav lightbox-prev" type="button" aria-label="Imagem anterior">&#8249;</button>
+    <button class="lightbox-nav lightbox-next" type="button" aria-label="Próxima imagem">&#8250;</button>
+    <button class="lightbox-close" type="button" aria-label="Fechar">&times;</button>
+  </div>
+  <div class="lightbox-bar">
+    <p class="lightbox-cap"></p>
+  </div>
+</dialog>
+
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

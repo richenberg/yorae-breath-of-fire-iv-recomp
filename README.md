@@ -22,7 +22,8 @@ running on a reimplemented PS1.
 **[Project page](https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/)**&nbsp; ·&nbsp;
 **[Download](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases/latest)**&nbsp; ·&nbsp;
 **[What changed](CHANGELOG.md)**&nbsp; ·&nbsp;
-**[Modding notes](docs/README.md)**
+**[Modding notes](docs/README.md)**&nbsp; ·&nbsp;
+**[Em português](https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/pt/)**
 
 <img src="site/shots/hd2d-on.webp" alt="The HD-2D look: tilt-shift, scene glow and lit sprites" width="88%">
 

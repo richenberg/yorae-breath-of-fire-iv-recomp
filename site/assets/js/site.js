@@ -7,6 +7,22 @@
   var API = 'https://api.github.com/repos/richenberg/yorae-breath-of-fire-iv-recomp/releases';
   var MAX_RELEASES = 8;
 
+  // The page under /pt/ sets lang and data-base on <html>, and is otherwise
+  // the same markup, so paths and the few strings built here follow those two.
+  var DOC = document.documentElement;
+  var PT = /^pt/i.test(DOC.getAttribute('lang') || '');
+  var BASE = DOC.getAttribute('data-base') || '';
+  var DATE_LOCALE = PT ? 'pt-BR' : 'en-GB';
+  var WORDS = PT ? {
+    newest: 'Mais recente',
+    notesOn: 'As notas de cada vers\u00e3o est\u00e3o no ',
+    notesEnd: '.'
+  } : {
+    newest: 'Newest',
+    notesOn: 'Release notes are published on ',
+    notesEnd: '.'
+  };
+
   // Used when shots/gallery.json is absent or unreadable (file://, say).
   // Slugs and captions follow tools/assets/site_shots.py.
   // slug, name, caption. Slugs and captions follow tools/assets/site_shots.py.
@@ -23,6 +39,22 @@
     ['scenery-market', 'The market', 'Market stalls.'],
     ['scenery-beach', 'The shallows', 'The shallows.'],
     ['scenery-town', 'The desert town', 'The desert town.']
+  ];
+
+  // Same order as SHOTS: name, caption.
+  var SHOTS_PT = [
+    ['Widescreen e HD-2D', 'Widescreen nativo com o passe HD-2D.'],
+    ['Ultrawide', 'Ultrawide, 21:9. 32:9 tamb\u00e9m funciona.'],
+    ['Sombras de nuvem', 'Sombras de nuvem passando sobre a \u00e1gua rasa.'],
+    ['Batalha', 'Uma batalha, com a HUD redesenhada.'],
+    ['O menu de acampamento', 'O menu de acampamento, desenhado em TrueType.'],
+    ['O preset Vivid', 'O preset Vivid.'],
+    ['O p\u00eder', 'Barcos no p\u00eder.'],
+    ['A cidade murada', 'A cidade murada.'],
+    ['O templo', 'O templo, iluminado por dentro.'],
+    ['O mercado', 'As barracas do mercado.'],
+    ['A \u00e1gua rasa', 'A \u00e1gua rasa.'],
+    ['A cidade do deserto', 'A cidade do deserto.']
   ];
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -370,7 +402,7 @@
       var file = item && (item.file || (item.slug && item.slug + '.webp'));
       if (!file) return null;
       return {
-        src: 'shots/' + String(file).replace(/^shots\//, ''),
+        src: BASE + 'shots/' + String(file).replace(/^shots\//, ''),
         caption: item.caption || '',
         title: item.title || ''
       };
@@ -381,7 +413,12 @@
     var gallery = $('div.gallery[data-gallery]');
     if (!gallery) return;
     var fallback = SHOTS.map(function (s) {
-      return { src: 'shots/' + s[0] + '.webp', title: s[1], caption: s[2] };
+      var pt = PT && SHOTS_PT[SHOTS.indexOf(s)];
+      return {
+        src: BASE + 'shots/' + s[0] + '.webp',
+        title: pt ? pt[0] : s[1],
+        caption: pt ? pt[1] : s[2]
+      };
     });
 
     function fill(shots) {
@@ -391,7 +428,7 @@
       gallery.appendChild(frag);
     }
 
-    getJSON('shots/gallery.json').then(function (data) {
+    getJSON(BASE + 'shots/gallery.json').then(function (data) {
       var shots = readShots(data);
       fill(shots.length ? shots : fallback);
     }, function () {
@@ -414,7 +451,7 @@
   function formatDate(iso) {
     var d = new Date(iso);
     if (!iso || isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('en-GB',
+    return d.toLocaleDateString(DATE_LOCALE,
       { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   }
 
@@ -495,7 +532,7 @@
       var row = el('article', 'release');
       var head = el('div');
       var tag = el('div', 'release-tag', rel.tag_name);
-      if (i === 0) tag.appendChild(el('span', 'newest', 'Newest'));
+      if (i === 0) tag.appendChild(el('span', 'newest', WORDS.newest));
       head.appendChild(tag);
       head.appendChild(el('span', 'release-when', formatDate(rel.published_at)));
       var body = el('div', 'release-body');
@@ -510,11 +547,11 @@
 
   // No list to show: swap the "Reading..." line for something that stays true.
   function releasesFallback(box) {
-    var p = el('p', 'muted', 'Release notes are published on ');
+    var p = el('p', 'muted', WORDS.notesOn);
     var a = el('a', '', 'GitHub');
     a.href = REPO + '/releases';
     p.appendChild(a);
-    p.appendChild(document.createTextNode('.'));
+    p.appendChild(document.createTextNode(WORDS.notesEnd));
     box.textContent = '';
     box.appendChild(p);
   }
