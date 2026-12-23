@@ -3,8 +3,8 @@
 (function () {
   'use strict';
 
-  var REPO = 'https://github.com/richenberg/yorae-project';
-  var API = 'https://api.github.com/repos/richenberg/yorae-project/releases';
+  var REPO = 'https://github.com/richenberg/yorae-breath-of-fire-iv-recomp';
+  var API = 'https://api.github.com/repos/richenberg/yorae-breath-of-fire-iv-recomp/releases';
   var MAX_RELEASES = 8;
 
   // Used when shots/gallery.json is absent or unreadable (file://, say).

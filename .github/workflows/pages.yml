@@ -3,7 +3,7 @@
 # GitHub Pages can only serve a branch's root or its /docs folder, and the
 # page lives in /site, so it is uploaded by this workflow instead. Set
 # Settings -> Pages -> Source to "GitHub Actions" once; after that every push
-# to main that touches site/ republishes https://richenberg.github.io/yorae-project/
+# to main that touches site/ republishes https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/
 name: Project page
 
 on:

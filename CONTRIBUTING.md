@@ -15,7 +15,7 @@ the disc is not.
 
 ## Reporting a bug
 
-Open an [issue](https://github.com/richenberg/yorae-project/issues) and
+Open an [issue](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/issues) and
 include:
 
 1. **A photo.** Press **F12** in game and it writes to `port/fotos/`. For

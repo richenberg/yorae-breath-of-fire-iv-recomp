@@ -2,12 +2,15 @@
 
 <img src="site/assets/img/emblem.png" alt="" width="190">
 
-# Yorae Project
+# Yorae Project: Breath of Fire IV Recomp for PC
 
-### *Breath of Fire IV*, native on your PC
+### *Breath of Fire IV*, native on Windows
 
-A native Windows port of **Breath of Fire IV** (PlayStation, US release SLUS-01324),
-made by **statically recompiling** the game's code.
+**Yorae** is a **Breath of Fire IV recomp**: a native Windows PC port of the
+PlayStation (PS1) game, made by **static recompilation** of the US release
+(SLUS-01324). It adds real widescreen and ultrawide, an HD-2D look, HD texture
+packs, achievements and a Brazilian Portuguese translation, with a graphical installer.
+
 It is not an emulator: the game's MIPS code becomes native PC code
 running on a reimplemented PS1.
 
@@ -16,8 +19,8 @@ running on a reimplemented PS1.
 [![Written in Odin](https://img.shields.io/badge/Written%20in-Odin-e8784e?style=flat-square)](https://odin-lang.org/)
 [![Renderer: Vulkan](https://img.shields.io/badge/Renderer-Vulkan%201.3-b23a2b?style=flat-square)](docs/graphics.md)
 
-**[Project page](https://richenberg.github.io/yorae-project/)**&nbsp; ·&nbsp;
-**[Download](https://github.com/richenberg/yorae-project/releases/latest)**&nbsp; ·&nbsp;
+**[Project page](https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/)**&nbsp; ·&nbsp;
+**[Download](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/releases/latest)**&nbsp; ·&nbsp;
 **[What changed](CHANGELOG.md)**&nbsp; ·&nbsp;
 **[Modding notes](docs/README.md)**
 
@@ -56,7 +59,7 @@ This project builds on plaught-armor's [bof4-recomp](https://github.com/plaught-
 | **A battle** | **Ultrawide, 21:9** |
 | <img src="site/shots/battle.webp" alt="A battle with the port's HUD" width="420"> | <img src="site/shots/aspect-219.webp" alt="The field at 21:9" width="420"> |
 
-More, side by side, on the **[project page](https://richenberg.github.io/yorae-project/)**.
+More, side by side, on the **[project page](https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/)**.
 
 ## Installing (Windows)
 
@@ -99,7 +102,7 @@ this repository. If you hit something that is not here, please open an issue.
 ## Getting help
 
 - **[Discord](https://discord.gg/y8JbC4UEYw)**: questions, screenshots and help installing.
-- **[Issues](https://github.com/richenberg/yorae-project/issues)**: bugs and requests. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: a bug report needs your `port/bof4.ini` and, where it is something you can see, a photo (**F12**).
+- **[Issues](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/issues)**: bugs and requests. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: a bug report needs your `port/bof4.ini` and, where it is something you can see, a photo (**F12**).
 
 ## Building from source
 
