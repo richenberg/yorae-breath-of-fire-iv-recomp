@@ -70,3 +70,11 @@ __pycache__/
 
 # The site's own build leftovers, never its source.
 /site/shots/*.png
+
+# saida intermediaria do gerador de trailer
+tools/trailer/_build/
+
+# As cenas gravadas do trailer: video bruto, logs e copias dos cartoes de
+# memoria. Sao 372 MB que o clips.py refaz sozinho a partir das definicoes
+# das cenas, e os cartoes sao o save do usuario.
+tools/trailer/clips/
