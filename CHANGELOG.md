@@ -478,6 +478,26 @@ this is the repository, the project page and the community around them.
 - Two more project categories in the same server, Drapy and Stream2Local,
   each private to a role of its own, each with an about post, a devlog, a
   release channel, help, suggestions and general.
+- **Help wanted: finding bugs**, in the Community block of both project pages
+  and under Getting help in the README. One person builds this port and one
+  person tests it, so a lot of the game has never been played twice: a
+  screenshot and the name of a map are a useful bug report. Asking plainly is
+  better than leaving a player to assume someone else has already said it.
+
+### Known issues
+
+- Two rows added to the README's table, both found while watching the game
+  rather than the code:
+  - **A faint flicker on scenery with 60 fps on**, strongest on wood and
+    railings. The extra frame the port draws between two of the game's own is
+    not a faithful copy of the game's drawing: its geometry differs by a
+    fraction of a pixel on a few prims, the face normals follow, and the
+    scene's lighting shows it. Measured in Shikk harbour: the whole frame's
+    brightness alternates frame by frame, and `[window] smooth_motion = false`
+    takes it to zero. That is the work around meanwhile.
+  - **The battle ground split into a lighter and a darker half**, while a
+    skill turns the camera at a wide aspect. It is the edge of the ground the
+    game drew for a 4:3 view, uncovered by the extra width; 4:3 hides it.
 
 ## v1.0.0, 2026-12-21
 

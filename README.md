@@ -96,6 +96,8 @@ every one of them is an option you can turn off in the Panel (F1).
 | A visible square on screen | With the CRT filter on | Panel › Picture › turn **CRT** off |
 | A missing or blue patch of scenery | One world map area | nothing |
 | An item name missing its space ("Espada do Rei") | Portuguese translation | nothing |
+| A faint flicker on scenery, strongest on wood and railings | With 60 fps on | Panel › Screen › turn **60 fps** off (`smooth_motion`) |
+| The battle ground split into a lighter and a darker half | Battle, while a skill turns the camera, at a wide aspect | Play battles at 4:3 (Panel › Picture › Aspect) |
 
 The project's own list, with what has been tried for each, is kept out of
 this repository. If you hit something that is not here, please open an issue.
@@ -103,6 +105,12 @@ this repository. If you hit something that is not here, please open an issue.
 ## Getting help
 
 - **[Discord](https://discord.gg/y8JbC4UEYw)**: questions, screenshots and help installing.
+
+**Help wanted: finding bugs.** One person builds this port and one person
+tests it, so a lot of the game has never been played twice. If something
+looks wrong while you play, a glitch in the picture, a line of text out of
+place, a crash, say so on Discord. A screenshot and the name of the map are
+enough.
 - **[Issues](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp/issues)**: bugs and requests. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: a bug report needs your `port/bof4.ini` and, where it is something you can see, a photo (**F12**).
 
 ## Building from source
