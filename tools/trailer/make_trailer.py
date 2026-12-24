@@ -507,6 +507,58 @@ class Build:
             else:
                 print("  (sem os videos de %s, pulando)" % name)
 
+    def pick_start(self, src: Path, want: int) -> int:
+        """O primeiro quadro de um trecho limpo de `want` quadros.
+
+        Numa batalha a camera abre e gira quando uma magia roda, e no 16:9
+        ou 21:9 a largura a mais mostra a borda do palco construido: um
+        canto preto no alto e o chao partido em claro e escuro. Nao e
+        defeito do port (o mesmo quadro no bruto sem efeito nenhum tem a
+        mesma divisao), mas no trailer fica feio.
+
+        Em vez de um deslocamento fixo, que a proxima gravacao nao
+        respeitaria (a magia cai onde a sorte da batalha mandar), o
+        montador mede: decodifica a cena pequena e cinza, le em cada quadro
+        quanto do canto de cima a direita esta quase preto, toma a mediana
+        como o normal da cena e procura o primeiro trecho longo o bastante
+        em que nenhum quadro passa dela por uma margem. Sem trecho assim,
+        devolve 0 e a cena entra do comeco como antes.
+        """
+        w, h = 192, 108
+        try:
+            raw = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(src), "-vf",
+                 f"scale={w}:{h}", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
+                capture_output=True).stdout
+        except OSError:
+            return 0
+        n = len(raw) // (w * h)
+        if n < want:
+            return 0
+        dark = []
+        corner = w // 3 * 2
+        rows = h // 3
+        for i in range(n):
+            f = raw[i * w * h:(i + 1) * w * h]
+            lit = 0
+            for y in range(rows):
+                row = f[y * w + corner:(y + 1) * w]
+                lit += sum(1 for c in row if c < 12)
+            dark.append(lit / float(rows * (w - corner)))
+        base = sorted(dark)[n // 2]
+        limit = base + 0.05
+        # Meio segundo depois do ultimo quadro ruim: no quadro seguinte a
+        # borda ja saiu de vista, mas a camera ainda esta voltando, e a cena
+        # abriria no meio do movimento.
+        settle = self.fps // 2
+        run_from = settle
+        for i in range(n):
+            if dark[i] > limit:
+                run_from = i + 1 + settle
+            elif i >= run_from and i - run_from + 1 >= want:
+                return run_from
+        return 0
+
     def cap(self, frames: int) -> int:
         """O teto de quadros de uma cena no trailer montado.
 
@@ -544,9 +596,23 @@ class Build:
                 f"decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:"
                 f"black,setsar=1,format=yuv420p,settb=AVTB[{out}];")
 
+    @staticmethod
+    def take(stream: str, out: str, start: int, fps: int) -> str:
+        """O fluxo a partir do quadro `start` (tudo dele, se start e 0)."""
+        if start <= 0:
+            return f"[{stream}]null[{out}];"
+        return f"[{stream}]trim=start_frame={start},setpts=N/{fps}/TB[{out}];"
+
     def scene_wipe(self, name: str, c: dict, a: Path, b: Path) -> None:
         """A varredura entre os dois lados, com o jogo andando dos dois."""
-        frames = self.cap(min(probe_frames(a), probe_frames(b)))
+        have = min(probe_frames(a), probe_frames(b))
+        start = 0
+        if c.get("skip_offstage") and not self.args.sem_corte:
+            start = self.pick_start(a, self.cap(have))
+            if start:
+                print("  (%s: comecando no quadro %d, fora do giro da camera)"
+                      % (name, start))
+        frames = self.cap(have - start)
         if frames <= 0:
             return
         secs = frames / self.fps
@@ -562,7 +628,9 @@ class Build:
         # dali em diante os dois correm no mesmo quadro.
         skip = int(round(at * self.fps))
         graph = (
-            self.fit("0:v", "a") + self.fit("1:v", "b0")
+            self.take("0:v", "a1", start, self.fps)
+            + self.take("1:v", "b1", start, self.fps)
+            + self.fit("a1", "a") + self.fit("b1", "b0")
             + f"[b0]trim=start_frame={skip},setpts=N/{self.fps}/TB[b];"
             + f"[a][b]xfade=transition=wipeleft:offset={at:.3f}:duration={wipe:.3f}[x];"
             f"color=c=white@0.10:s=64x{H}:r={self.fps},format=rgba[glow];"
@@ -579,7 +647,8 @@ class Build:
         # audio: nos dois lados a jogada e a mesma, entao ele serve aos
         # dois lados da varredura.
         self.run(f"cena_{name}", ["-i", str(a), "-i", str(b)], graph, secs,
-                 frames=frames, som=clips.CLIPS / name / "som.wav")
+                 frames=frames, som=clips.CLIPS / name / "som.wav",
+                 som_at=start / self.fps)
 
     def montage(self) -> None:
         """O fim: cada lugar por um instante, com um zoom lento por cima.
@@ -845,6 +914,9 @@ def main() -> int:
                          "com a cinematica em 4:3 e o titulo abrindo para "
                          "16:9; campo = so a passada da praia, com tarjas "
                          "que imitam a abertura; ambas = as duas")
+    ap.add_argument("--sem-corte", action="store_true", dest="sem_corte",
+                    help="usar o comeco de cada cena mesmo quando a camera "
+                         "abre e mostra a borda do palco (ver pick_start)")
     ap.add_argument("--quick", action="store_true", help="previa rapida, qualidade menor")
     ap.add_argument("--dry-run", action="store_true", help="so imprime os comandos")
     ap.add_argument("--no-edit", action="store_true",

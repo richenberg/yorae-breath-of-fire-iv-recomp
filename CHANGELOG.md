@@ -505,6 +505,24 @@ this is the repository, the project page and the community around them.
   the matrix blend interpolates on purpose, which is the in-between picture
   doing its work.
 
+### Trailer
+
+- **The battle scene no longer opens on the edge of the arena.** When a
+  spell runs, the battle camera opens and turns, and at 16:9 or 21:9 the
+  extra width shows past the ground the game built: a black corner at the
+  top and the floor split into a darker and a lighter half. It is not the
+  port: the same frame in the no-effects recording has the same split. The
+  montage now measures rather than guesses. It decodes the scene small and
+  grey, reads in every frame how much of the top-right corner is near
+  black, takes the median as that scene's own normal, and starts the cut at
+  the first stretch long enough where no frame goes past it, half a second
+  after the last bad frame so the camera has settled. In the recording on
+  hand that is frame 253 instead of 0, which steps over the first spell. A
+  fixed offset would not have survived the next recording, where the spell
+  falls wherever the fight's luck puts it.
+- The scan is asked for per clip (`skip_offstage`, on for the battle) and
+  `--sem-corte` turns it off.
+
 ### Interface
 
 - **The cleaned plates were swept for words nothing draws again.**

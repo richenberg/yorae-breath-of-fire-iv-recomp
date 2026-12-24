@@ -138,7 +138,8 @@ def side(key, label, ini="", window=None):
     return dict(key=key, label=label, ini=ini, window=window or WIDE)
 
 
-def clip(name, map_id, caption, sides=None, setup="", moves="", crop=0.5):
+def clip(name, map_id, caption, sides=None, setup="", moves="", crop=0.5,
+         skip_offstage=False):
     """Uma cena: onde comeca, o que a compara\u00e7\u00e3o mostra, e os lados.
 
     Com dois lados sai a compara\u00e7\u00e3o de sempre; com tres sai tambem o
@@ -154,9 +155,13 @@ def clip(name, map_id, caption, sides=None, setup="", moves="", crop=0.5):
     `crop` e onde fica a fatia das tres colunas, de 0 (esquerda) a 1
     (direita). Meio a meio nem sempre pega o que interessa: na caverna a
     fogueira fica a direita.
+
+    `skip_offstage` manda o montador procurar um trecho em que a camera
+    nao abre alem do palco construido (make_trailer pick_start).
     """
     return dict(name=name, map_id=map_id, caption=caption, setup=setup,
                 moves=twice(moves), crop=crop,
+                skip_offstage=skip_offstage,
                 sides=sides or [side("off", t("No effects", "Sem efeitos")),
                                 side("on", t("With the pass", "Com o passe"),
                                      FULL)])
@@ -215,6 +220,12 @@ CLIP_LIST = [
          # guarda so o que foi jogado dentro dela. O wait deixa a transicao
          # azul da entrada passar, senao a cena abre nela em vez da luta.
          setup="fight start\nwait 420\n",
+         # A camera abre e gira quando uma magia roda, e a largura a mais
+         # mostra a borda do palco construido (canto preto em cima, chao
+         # partido em claro e escuro). Nao e defeito do port: o mesmo
+         # quadro no bruto sem efeito nenhum tem a mesma divisao. O
+         # montador procura um trecho sem isso (make_trailer pick_start).
+         skip_offstage=True,
          # Uma luta longa: a varredura do trailer cai no meio dela, e com
          # cinco segundos a emenda caia em cima de um golpe pela metade.
          moves=("wait 60\npress cross 6\nwait 110\npress cross 6\n"
