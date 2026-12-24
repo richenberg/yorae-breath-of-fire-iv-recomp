@@ -128,6 +128,10 @@ this is the repository, the project page and the community around them.
 
 ### Published
 
+- The 33 shots on the project page were retaken with the current build. The
+  old ones came from before the sun dropped to 40 degrees and before the
+  scenery started casting shadows, so the page showed a flatter game than
+  the one people download.
 - The repository is public at
   [richenberg/yorae-breath-of-fire-iv-recomp](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp),
   with the project page at
