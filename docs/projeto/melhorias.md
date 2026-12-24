@@ -23,6 +23,7 @@ Plataformas: Windows é o alvo principal, o Linux não pode quebrar, e o Steam D
 | Mesmas opções no Painel e na tela Extras | Feito | Um único registro de opções ([ADR 0002](adr/0002-painel-e-extras-compartilham-opcoes.md)). |
 | Abas: Gráficos, Jogo, Batalha, Controles, Acessibilidade, Guia | Feito | Teclado, controle e mouse. Fonte Inter, em português ou inglês (opção Idioma). Cada opção avisa quando exige reiniciar, e há Restaurar opção/aba. |
 | Presets Original / Recomendado / Personalizado | Feito | Primeira linha da aba Jogo. |
+| Piscar do quadro intermediario do 60 fps | Corrigido (24/12/2026) | A passada de tempo congelado arquivava suas projecoes no mesmo passeio do quadro, e o `depth_fill` casava um canto entre os vertices dos dois. Agora a passada tem uma etiqueta propria (`depth_cache.tag`). Porto de Shikk: 48870 pixels alternando antes, 153 depois. |
 | Imagem muda ao vivo com o Painel aberto | Feito (24/12/2026) | Os controles que o renderizador assa na hora de desenhar pedem uma passada de tempo congelado que redesenha o quadro parado (`host.picture_repass` / `inbetween_redraw`). Precisa de `smooth_motion`; `[window] live_preview = false` desliga. |
 
 ## 2. QoL

@@ -49,11 +49,20 @@ Depth_Slot :: struct {
 }
 
 // Projected vertices since the last ordering-table walk: open addressing, a
-// slot counting only when its gen is `now`.
+// slot counting only when its gen is `tag`.
 @(private)
 Depth_Cache :: struct {
 	slots:    [DEPTH_SLOTS]Depth_Slot,
+	// The walk, counted at see_end. Other caches key a walk's own state on
+	// it (gpu.odin), so a pass must leave it alone.
 	now:      u32,
+	// What a slot filed now carries as its gen: the walk outside a pass, a
+	// number of its own inside one, so the pass's corners are looked up
+	// among its own projections and not the frame's as well (see
+	// depth_undo_begin). Bit 31 keeps it clear of any walk.
+	tag:      u32,
+	// Passes begun, for the next one's tag.
+	passes:   u32,
 	// Projections filed since the last walk.
 	seq:      u32,
 }
@@ -71,13 +80,27 @@ Depth_Undo :: struct {
 	slot:      [DEPTH_SLOTS]u32,
 	old:       [DEPTH_SLOTS]Depth_Slot,
 	n:         u32,
-	now, seq:  u32,
+	now, tag, seq: u32,
 }
 
 // Start logging depth cache changes into u (a pass begins).
+//
+// The pass draws a scene again inside the frame's own walk, so it files its
+// projections under a tag of its own. Without that, its corners were looked
+// up among the frame's filed vertices as well as its own, and where two of
+// them reached one pixel depth_fill chose by projection order, which the
+// pass's own projections shift: a few faces took another depth and sub-pixel,
+// their normals changed with them, and the scene's light made the 60 fps
+// picture flicker against the frame it copies (measured in Shikk harbour:
+// 48870 pixels alternating frame by frame, 153 with the tag). The walk
+// itself is left alone, every slot the pass writes is logged as before, and
+// the restore puts the tag back.
 depth_undo_begin :: proc(u: ^Depth_Undo) {
 	assert(u.n == 0, "depth undo log not empty")
-	u.now, u.seq = depth_cache.now, depth_cache.seq
+	u.now, u.tag, u.seq = depth_cache.now, depth_cache.tag, depth_cache.seq
+	depth_cache.passes += 1
+	depth_cache.tag = 1 << 31 | depth_cache.passes
+	depth_cache.seq = 0
 }
 
 // Put back every slot and counter u logged, leaving u empty.
@@ -89,7 +112,7 @@ depth_undo_end :: proc(u: ^Depth_Undo) #no_bounds_check {
 		u.kept[s >> 6] &~= 1 << (s & 63)
 	}
 	u.n = 0
-	c.now, c.seq = u.now, u.seq
+	c.now, c.tag, c.seq = u.now, u.tag, u.seq
 }
 
 // Slot s is about to change: inside a pass, log it first.
@@ -133,9 +156,9 @@ depth_tag :: proc(x, y: i32, z: i64, sub: [2]i8) #no_bounds_check {
 	same := 0
 	for _ in 0 ..< DEPTH_RUN {
 		e := &c.slots[s]
-		if e.gen != c.now {
+		if e.gen != c.tag {
 			depth_keep(s)
-			e^ = {key, c.now, zf, sub, c.seq, c.seq}
+			e^ = {key, c.tag, zf, sub, c.seq, c.seq}
 			return
 		}
 		if e.key == key && abs(e.z - zf) <= e.z * DEPTH_SAME {
@@ -162,7 +185,7 @@ depth_candidates :: proc(x, y: i32, out: ^[DEPTH_CANDIDATES]u32) -> (n: int) #no
 	s := depth_slot(key)
 	for _ in 0 ..< DEPTH_RUN {
 		e := &c.slots[s]
-		if e.gen != c.now {
+		if e.gen != c.tag {
 			break
 		}
 		if e.key == key {

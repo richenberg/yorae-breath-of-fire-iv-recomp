@@ -484,20 +484,34 @@ this is the repository, the project page and the community around them.
   screenshot and the name of a map are a useful bug report. Asking plainly is
   better than leaving a player to assume someone else has already said it.
 
+### Fixed
+
+- **The 60 fps picture no longer flickers against the frame it copies.** On
+  wood, railings and a boat's hull the whole frame's brightness alternated,
+  one frame on, one off, with `[window] smooth_motion` on. The extra picture
+  is drawn by running the game's own drawing again inside a frozen-time pass,
+  and that pass ran inside the frame's own walk of the depth cache: its
+  corners were looked up among the frame's filed vertices as well as its own.
+  Where two vertices reach one pixel, a corner is matched by how close
+  together the projections were filed, so the pass's own projections (the
+  same count again, 5961 of them in the harbour) shifted the match: a few
+  faces took another depth and sub-pixel, their normals changed with them,
+  and the scene's light showed it. The pass now files under a tag of its own,
+  which leaves the walk counter, and everything else keyed on it, alone.
+- **Measured in Shikk harbour** (the map of the report), pixels that alternate
+  one frame on, one frame off, and the mean step in the whole frame's
+  brightness: **48870 and 0.221 before, 153 and 0.015 after**, against 1 and
+  0.008 with 60 fps off. What is left is the four primitives of the one object
+  the matrix blend interpolates on purpose, which is the in-between picture
+  doing its work.
+
 ### Known issues
 
-- Two rows added to the README's table, both found while watching the game
-  rather than the code:
-  - **A faint flicker on scenery with 60 fps on**, strongest on wood and
-    railings. The extra frame the port draws between two of the game's own is
-    not a faithful copy of the game's drawing: its geometry differs by a
-    fraction of a pixel on a few prims, the face normals follow, and the
-    scene's lighting shows it. Measured in Shikk harbour: the whole frame's
-    brightness alternates frame by frame, and `[window] smooth_motion = false`
-    takes it to zero. That is the work around meanwhile.
-  - **The battle ground split into a lighter and a darker half**, while a
-    skill turns the camera at a wide aspect. It is the edge of the ground the
-    game drew for a 4:3 view, uncovered by the extra width; 4:3 hides it.
+- One row added to the README's table, found while watching the game rather
+  than the code: **the battle ground split into a lighter and a darker half**,
+  while a skill turns the camera at a wide aspect. It is the edge of the
+  ground the game drew for a 4:3 view, uncovered by the extra width; 4:3
+  hides it.
 
 ## v1.0.0, 2026-12-21
 

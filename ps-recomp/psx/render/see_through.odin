@@ -186,6 +186,7 @@ see_begin :: proc() {
 see_end :: proc() {
 	see = {}
 	depth_cache.now += 1
+	depth_cache.tag = depth_cache.now
 	depth_cache.seq = 0
 }
 
