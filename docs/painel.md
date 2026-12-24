@@ -106,6 +106,7 @@ Todas ficam na seção `[window]` do `bof4.ini`, exceto onde indicado. Os valore
 | Sombras dos personagens | Os personagens projetam uma sombra suave no chão, longe da luz | 0 a 100% (Desligado) | `sprite_shadows` | GPU |
 | Sombras das tochas | Perto de uma tocha ou fogueira, os personagens projetam uma segunda sombra, oposta a ela | 0 a 100% (Desligado) | `torch_shadows` | GPU; precisa de Sombras dos personagens ligada |
 | Sombra do sol bloqueado | Debaixo de um telhado, arco ou parede, os personagens perdem a luz e a sombra do sol | 0 a 100% (Desligado) | `sun_occlusion` | GPU |
+| Sombra do cenário | Poste, telhado, palmeira e caixa projetam a própria sombra no chão, e a mancha oval que o jogo pintava embaixo deles sai | 0 a 100% (Desligado) | `scenery_shadows` | GPU; campo e batalha. Não depende de Sombra do sol bloqueado |
 | Sombra original | A sombra redonda do jogo sob os personagens, com Sombras dos personagens ligada (0% a esconde) | 0 a 100% (**100%**) | `blob_shadow` | GPU |
 | Sombra de contato | Escurece de leve onde as paredes encontram o chão e ao pé das coisas | 0 a 100% (Desligado) | `contact_shadows` | GPU; campo e batalha |
 | Pixel art | Arredonda as diagonais da pixel art ao ampliar | Desligado, Sprites e 2D, Tudo (Desligado) | `pixel_art` (`off`, `sprites`, `all`) | GPU |
@@ -163,7 +164,7 @@ Duas seções: **Visual** e **Tela**.
 | Escala de resolução | Desenha a cena em 1, 2, 4, 6, 8 ou 9 vezes a resolução do PS1 (6x, 1920x1440, para 1440p; 9x, 2880x2160, para 4K; 8x e 9x pedem cerca de 1,6 e 2 GB de memória de vídeo) | x1, x2, x4, x6, x8, x9 (**x4**) | `[window] detail` (1, 2, 4, 6, 8, 9) | |
 | Filtro | Pixels nítidos, ou suavizados | Nítido, Suave (**Suave**) | `[window] filter` (`nearest`, `linear`) | "Nítido" mantém pixels duros só quando a imagem é ampliada; se o quadro é maior que a janela (ex.: 6x numa janela de 1080 linhas), é suavizado, para não perder linhas nem serrilhar texto e bordas |
 | Pausa automática | Pausa quando outra janela está ativa | Ligado/Desligado (Desligado) | `[window] pause_unfocused` | |
-| 60 fps | Desenha quadros intermediários: movimento a 60 fps | Ligado/Desligado (Desligado) | `[window] smooth_motion` | **Reiniciar** |
+| 60 fps | Desenha quadros intermediários: movimento a 60 fps | Ligado/Desligado (Desligado) | `[window] smooth_motion` | **Reiniciar**. Com ele ligado, mexer num controle de imagem com o Painel aberto redesenha o quadro parado na hora, em vez de só depois de fechar o Painel. Para desligar só isso: `[window] live_preview = false` |
 | Desenho na GPU | Desenha na placa de vídeo: mais suave | Ligado/Desligado (**Ligado**) | `[window] hardware` | **Reiniciar**. Desligado, o jogo desenha na CPU e as opções marcadas "GPU" não funcionam |
 | Efeitos suaves | Suaviza texturas de efeitos translúcidos | Ligado/Desligado (Desligado) | `[window] smooth_effects` | Escala de resolução x2 e x4 |
 | Texturas suaves | Suaviza as bordas das texturas do mundo e pessoas | Ligado/Desligado (Desligado) | `[window] smooth_textures` | Escala de resolução x2 e x4 |
