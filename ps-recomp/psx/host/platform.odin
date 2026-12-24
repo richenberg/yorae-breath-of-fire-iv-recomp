@@ -679,6 +679,15 @@ display_repeats :: proc() -> bool {
 // picture on screen is converted again with the new options (pause_wait).
 picture_redo := false
 
+// Set by the port when it can draw the held frame again inside a
+// frozen-time pass (inbetween.odin). pause_wait calls it when an option
+// changed in the Painel: converting the picture again only picks up what
+// the conversion and the post do, and everything the renderer bakes while
+// drawing (lighting, relief, rim, shadows, point lights, rays) needs the
+// frame drawn a second time. It returns false when it cannot, and then the
+// picture is only converted again.
+picture_repass: proc() -> bool
+
 // Convert the displayed area again (the hi-res target still holds the
 // last game frame) and put it in the window's texture.
 @(private)
@@ -686,9 +695,21 @@ picture_refresh :: proc() {
 	if host.holding || !gpu.display.enabled || gpu.display.w <= 0 || gpu.display.h <= 0 {
 		return
 	}
+	picture_show_area(gpu.display.x, gpu.display.y, gpu.display.depth24)
+}
+
+// Convert the display-sized area at VRAM (x, y) with the options as they
+// are now and put it in the window's texture. The area is the displayed
+// one for a plain refresh, and the draw buffer a frozen-time pass has just
+// drawn into for a redraw (picture_repass): both hold the same picture,
+// and the pass's is the one made with the new options.
+picture_show_area :: proc(x, y: i32, depth24 := false) {
+	if gpu.display.w <= 0 || gpu.display.h <= 0 {
+		return
+	}
 	host.frame, host.frame_slot = host.converted, -1
-	convert_area(gpu.display.x, gpu.display.y, gpu.display.w, gpu.display.h, gpu.display.depth24, host.frame)
-	if render.gpu_frames() && !gpu.display.depth24 && render.shown_target().scale > 1 {
+	convert_area(x, y, gpu.display.w, gpu.display.h, depth24, host.frame)
+	if render.gpu_frames() && !depth24 && render.shown_target().scale > 1 {
 		host.frame, host.frame_slot = nil, render.EXTRA_FRAMES
 	}
 	if host.frame_slot >= 0 {

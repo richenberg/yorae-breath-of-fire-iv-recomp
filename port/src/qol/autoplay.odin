@@ -15,7 +15,8 @@
 // during a stretch without control, the next option the next time, and so on,
 // so a menu that comes back (a help menu) is left eventually. With
 // BOF4_REPLAY, the script (and the confirm pulses) start only after the
-// replay's last entry. Commands:
+// replay's last entry, or, when the script has a `replay` command, only
+// after the replay the command starts. Commands:
 //
 //   wait N            N vblanks
 //   press BUTTON [N]  hold a button (host.PAD_NAMES) for N vblanks (default 4)
@@ -36,6 +37,13 @@
 //                     '/' stairs, '@' the leader), to plan routes, then
 //                     the raw attributes of the cells around the leader
 //   snap              take a snapshot (BOF4_DEBUG_DIR)
+//   record            start the input record here (BOF4_DEBUG_DIR), with its
+//                     presents counted from this command
+//   replay            start the replay here (BOF4_REPLAY), its first entry on
+//                     this present; the rest of the script waits for its end
+//                     (a pair of runs that spend a different number of
+//                     presents loading the save then play the same session
+//                     from the same place in the game)
 //   cast N            the next party member at the battle's command menu
 //                     uses skill N (texture collection)
 //   photo on|off|take photo mode (F10) on or off, or save a photo (F12)
@@ -211,6 +219,8 @@ Op :: enum u8 {
 	Clock,
 	Boss,
 	Area,
+	Record,
+	Replay,
 }
 
 @(private = "file")
@@ -452,6 +462,15 @@ autoplay_init :: proc() -> bool {
 	}
 	// Ends the script: a run that reaches it passed.
 	append(&auto.steps, Step{op = .Quit, line = len(lines)})
+	// A script with a `replay` says where the session starts, so the replay
+	// loaded at startup waits for that command instead of playing from the
+	// first present.
+	for step in auto.steps {
+		if step.op == .Replay {
+			host.replay_arm()
+			break
+		}
+	}
 	ok: bool
 	auto.file_load, ok = cpu.hook(FILE_LOAD, file_load)
 	if !ok {
@@ -624,6 +643,10 @@ parse_step :: proc(line: string) -> (s: Step, ok: bool) {
 		if s.a < 1 || s.a > BOSS_FILES {
 			return
 		}
+	case "record":
+		s.op = .Record
+	case "replay":
+		s.op = .Replay
 	case "quit":
 		s.op = .Quit
 	case:
@@ -833,9 +856,27 @@ run_step :: proc(s: ^Step) -> bool {
 	case .Area:
 		auto.area = u32(s.a) + 1
 		return true
+	case .Record:
+		if !host.record_cue() {
+			os.exit(3)
+		}
+		fmt.eprintfln("autoplay: record from present %d", host.host_presents())
+		return true
+	case .Replay:
+		host.replay_cue()
+		fmt.eprintfln("autoplay: replay from present %d", host.host_presents())
+		return true
 	case .Quit:
 		fmt.eprintfln("autoplay: done at present %d", host.host_presents())
 		cpu.ram_dump_env()
+		// A script that ends the run leaves by the side door, so the
+		// shutdown the window keeps never happens. A CAPTURE has ffmpeg
+		// on the other end of a pipe: closing it here is what finishes
+		// the video, and waiting for ffmpeg is what makes the file
+		// readable the moment the port is gone. Without this the caller
+		// reads a part-written file and counts the wrong frames.
+		core.capture_close()
+		core.audio_close()
 		os.exit(0)
 	}
 	return true

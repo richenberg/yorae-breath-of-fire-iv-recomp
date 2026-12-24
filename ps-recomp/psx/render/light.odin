@@ -698,6 +698,13 @@ torch_shadows: f32 = 0
 // view space toward the sun) loses the sun's light on it (relief, rim) and
 // the sun shadow there; torches and the lantern stay. 0 off, 1 full.
 sun_occlusion: f32 = 0
+// Scenery shadows (not a PS1 feature; Vulkan): the same march, run over
+// the faces of the world instead of over sprites, so a post, a roof or a
+// crate lays its shadow across the ground. The PS1 game has none: what it
+// paints under a thing is a flat oval, and with this on those ovals of the
+// scenery are left out, because a painted oval beside a real shadow reads
+// as a smudge. 0 off, 1 full.
+scenery_shadows: f32 = 0
 sun_occl_debug := false
 torch_debug := false
 TORCH_ALPHA :: 1.2

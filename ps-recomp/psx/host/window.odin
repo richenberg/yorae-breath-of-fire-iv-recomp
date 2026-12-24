@@ -436,10 +436,22 @@ pause_wait :: proc() {
 			menu_tick()
 		}
 		// An option changed in the Painel: the held game picture is worked
-		// out again with it, so a slider is seen as it moves.
+		// out again with it, so a slider is seen as it moves. The port
+		// draws the frame again when it can (picture_repass), because
+		// converting alone leaves out everything the renderer bakes while
+		// drawing; otherwise only the conversion and the post follow.
 		if picture_redo {
 			picture_redo = false
-			picture_refresh()
+			if picture_repass == nil || !picture_repass() {
+				picture_refresh()
+			}
+			if host.dump_window {
+				// The picture a control just changed, saved: the only
+				// way to see from outside what the Painel shows while
+				// the machine is paused.
+				draw()
+				dump_window_picture("redo")
+			}
 		}
 	}
 	pacing_rebase()

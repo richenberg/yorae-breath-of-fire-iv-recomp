@@ -114,6 +114,7 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "sprite_relief": return "Relevo nos sprites", "Volume suave nos personagens, estimado da própria arte, iluminado pelo sol e pelas luzes (GPU)", true
 		case "sprite_shadows": return "Sombras dos personagens", "Os personagens projetam uma sombra suave no chão, longe da luz (GPU)", true
 		case "sun_occlusion": return "Sombra do sol bloqueado", "Debaixo de um telhado, arco ou parede, os personagens perdem a luz e a sombra do sol (GPU)", true
+		case "scenery_shadows": return "Sombra do cenário", "Poste, telhado e caixa passam a projetar a própria sombra no chão, e a mancha oval que o jogo pintava embaixo deles sai (GPU)", true
 		case "torch_shadows": return "Sombras das tochas", "Perto de uma tocha ou fogueira, os personagens projetam uma segunda sombra, oposta a ela (GPU)", true
 		case "blob_shadow": return "Sombra original", "A sombra redonda do jogo sob os personagens com Sombras dos personagens ligada (0% a esconde; GPU)", true
 		case "pixel_art": return "Pixel art", "Arredonda as diagonais da pixel art ao ampliar (GPU)", true

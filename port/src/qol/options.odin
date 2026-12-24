@@ -37,6 +37,9 @@ Options_Page :: enum u8 {
 	Battle,
 	Balance,
 	Enemies,
+	// What the US release cut, restored (dengeki.odin, restored.odin,
+	// identify.odin); the Painel heads the section with its own list.
+	Restored,
 	Pace,
 	System,
 	Look,
@@ -62,6 +65,7 @@ OPTIONS_PAGE_NAMES := [Options_Page]string {
 	.Battle  = "Battle",
 	.Balance = "Balance",
 	.Enemies = "Enemies",
+	.Restored = "Restored",
 	.Pace    = "Pace",
 	.System  = "System",
 	.Look    = "Look",
@@ -111,7 +115,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 129
+OPTION_COUNT :: 130
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -123,12 +127,13 @@ options_init :: proc() {
 		{page = .Field, section = "field", key = "encounter_rate", label = "Encounters", help = "Random battles: 0 none, x2 double", value = &config.encounter_rate, lo = 0, hi = MAX_RATE, step = 0.25, format = "x%.2f"},
 		{page = .Field, section = "field", key = "minimap", label = "Minimap", help = "Corner map; Select toggles it", value = &config.field_minimap},
 		{page = .Field, section = "field", key = "instant_doors", label = "Quick doors", help = "Rooms seen before open with no load", value = &config.field_instant_doors},
-		{page = .Field, section = "field", key = "dengeki", label = "Dengeki", help = "Cut store south-west of Mt. Glom", value = &config.field_dengeki},
-		{page = .Field, section = "field", key = "restored_items", label = "Cut goods", help = "Shops sell items the US release never gives", value = &config.field_restored_items},
 		{page = .Field, section = "field", key = "teacher", label = "Combo dog", help = "A dog in towns teaches magic combos", value = &config.field_teacher},
 		{page = .Field, section = "battle", key = "combo_mastery", label = "Combo training", help = "Combos performed chain more often, then always", value = &config.battle_combo_mastery},
 		{page = .Field, section = "move", key = "instant_start", label = "Quick start", help = "Walk on the first frame held", value = &config.move_instant_start},
 		{page = .Field, section = "audio", key = "positional", label = "Positional sound", help = "Sound effects lean to the side of the screen their source is on and fade with distance", value = &config.audio_positional},
+		{page = .Restored, section = "field", key = "dengeki", label = "Dengeki", help = "Cut Manillo store south-west of Mt. Glom, with the village of Noritake", value = &config.field_dengeki},
+		{page = .Restored, section = "field", key = "restored_items", label = "Cut goods", help = "Shops sell the four items the US release never gives", value = &config.field_restored_items},
+		{page = .Restored, section = "battle", key = "identify", label = "Identify", help = "Scias knows Identify (enemy data) from level 3", value = &config.battle_identify},
 		{page = .Battle, section = "battle", key = "speed", label = "Speed", help = "Real-time speed of battles", value = &config.battle_speed, lo = 1, hi = MAX_SPEED, step = 0.5, format = "x%.1f"},
 		{page = .Battle, section = "battle", key = "quick_turns", label = "Quick turns", help = "No wait between actions", value = &config.battle_quick_turns},
 		{page = .Battle, section = "battle", key = "quick_idle", label = "Quick idle", help = "No wait while a round only idles", value = &config.battle_quick_idle},
@@ -137,7 +142,6 @@ options_init :: proc() {
 		{page = .Battle, section = "battle", key = "sure_learn", label = "Sure learn", help = "Seeing an enemy skill learns it, no Guard", value = &config.battle_sure_learn},
 		{page = .Battle, section = "battle", key = "guard_ap", label = "Guard AP", help = "Guarding a round regains a fifth of max AP", value = &config.battle_guard_ap},
 		{page = .Battle, section = "battle", key = "examine", label = "Examine", help = "List enemy skills to learn at battle start", value = &config.battle_examine},
-		{page = .Battle, section = "battle", key = "identify", label = "Identify", help = "Scias knows Identify (enemy data) from level 3", value = &config.battle_identify},
 		{page = .Battle, section = "battle", key = "combo_command", label = "Combo menu", help = "Combos in Special's Magic list (or Select) set up a combo", value = &config.battle_combo_command},
 		{page = .Balance, section = "battle", key = "exp_rate", label = "EXP", help = "EXP from battles: 0 none, x2 double", value = &config.battle_exp_rate, lo = 0, hi = MAX_RATE, step = 0.25, format = "x%.2f"},
 		{page = .Balance, section = "battle", key = "zenny_rate", label = "Zenny", help = "Zenny from battles: 0 none, x2 double", value = &config.battle_zenny_rate, lo = 0, hi = MAX_RATE, step = 0.25, format = "x%.2f"},
@@ -162,6 +166,7 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "sprite_shadows", label = "Character shadows", help = "Characters cast a soft shadow on the ground, away from the light (GPU)", value = &config.window_sprite_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "torch_shadows", label = "Torch shadows", help = "By a torch or fire, characters cast a second shadow away from it (GPU)", value = &config.window_torch_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "sun_occlusion", label = "Shade from the sun", help = "Under a roof, an arch or a wall, characters lose the sun's light and shadow (GPU)", value = &config.window_sun_occlusion, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "scenery_shadows", label = "Scenery shadows", help = "Posts, roofs and crates lay their own shadow on the ground, and the game's painted ovals under them go (GPU)", value = &config.window_scenery_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "blob_shadow", label = "Original shadow", help = "The game's round shadow under the characters while Character shadows is on (0% hides it; GPU)", value = &config.window_blob_shadow, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "contact_shadows", label = "Contact shadows", help = "Soft darkening where walls meet the floor and at the feet of things (field, battle; GPU)", value = &config.window_contact_shadows, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "pixel_art", label = "Pixel art", help = "Round the pixel art's diagonals as it is enlarged (GPU)", value = &config.window_pixel_art, apply = apply_picture},
@@ -583,6 +588,7 @@ PICTURE_PRESET_TEXT := [Picture_Preset][2]string {
 Picture_Values :: struct {
 	tilt_shift, scene_glow, dust_motes, light_sprites: f64,
 	lighting, sprite_rim, sprite_relief, point_lights, sprite_shadows, torch_shadows, sun_occlusion: f64,
+	scenery_shadows: f64,
 	contact_shadows, blob_shadow, god_rays, glow_rays: f64,
 	cloud_shadows, canopy_shadows, falling_leaves, water_reflections: f64,
 	contrast, saturation, temperature, brightness:     f64,
@@ -599,12 +605,11 @@ picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 		saturation  = 1,
 		blob_shadow = 1,
 	}
-	// The HD-2D look softer or stronger (the user's sweet spot): its
-	// effects scaled, the colour less.
-	if p == .HD2D_Soft || p == .HD2D_Strong {
+	// The HD-2D look stronger: its effects scaled, the colour less.
+	if p == .HD2D_Strong {
 		v = picture_values(.HD2D)
-		e: f64 = p == .HD2D_Soft ? 0.6 : 1.5
-		cl: f64 = p == .HD2D_Soft ? 0.6 : 1.4
+		e: f64 = 1.5
+		cl: f64 = 1.4
 		fx := [?]^f64{&v.tilt_shift, &v.scene_glow, &v.dust_motes, &v.light_sprites, &v.lighting, &v.sprite_rim, &v.sprite_relief, &v.sprite_shadows, &v.torch_shadows, &v.point_lights, &v.contact_shadows, &v.god_rays, &v.cloud_shadows, &v.canopy_shadows, &v.falling_leaves, &v.water_reflections, &v.sharpen}
 		for f in fx {
 			f^ = min(math.round(f^ * e * 10) / 10, 1)
@@ -612,10 +617,43 @@ picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 		v.contrast = 1 + (v.contrast - 1) * cl
 		v.saturation = 1 + (v.saturation - 1) * cl
 		v.temperature = min(v.temperature * cl, 1)
-		v.blob_shadow = p == .HD2D_Soft ? 0.6 : 0.2
+		v.blob_shadow = 0.2
 		return v
 	}
 	#partial switch p {
+	case .HD2D_Soft:
+		// Hand-tuned on the Wyndia harbour, 23/12: less sprite relief and rim,
+		// more water and haze, a touch of CRT and sharpen, colour almost flat.
+		v.tilt_shift = 0.5
+		v.scene_glow = 0.3
+		v.dust_motes = 0.5
+		v.light_sprites = 0.3
+		v.lighting = 0.5
+		v.sprite_rim = 0.2
+		v.sprite_relief = 0.1
+		v.sprite_shadows = 0.5
+		v.torch_shadows = 0.3
+		v.sun_occlusion = 0.7
+		// Posts, roofs and palms lay their own shadow (24/12): at 0.6
+		// the pier loses about three levels of mean brightness, where
+		// the whole of it takes five.
+		v.scenery_shadows = 0.6
+		v.point_lights = 0.4
+		v.contact_shadows = 0.3
+		v.blob_shadow = 0.5
+		v.god_rays = 0.4
+		v.glow_rays = 0.4
+		v.cloud_shadows = 0.4
+		v.canopy_shadows = 0.3
+		v.falling_leaves = 0.4
+		v.water_reflections = 0.8
+		v.heat_haze = 0.4
+		v.anti_alias = true
+		v.scanlines = 0.2
+		v.crt_mask = 0.5
+		v.sharpen = 0.6
+		v.contrast = 1.05
+		v.saturation = 1.1
 	case .HD2D:
 		v.tilt_shift = 0.6
 		v.scene_glow = 0.5
@@ -627,6 +665,7 @@ picture_values :: proc(p: Picture_Preset) -> Picture_Values {
 		v.sprite_shadows = 0.6
 		v.torch_shadows = 0.6
 		v.sun_occlusion = 1
+		v.scenery_shadows = 1
 		v.point_lights = 0.7
 		v.contact_shadows = 0.5
 		v.god_rays = 0.4
@@ -683,6 +722,7 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 		sprite_shadows = c.window_sprite_shadows,
 		torch_shadows = c.window_torch_shadows,
 		sun_occlusion = c.window_sun_occlusion,
+		scenery_shadows = c.window_scenery_shadows,
 		point_lights  = c.window_point_lights,
 		contact_shadows = c.window_contact_shadows,
 		god_rays      = c.window_god_rays,
@@ -710,7 +750,7 @@ picture_values_of :: proc(c: ^Config) -> Picture_Values {
 @(private = "file")
 picture_values_equal :: proc(a, b: Picture_Values) -> bool {
 	near :: proc(x, y: f64) -> bool {return abs(x - y) < 0.001}
-	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.sprite_relief, b.sprite_relief) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.torch_shadows, b.torch_shadows) && near(a.sun_occlusion, b.sun_occlusion) && near(a.contact_shadows, b.contact_shadows) && near(a.god_rays, b.god_rays) && near(a.cloud_shadows, b.cloud_shadows) && near(a.canopy_shadows, b.canopy_shadows) && near(a.falling_leaves, b.falling_leaves) && near(a.water_reflections, b.water_reflections) && near(a.glow_rays, b.glow_rays) && near(a.heat_haze, b.heat_haze) && near(a.blob_shadow, b.blob_shadow) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.crt_selective == b.crt_selective && a.pixel_art == b.pixel_art
+	return near(a.tilt_shift, b.tilt_shift) && near(a.scene_glow, b.scene_glow) && near(a.dust_motes, b.dust_motes) && near(a.light_sprites, b.light_sprites) && near(a.lighting, b.lighting) && near(a.sprite_rim, b.sprite_rim) && near(a.sprite_relief, b.sprite_relief) && near(a.point_lights, b.point_lights) && near(a.sprite_shadows, b.sprite_shadows) && near(a.torch_shadows, b.torch_shadows) && near(a.sun_occlusion, b.sun_occlusion) && near(a.scenery_shadows, b.scenery_shadows) && near(a.contact_shadows, b.contact_shadows) && near(a.god_rays, b.god_rays) && near(a.cloud_shadows, b.cloud_shadows) && near(a.canopy_shadows, b.canopy_shadows) && near(a.falling_leaves, b.falling_leaves) && near(a.water_reflections, b.water_reflections) && near(a.glow_rays, b.glow_rays) && near(a.heat_haze, b.heat_haze) && near(a.blob_shadow, b.blob_shadow) && near(a.contrast, b.contrast) && near(a.saturation, b.saturation) && near(a.temperature, b.temperature) && near(a.brightness, b.brightness) && near(a.scanlines, b.scanlines) && near(a.crt_mask, b.crt_mask) && near(a.sharpen, b.sharpen) && a.vignette == b.vignette && a.anti_alias == b.anti_alias && a.crt_selective == b.crt_selective && a.pixel_art == b.pixel_art
 }
 
 // The picture preset the config now matches.
@@ -738,6 +778,7 @@ picture_fields_set :: proc(v: Picture_Values) {
 	config.window_sprite_shadows = v.sprite_shadows
 	config.window_torch_shadows = v.torch_shadows
 	config.window_sun_occlusion = v.sun_occlusion
+	config.window_scenery_shadows = v.scenery_shadows
 	config.window_point_lights = v.point_lights
 	config.window_contact_shadows = v.contact_shadows
 	config.window_god_rays = v.god_rays
@@ -991,6 +1032,7 @@ picture_effects_apply :: proc() {
 	render.sprite_shadows = f32(config.window_sprite_shadows)
 	render.torch_shadows = f32(config.window_torch_shadows)
 	render.sun_occlusion = f32(config.window_sun_occlusion)
+	render.scenery_shadows = f32(config.window_scenery_shadows)
 	render.blob_shadow = f32(config.window_blob_shadow)
 	render.point_lights = f32(config.window_point_lights)
 	map_night_apply()

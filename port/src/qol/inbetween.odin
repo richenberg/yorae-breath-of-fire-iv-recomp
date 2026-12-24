@@ -281,6 +281,7 @@ inbetween_init :: proc() -> bool {
 		return false
 	}
 	host.present_hook = inbetween_present
+	host.picture_repass = inbetween_redraw
 	inbetween.field_draw = original_draw
 	inbetween.battle_draw = original_battle
 	inbetween.draw_otag_env = original_send
@@ -541,7 +542,7 @@ inbetween_pass :: proc(f: f64, index: int) -> bool {
 }
 
 @(private = "file")
-inbetween_draw :: proc(f: f64, index: int, hi_only: bool) -> (ok, missed: bool) {
+inbetween_draw :: proc(f: f64, index: int, hi_only: bool, show := false) -> (ok, missed: bool) {
 	main := inbetween.otag_regs
 	q := inbetween.queued
 	note, prev := &inbetween.notes[q], &inbetween.notes[(q + NOTES - 1) % NOTES]
@@ -581,9 +582,43 @@ inbetween_draw :: proc(f: f64, index: int, hi_only: bool) -> (ok, missed: bool) 
 	cpu.state = main
 	inbetween.draw_otag_env()
 	env := main.r[5]
-	host.capture_extra_frame(i32(i16(cpu.lh(env))), i32(i16(cpu.lh(env + 2))), index)
+	x, y := i32(i16(cpu.lh(env))), i32(i16(cpu.lh(env + 2)))
+	if show {
+		// A redraw asked for by the Painel: the picture goes straight to
+		// the window instead of waiting for a repeat of the frame, and
+		// it has to be converted here, before the restore puts the
+		// target's old picture back.
+		host.picture_show_area(x, y)
+	} else {
+		host.capture_extra_frame(x, y, index)
+	}
 	ok = true
 	return
+}
+
+// Draw the frame on screen again with the picture options as they are now,
+// and put it in the window. The Painel is open, so the machine is paused
+// between two frames and the pass has the whole vblank to itself: the
+// frame is drawn in full (no hi_only), and f = 1 asks for the pose of the
+// frame itself, not a blend.
+//
+// Without this, an option that the renderer bakes while drawing (lighting,
+// relief, rim, shadows, point lights, rays) only showed after closing and
+// opening the Painel, because converting the held picture again picks up
+// the conversion and the post alone.
+@(private = "file")
+inbetween_redraw :: proc() -> bool {
+	note := &inbetween.notes[inbetween.queued]
+	ready := inbetween.checkpoint != nil && note.draw != nil && !inbetween.drawing &&
+		!io.events_frozen && note.late.ready && config.window_live_preview
+	ok: bool
+	if ready {
+		ok, _ = inbetween_draw(1.0, 0, false, true)
+	}
+	if .Game in core.trace.active {
+		core.tracef(.Game, "inbetween: Painel redraw ready %v drawn %v", ready, ok)
+	}
+	return ok
 }
 
 // The pose a world's first frame (cur) blends from, a door's walk in: the

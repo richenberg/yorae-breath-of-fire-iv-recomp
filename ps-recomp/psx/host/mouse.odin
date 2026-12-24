@@ -279,7 +279,8 @@ parse_drag_script :: proc(spec: string) {
 
 @(private)
 run_drag_script :: proc() {
-	if !mouse_drag {
+	// A replay waiting for its cue has not started: its drags come later.
+	if !mouse_drag || core.replay.held {
 		return
 	}
 	for e in host.drag_script {
@@ -313,6 +314,9 @@ parse_point_script :: proc(spec: string) {
 
 @(private)
 run_point_script :: proc() {
+	if core.replay.held {
+		return
+	}
 	for e in host.point_script {
 		if e.at == cpu.presents {
 			pointer_move(e.pos)

@@ -760,6 +760,11 @@ Vk_Frame_Uni :: struct {
 	focus:                      [4]f32,
 	// Forests: the crowns' shadows and the falling leaves (256ths).
 	forest:                     [4]i32,
+	// Scenery shadows (light.odin scenery_shadows): strength (0 off), the
+	// projection's distance on the area's scale and its centre there.
+	scen:                       [4]f32,
+	// Toward the sun in view space, and the widescreen factor.
+	sun_dir:                    [4]f32,
 }
 
 // frame.comp's and bloom.comp's push constants (shaders/frame_pc.glsl).
@@ -1238,7 +1243,8 @@ vk_target_submit :: proc() #no_bounds_check {
 		h, of := view_projection()
 		if h > 0 {
 			u.occ = {sun_occlusion, h, of.x, of.y}
-			u.occ_wide = {f32(gte.wide_k), sun_occl_debug ? 1 : 0, transmute(f32)occ_key, 0}
+			u.occ_wide = {f32(gte.wide_k), sun_occl_debug ? 1 : 0,
+				transmute(f32)z_walk_window(occ_key), 0}
 			if sun_occl_debug {
 				@(static) n: int
 				n += 1
@@ -1250,7 +1256,7 @@ vk_target_submit :: proc() #no_bounds_check {
 		// The scenery's shade from the point lights (hi_draw pl_occ), with
 		// the torch shadows on: the walk's depths' key, 0 for none.
 		u := (^Vk_Draw_Uni)(g.uni.ptr)
-		u.occ_wide.w = torch_shadows > 0 && occ_key != 0 && scene_3d ? transmute(f32)occ_key : 0
+		u.occ_wide.w = torch_shadows > 0 && occ_key != 0 && scene_3d ? transmute(f32)z_walk_window(occ_key) : 0
 	}
 	if lv := lamp_view; lv.w > 0 && lv.z > 64 && sprite_relief > 0 {
 		u := (^Vk_Draw_Uni)(g.uni.ptr)
@@ -1450,7 +1456,26 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 	// The depths the frame pass reads: the contact shadows' walk, or for the
 	// world per pixel a walk drawing with depth (see.z_key) when there is
 	// none.
-	zk := post.ao > 0 || post.world_on ? frame_z_key : 0
+	// The scenery's own shadow marches over these depths too (frame.comp
+	// scen_shade), so it asks for them as well.
+	scen_on := scenery_shadows > 0 && scene_3d
+	zk := post.ao > 0 || post.world_on || scen_on ? frame_z_key : 0
+	// The frame pass measures the screen in PS1 pixels of a 240-high
+	// picture from the area's centre; the projection (light.odin
+	// view_projection) is in PS1 pixels from the drawing offset, which is
+	// the area's own origin. Both are taken to the first.
+	scen, sun: [4]f32
+	if scen_on && zk != 0 {
+		ph, pof := view_projection()
+		if ph > 0 {
+			sc := f32(t.scale) * 240 / f32(h)
+			scen = {scenery_shadows, sc * ph,
+				sc * (pof.x - f32(w) / (2 * f32(t.scale))),
+				sc * (pof.y - f32(h) / (2 * f32(t.scale)))}
+			d := light_dir()
+			sun = {d.x, d.y, d.z, f32(gte.wide_k)}
+		}
+	}
 	if world_debug && cpu.vblanks() % 60 == 0 {
 		fmt.eprintfln("world: ao_key %x z_key %x frame_z_key %x ao %d world %v targets %d scene_3d %v", ao_key, see.z_key, frame_z_key, post.ao, post.world_on, target_count, scene_3d)
 	}
@@ -1471,6 +1496,8 @@ vk_frame :: proc(slot: int, x, y, w, h: i32) {
 		world  = post.world,
 		focus  = post.focus_scr,
 		forest = {post.canopy, post.leaves, post.water, 0},
+		scen   = scen,
+		sun_dir = sun,
 		lamp   = {post.lamp_at.x, post.lamp_at.y, post.lamp_at.z, post.world_on ? 1 : 0},
 		ground = {{post.ground[0][0], post.ground[0][1], post.ground[0][2], 0}, {post.ground[1][0], post.ground[1][1], post.ground[1][2], 0}, {post.ground[2][0], post.ground[2][1], post.ground[2][2], 0}},
 	}

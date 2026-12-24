@@ -190,12 +190,92 @@ vec3 rays(ivec2 p) {
 // cast shade into the shafts.
 const int SKY_TAPS = 12;
 const float SKY_LEN = 0.4, SKY_GAIN = 1.0, SKY_NEAR = 3.0;
+// Scenery shadows (scen.x; light.odin scenery_shadows): the sun's own
+// shadow, marched over the finished frame's depths. From area pixel p's
+// view point a walk toward the sun, each step projected back on the screen
+// and tested against the depth buffer: a depth clearly nearer than the
+// step's is something standing between this pixel and the sun, so a post,
+// a roof or a crate lays its shadow on the ground.
+//
+// The same march lives in hi_draw (occ_march, the sun's shade over a
+// sprite). It cannot shade the ground there: the floor is drawn before the
+// post standing on it, so when the floor's pixel asks, the post's depth is
+// not in the buffer yet and the walk finds the floor itself. Measured at
+// the dock and at the harbour, the draw-time march changed 287 and 3291
+// pixels of two million, all of them where last frame's depths happened to
+// survive. Here the frame is finished and every depth is in.
+//
+// View units. The march is short on purpose: the depth buffer holds only
+// the front of a thing, so a step is taken as blocked when the depth there
+// is between SCEN_BIAS and SCEN_THICK nearer, which is to say every
+// surface is read as SCEN_THICK thick toward the lens. occ_march's 900
+// over a reach of 1280 is a sprite's body and a sprite's shadow; over the
+// scenery it painted whole decks and roofs dark, because a roof's front
+// face was taken to reach a thousand units down. A roof is a few hundred
+// units up, and the sun stands at 40 degrees, so the shadow it lays is a
+// few hundred units long.
+const bool SCEN_DEBUG = false;
+const int SCEN_STEPS = 10;
+const float SCEN_START = 28.0, SCEN_STEP = 48.0;
+const float SCEN_BIAS = 32.0, SCEN_THICK = 220.0, SCEN_DARK = 0.34;
+float scen_shade(ivec2 p, float z) {
+	float hh = pc.u.scen.y, wide = max(pc.u.sun_dir.w, 1e-6);
+	if (hh <= 0.0 || z <= 0.0) {
+		return 0.0;
+	}
+	float H = float(pc.u.area.w);
+	vec2 sp = (vec2(p) + 0.5 - 0.5 * vec2(pc.u.area.zw)) * 240.0 / H - pc.u.scen.zw;
+	vec3 q0 = vec3(sp.x * z / (hh * wide), sp.y * z / hh, z);
+	vec3 L = normalize(pc.u.sun_dir.xyz);
+	// Where the march stops is a step's width, and on open ground that
+	// line shows: the shadow's end came out as a stair across the sand.
+	// The start is nudged by a dither over the pixel (interleaved gradient
+	// noise), which breaks the line into a grain the scaler and the CRT
+	// swallow.
+	float j = fract(52.9829189 * fract(dot(vec2(p), vec2(0.06711056, 0.00583715))));
+	float hit = 0.0;
+	int run = 0;
+	for (int i = 0; i < SCEN_STEPS; i++) {
+		vec3 q = q0 + L * (SCEN_START + SCEN_STEP * (float(i) + j));
+		if (q.z < 32.0) {
+			break;
+		}
+		vec2 s = (vec2(q.x * hh * wide, q.y * hh) / q.z + pc.u.scen.zw) * H / 240.0;
+		ivec2 a = ivec2(round(s + 0.5 * vec2(pc.u.area.zw) - 0.5));
+		if (a.x < 0 || a.y < 0 || a.x >= pc.u.area.z || a.y >= pc.u.area.w) {
+			break;
+		}
+		float d = depth_at(pc.u.area.xy + a);
+		// A step blocked on its own may be one stray pixel; two in a row
+		// is something standing there. The nearer the blocker, the fuller
+		// the shadow.
+		if (d > 0.0 && d < q.z - SCEN_BIAS && d > q.z - SCEN_THICK) {
+			run++;
+			if (run >= 2) {
+				hit = max(hit, 1.0 - float(i) / float(SCEN_STEPS) * 0.4);
+			}
+		} else {
+			run = 0;
+		}
+	}
+	return hit;
+}
+
 // Cloud shadows (clouds.x, 256ths): how much of a cloud's shadow lies on
 // area pixel p, 0..1. The pixel is taken to the ground plane's world x, z
 // (ground, from the screen in PS1 pixels from the view's centre), where
 // soft noise drifts with the wind: shadows held to the world, a few tiles
 // across, with clear sky between them.
 const float CLOUD_SIZE = 3200.0, CLOUD_WIND = 90.0;
+// A field map shows a few tiles at a time, and 3200 units of world is
+// wider than that: one mass covered the whole view, so the effect read as
+// "the scene is dark" and never as a cloud going by. Measured at the pier,
+// cloud and canopy together took 16 of 255 levels off the picture with no
+// patch anywhere in it. A third of the size puts the edge of a mass inside
+// the frame, which is what makes it move. The world map keeps its own
+// factor (C5, 19/11): it shows far more ground, so its clouds are smaller
+// still.
+const float CLOUD_FIELD = 0.34, CLOUD_WORLD = 0.15;
 // An integer hash of a lattice point (a sin hash loses precision on the GPU
 // and breaks the noise into shards).
 float cloud_hash(vec2 q) {
@@ -290,7 +370,7 @@ float cloud_at(ivec2 p, float t) {
 	}
 	vec2 w = wp.xz;
 	// Bit 16 of clouds.x: the world map, where they are about a seventh the size.
-	float size = (pc.u.clouds.x & 0x10000) != 0 ? CLOUD_SIZE * 0.15 : CLOUD_SIZE;
+	float size = CLOUD_SIZE * ((pc.u.clouds.x & 0x10000) != 0 ? CLOUD_WORLD : CLOUD_FIELD);
 	vec2 q = (w + vec2(CLOUD_WIND, CLOUD_WIND * 0.4) * t * size / CLOUD_SIZE) / size;
 	q = mat2(0.87, 0.5, -0.5, 0.87) * q;
 	// A gentle warp rounds the masses off.
@@ -907,6 +987,18 @@ void main() {
 				// colour (faint on dark water, as on bright).
 				v *= 1.0 + 1.3 * water_shine * e * vec3(0.92, 1.0, 1.05);
 				c = c & 0xff000000u | pack(ivec3(clamp(v + 0.5, 0.0, 255.0)));
+			}
+		}
+		// The scenery's own shadow, before the clouds: the same warm
+		// darkening the sun's shade takes over a sprite, so a character
+		// and the ground he stands on go into shadow by one colour.
+		if (pc.u.scen.x > 0.0 && scene && !glows) {
+			float ss = scen_shade(p, depth_at(pc.u.area.xy + p));
+			if (ss > 0.0) {
+				float e = ss * min(pc.u.scen.x, 1.0) * SCEN_DARK;
+				vec3 v = SCEN_DEBUG ? vec3(255.0 * ss, float(lanes(c).y) * (1.0 - ss), 255.0 * ss)
+					: vec3(lanes(c)) * (vec3(1.0) - e * vec3(1.0, 0.94, 0.80));
+				c = c & 0xff000000u | pack(ivec3(v + 0.5));
 			}
 		}
 		float shade = 0.0;

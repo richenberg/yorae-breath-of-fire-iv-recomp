@@ -17,6 +17,11 @@
 //                          ; frame (30 fps logic shown at 60): field maps
 //                          ; and battles redraw the scene, other screens
 //                          ; blend prims
+//   live_preview = true    ; with the Painel open, a control that changes
+//                          ; how the scene is drawn (lighting, shadows,
+//                          ; rim, point lights, rays) draws the held frame
+//                          ; again at once, instead of waiting for the
+//                          ; Painel to close. Needs smooth_motion
 //   hardware = true        ; draw the hi-res picture on the graphics card
 //                          ; (Vulkan 1.3); false = on the CPU. Read at start
 //   smooth_effects = false ; semi-transparent effects mix their texels
@@ -232,6 +237,11 @@ import "ps:core"
 Config :: struct {
 	window:                host.Window_Options,
 	window_smooth_motion:  bool,
+	// Draw the held frame again when an option changes with the Painel
+	// open, so what the renderer bakes while drawing follows the control
+	// (inbetween.odin inbetween_redraw). Needs smooth_motion, which is
+	// what keeps the frame notes.
+	window_live_preview:   bool,
 	window_hardware:       bool,
 	window_smooth_effects: bool,
 	window_smooth_textures: bool,
@@ -343,6 +353,7 @@ Config :: struct {
 	window_sprite_shadows: f64,
 	window_torch_shadows:  f64,
 	window_sun_occlusion:  f64,
+	window_scenery_shadows: f64,
 	window_blob_shadow:    f64,
 	window_point_lights:   f64,
 	window_contact_shadows: f64,
@@ -374,6 +385,7 @@ Config :: struct {
 config := Config {
 	window                 = {pause_unfocused = false, detail = .X4, filter = .Linear, size = .S1280x960},
 	window_hardware        = true,
+	window_live_preview    = true,
 	audio_latency_ms       = 50,
 	disc_instant_loading   = true,
 	disc_skip_black        = true,
@@ -591,6 +603,8 @@ apply_setting :: proc(section, key, value: string) -> bool {
 		return parse_controller_custom(value)
 	case section == "window" && key == "smooth_motion":
 		return parse_bool(value, &config.window_smooth_motion)
+	case section == "window" && key == "live_preview":
+		return parse_bool(value, &config.window_live_preview)
 	case section == "window" && key == "hardware":
 		return parse_bool(value, &config.window_hardware)
 	case section == "window" && key == "smooth_effects":
@@ -874,6 +888,8 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return parse_range(value, 0, 1, &config.window_torch_shadows)
 	case "sun_occlusion":
 		return parse_range(value, 0, 1, &config.window_sun_occlusion)
+	case "scenery_shadows":
+		return parse_range(value, 0, 1, &config.window_scenery_shadows)
 	case "blob_shadow":
 		return parse_range(value, 0, 1, &config.window_blob_shadow)
 	case "point_lights":

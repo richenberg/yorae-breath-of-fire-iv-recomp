@@ -42,6 +42,14 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Un
 	// Forests: the crowns' shadows (x) and falling leaves (y); water
 	// reflections (z), 256ths.
 	ivec4 forest;
+	// Scenery shadows (light.odin scenery_shadows): x the strength (0
+	// off), y the projection's distance on the area's own scale, zw its
+	// centre there (PS1 pixels of a 240-high picture, from the area's
+	// centre).
+	vec4 scen;
+	// The direction toward the sun in view space (xyz) and the widescreen
+	// factor (w).
+	vec4 sun_dir;
 };
 layout(push_constant) uniform Push {
 	Buf rgb;

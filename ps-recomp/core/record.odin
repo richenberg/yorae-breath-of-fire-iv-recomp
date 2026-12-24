@@ -56,6 +56,12 @@ replay: struct {
 	sticks:  [MAX_PLAYERS][dynamic]Replay_Sticks,
 	// Frame of the last button or stick entry (0 without a replay).
 	end:     u64,
+	// A cued replay waits here: no entry is taken until replay_shift moves
+	// them all to the frame the cue ran on. The port's autopilot uses this
+	// to start a replay where the game is, not where the frame count is, so
+	// two runs that spend different time loading still play the same
+	// session from the same place (autoplay.odin's `record` and `replay`).
+	held:    bool,
 }
 
 // Start writing a record to path. Returns false when it cannot be created.
@@ -66,6 +72,10 @@ record_open :: proc(path: string) -> bool {
 		return false
 	}
 	record.out = f
+	// A record reopened part way through (a cue) starts over: the next
+	// state the game takes is written even when it matches the last one
+	// written to the file before.
+	record.buttons, record.sticks = {}, {}
 	record_write(fmt.tprintf("V %d\n", RECORD_VERSION))
 	return record.out != nil
 }
@@ -115,8 +125,34 @@ player_suffix :: proc(player: int) -> string {
 	return player == 0 ? "" : fmt.tprintf(" %d", player + 1)
 }
 
+// Hold a replay until its cue (see replay.held).
+replay_hold :: proc() {
+	replay.held = true
+}
+
+// Move every entry delta frames later and let the replay run: called at the
+// cue, with the frame it ran on. Without a held replay this does nothing.
+replay_shift :: proc(delta: u64) {
+	if !replay.held {
+		return
+	}
+	replay.held = false
+	for p in 0 ..< MAX_PLAYERS {
+		for &e in replay.buttons[p] {
+			e.at += delta
+		}
+		for &e in replay.sticks[p] {
+			e.at += delta
+		}
+	}
+	replay.end += delta
+}
+
 // Buttons the replay holds on player at frame now.
 replay_buttons :: proc(player: int, now: u64) -> Buttons {
+	if replay.held {
+		return {}
+	}
 	es := replay.buttons[player][:]
 	i := replay_find(es, now)
 	return i < 0 ? {} : es[i].buttons
@@ -124,6 +160,9 @@ replay_buttons :: proc(player: int, now: u64) -> Buttons {
 
 // Stick positions the replay holds on player at frame now.
 replay_sticks :: proc(player: int, now: u64) -> (left, right: [2]f32) {
+	if replay.held {
+		return
+	}
 	es := replay.sticks[player][:]
 	if i := replay_find(es, now); i >= 0 {
 		left, right = es[i].left, es[i].right

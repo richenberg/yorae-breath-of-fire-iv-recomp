@@ -37,6 +37,8 @@ package psx_render
 
 import "core:slice"
 
+import cpu "../cpu"
+
 // The count of the walk drawing with depth (see_begin), 1 ..= 0xffff.
 @(private)
 z_walk: u32
@@ -69,6 +71,26 @@ Z_BIAS_SHIFT :: 7
 @(private)
 Z_LIFT :: f32(4)
 
+// The key of this frame's first walk with depth, and the vblank it began
+// on.
+//
+// A march over the depths (sun_occ, pl_occ) reads the words of its own
+// walk and of the walks before it, because what is drawn later in a frame
+// was already there in the frame before. How far back it may look is not a
+// fixed count of walks: the game draws its frames into two buffers in turn,
+// at two drawing offsets, so the pixels a march reads were last written by
+// this frame and by the frame two back, the one on the same buffer, with
+// the frame between them lying elsewhere in the target. A window of a few
+// walks cut an older frame in half: half its scene counted and half did
+// not, from one drawing to the next, and a standing character went from lit
+// to shaded and back every other drawing. Taking the whole frame before
+// does not settle it either (the words of the other buffer are not this
+// scene), so a march reads its own frame and stops there.
+@(private)
+z_frame_first: u32
+@(private)
+z_frame_vblank: u64
+
 // Start a walk drawing with depth: its key for Plot_Env.z_key.
 @(private)
 z_walk_begin :: proc() -> u32 {
@@ -84,8 +106,27 @@ z_walk_begin :: proc() -> u32 {
 		if gpu_vk.on {
 			vk_zbuf_clear()
 		}
+		z_frame_first, z_frame_vblank = 0, 0
 	}
-	return (0xffff - z_walk) << 16
+	key := (0xffff - z_walk) << 16
+	// A frame's drawing happens inside one vblank: a walk on a new one
+	// opens a frame.
+	if vbl := cpu.vblanks(); vbl != z_frame_vblank || z_frame_first == 0 {
+		z_frame_vblank, z_frame_first = vbl, key
+	}
+	return key
+}
+
+// The walk `key` with the reach of its march packed into its low bits (a
+// key is a count shifted up, so they are free): how many walks before it a
+// word may come from, back to the start of this frame and no further.
+@(private)
+z_walk_window :: proc(key: u32) -> u32 {
+	if key == 0 {
+		return key
+	}
+	oldest := z_frame_first >= key ? z_frame_first : key
+	return key | min((oldest - key) >> 16, 0xffff)
 }
 
 // View depth z as a depth step, 1 ..= 0xffff.

@@ -18,8 +18,12 @@
 // or flips, right lowers) or a button; the wheel scrolls the rows, and the
 // scrollbar at their right is clicked or dragged.
 //
-// Debug: BOF4_PAINEL=<tab>[:<present>] opens it on tab n (1-6) at that
-// present (default 120).
+// Debug: BOF4_PAINEL=<tab>[:<present>[:<section>.<key>[*<n>]]] opens it on
+// tab n (1-6) at that present (default 120); with an option named, the
+// cursor goes to it and the option is raised a few ticks later, n times
+// (once by default), as pressing Right on it would, and the Painel closes
+// itself after. That is how the live redraw of the held picture is tested
+// without a hand on the pad.
 package qol
 
 import "core:fmt"
@@ -170,6 +174,12 @@ HEADING_LINE :: -1
 PRESET_LINE :: -2
 @(private = "file")
 PICTURE_PRESET_LINE :: -3
+// Rows of the cut-content section: the list of what it restores, and the
+// state of the scene patch, which is not an option of the port's.
+@(private = "file")
+INFO_LINE :: -4
+@(private = "file")
+SCENES_LINE :: -5
 
 @(private = "file")
 LINES_MAX :: OPTION_COUNT + 16
@@ -184,7 +194,10 @@ painel: struct {
 	changed:    [OPTION_COUNT]bool,
 	prev:       u16, // buttons held on the last tick
 	repeat_for: int, // ticks the current direction has been held
-guide_held: bool, // the Guide button on the last vblank
+	guide_held: bool, // the Guide button on the last vblank
+	// The cut-content list, open over the rows, scrolled to this line.
+	info:       bool,
+	info_top:   int,
 	f1:         bool, // F1 went down (handled on the next vblank or tick)
 	closing:    bool, // a click asked to close (on the next tick)
 	tabs:       [Tab]Rect, // where the last draw put each tab
@@ -211,6 +224,13 @@ guide_held: bool, // the Guide button on the last vblank
 	// BOF4_PAINEL: open on this tab at this present (debug).
 	debug_tab:  int,
 	debug_at:   int,
+	// BOF4_PAINEL's third field: the option to raise once the Painel is
+	// open ("" for none), the ticks left before it is, and the ticks from
+	// there to the Painel closing again (so the run goes on and its
+	// output is not lost).
+	debug_opt:  string,
+	debug_in:   int,
+	debug_out:  int,
 	next_key:   proc(k: sdl.KeyboardEvent) -> bool,
 }
 
@@ -224,13 +244,17 @@ painel_init :: proc() -> bool {
 	host.menu_mouse = painel_mouse
 	painel.debug_tab = -1
 	if spec, found := os.lookup_env("BOF4_PAINEL", context.temp_allocator); found {
-		tab, _, at := strings.partition(spec, ":")
+		tab, _, rest := strings.partition(spec, ":")
+		at, _, opt := strings.partition(rest, ":")
 		n, ok := strconv.parse_int(tab)
 		if ok && n >= 1 && n <= TABS {
 			painel.debug_tab = n - 1
 			painel.debug_at = 120
 			if a, ok2 := strconv.parse_int(at); ok2 {
 				painel.debug_at = a
+			}
+			if opt != "" {
+				painel.debug_opt = strings.clone(opt)
 			}
 		}
 	}
@@ -282,6 +306,7 @@ PAGE_HEADS := [Options_Page]string {
 	.Battle  = "Batalha",
 	.Balance = "Equilíbrio",
 	.Enemies = "Inimigos",
+	.Restored = "Cortados dos EUA",
 	.Pace    = "Ritmo",
 	.System  = "Sistema",
 	.Look    = "Visual",
@@ -309,6 +334,14 @@ build_tabs :: proc() {
 			// The picture preset row leads the Picture section.
 			if head == "Imagem" {
 				painel.lines[tab][n^] = {option = PICTURE_PRESET_LINE}
+				n^ += 1
+			}
+			// The cut-content section opens with its list and the state of
+			// the scene patch, before the options the port does own.
+			if head == PAGE_HEADS[.Restored] {
+				painel.lines[tab][n^] = {option = INFO_LINE}
+				n^ += 1
+				painel.lines[tab][n^] = {option = SCENES_LINE}
 				n^ += 1
 			}
 		}
@@ -345,6 +378,9 @@ painel_vblank :: proc() {
 		painel.tab = Tab(painel.debug_tab)
 		painel.debug_tab = -1
 		painel_open()
+		if painel.debug_opt != "" {
+			painel.debug_in = DEBUG_CHANGE_TICKS
+		}
 		return
 	}
 	// The controller's Guide button or L3 opens it at a press: buttons the
@@ -393,6 +429,7 @@ painel_key :: proc(k: sdl.KeyboardEvent) -> bool {
 painel_open :: proc() {
 	painel.changed = {}
 	painel.closing = false
+	painel.info = false
 	// Buttons held now (the opening combo) do not act inside the Painel.
 	painel.prev = host.pad_buttons()
 	painel.repeat_for = 0
@@ -423,8 +460,64 @@ painel_close :: proc() {
 }
 
 // host.menu_tick: read the pad, act, repaint.
+// Ticks between the Painel opening and BOF4_PAINEL's option being raised:
+// enough for the first draw to have laid the rows out.
+@(private = "file")
+DEBUG_CHANGE_TICKS :: 8
+
+// Ticks from that change to the Painel closing itself, so the run carries
+// on instead of sitting paused until it is killed.
+@(private = "file")
+DEBUG_CLOSE_TICKS :: 20
+
+// BOF4_PAINEL's third field, once the Painel has settled: put the cursor on
+// the option it names and raise it, as a press of Right would.
+@(private = "file")
+debug_change :: proc() {
+	painel.debug_in -= 1
+	if painel.debug_in > 0 {
+		return
+	}
+	want, _, times := strings.partition(painel.debug_opt, "*")
+	painel.debug_opt = ""
+	n := 1
+	if v, ok := strconv.parse_int(times); ok && v > 0 {
+		n = v
+	}
+	for tab in Tab {
+		for i in 0 ..< painel.line_count[tab] {
+			o := painel.lines[tab][i].option
+			if o < 0 {
+				continue
+			}
+			name := fmt.tprintf("%s.%s", options[o].section, options[o].key)
+			if name != want {
+				continue
+			}
+			painel.tab = tab
+			painel.row[tab] = i
+			for _ in 0 ..< n {
+				change(1)
+			}
+			painel.debug_out = DEBUG_CLOSE_TICKS
+			fmt.eprintfln("painel: %s raised to %s", name, option_text(options[o]))
+			return
+		}
+	}
+	fmt.eprintfln("painel: BOF4_PAINEL option %s not found", want)
+}
+
 @(private = "file")
 painel_tick :: proc() {
+	if painel.debug_in > 0 {
+		debug_change()
+	} else if painel.debug_out > 0 {
+		painel.debug_out -= 1
+		if painel.debug_out == 0 {
+			painel_close()
+			return
+		}
+	}
 	if painel.f1 || painel.closing {
 		painel.f1 = false
 		painel_close()
@@ -447,6 +540,20 @@ painel_tick :: proc() {
 		return
 	}
 
+	// While the cut-content list is open it has the press: Up and Down
+	// scroll it, anything else puts it away.
+	if painel.info {
+		switch {
+		case pressed & host.PAD_DOWN != 0:
+			painel.info_top += 1
+		case pressed & host.PAD_UP != 0:
+			painel.info_top = max(painel.info_top - 1, 0)
+		case:
+			painel.info = false
+		}
+		painel_draw()
+		return
+	}
 	if pressed & (host.PAD_CIRCLE | host.PAD_START) != 0 {
 		painel_close()
 		return
@@ -506,6 +613,18 @@ painel_mouse :: proc(ev: sdl.Event) {
 	} else if ev.type == .MOUSEBUTTONDOWN || ev.type == .MOUSEBUTTONUP {
 		ev.button.x -= i32(painel.off_x)
 		ev.button.y -= i32(painel.off_y)
+	}
+	if painel.info {
+		#partial switch ev.type {
+		case .MOUSEWHEEL:
+			painel.info_top = max(painel.info_top + (ev.wheel.y > 0 ? -3 : 3), 0)
+		case .MOUSEBUTTONDOWN:
+			painel.info = false
+		case:
+			return
+		}
+		painel_draw()
+		return
 	}
 	#partial switch ev.type {
 	case .MOUSEWHEEL:
@@ -764,6 +883,15 @@ change :: proc(dir: int) {
 	// Seen at once on the paused picture (host.picture_refresh).
 	defer host.picture_redo = true
 	i := current()
+	if i == INFO_LINE {
+		painel.info = true
+		painel.info_top = 0
+		return
+	}
+	if i == SCENES_LINE {
+		// A statement, not an option: the scenes are changes to the disc.
+		return
+	}
 	if i == PICTURE_PRESET_LINE {
 		// Cycle the presets (built-in, then the player's); from Custom
 		// either way goes to Original.
@@ -949,6 +1077,8 @@ painel_draw :: proc() {
 	clear(&painel.sliders)
 	if tab == .Guide {
 		guide_draw(left, right)
+	} else if painel.info {
+		info_draw(left, right)
 	} else {
 	row := painel.row[tab]
 	top := painel.top[tab]
@@ -967,6 +1097,15 @@ painel_draw :: proc() {
 		}
 		if l.option == PICTURE_PRESET_LINE {
 			draw_preset(r == row, y, left, right, picture_preset_text())
+			continue
+		}
+		if l.option == INFO_LINE {
+			draw_special(r == row, y, left, right, tr("O que entra nisso", "What this restores"), tr("ver a lista", "see the list"), COL_HEAD, true)
+			continue
+		}
+		if l.option == SCENES_LINE {
+			state := uncensored_now()
+			draw_special(r == row, y, left, right, tr("Cenas censuradas", "Censored scenes"), scenes_text(state), state == .No ? COL_DIM : COL_TEXT, false)
 			continue
 		}
 		if l.option < 0 {
@@ -1015,6 +1154,10 @@ painel_draw :: proc() {
 	switch current() {
 	case PRESET_LINE:
 		help = tr("Original: o jogo como no PS1, sem melhorias. Recomendado: os padrões do port", "Original: the game as on the PS1, no improvements. Recommended: the port's defaults")
+	case INFO_LINE:
+		help = tr("O que a versão dos EUA cortou e o port devolve, item por item, e de onde vem cada parte", "What the US release cut and the port restores, one by one, and where each part comes from")
+	case SCENES_LINE:
+		help = tr("As quatro cenas censuradas mudam arquivos do disco, não são opção do port: veja a lista acima para aplicá-las", "The four censored scenes are changes to the disc files, not an option of the port's: see the list above to apply them")
 	case PICTURE_PRESET_LINE:
 		help = tr("Original: sem efeitos. As demais vêm da pasta presets/ (um arquivo cada: edite, copie ou apague). Salvar predefinição grava a imagem atual lá.", "Original: no effects. The others come from the presets/ folder (one file each: edit, copy or delete). Save preset writes the picture now there.")
 	case:
@@ -1064,8 +1207,15 @@ names :: proc(o: Option) -> (label, help: string) {
 // Text over lines no wider than `width` canvas pixels, broken at spaces.
 @(private = "file")
 wrap :: proc(s: string, x, y, width: int, colour: u32) {
+	wrap_part(s, x, y, width, colour, 0, max(int))
+}
+
+// The same, from line `skip` of the text and at most `limit` lines drawn (so
+// limit 0 only measures): how many lines it takes in all, and how many were
+// drawn. The lines drawn start at y, whatever was skipped.
+@(private = "file")
+wrap_part :: proc(s: string, x, y, width: int, colour: u32, skip, limit: int) -> (lines, drawn: int) {
 	rest := s
-	y := y
 	for len(rest) > 0 {
 		n := len(rest)
 		for n > 0 && font_width(rest[:n]) > width {
@@ -1075,10 +1225,95 @@ wrap :: proc(s: string, x, y, width: int, colour: u32) {
 		if n == 0 {
 			n = len(rest)
 		}
-		font_text(rest[:n], x, y, colour)
+		if lines >= skip && drawn < limit {
+			font_text(rest[:n], x, y + drawn * 13, colour)
+			drawn += 1
+		}
 		rest = strings.trim_left_space(rest[n:])
-		y += 13
+		lines += 1
 	}
+	return
+}
+
+// What the censored scenes row says of the image in play.
+@(private = "file")
+scenes_text :: proc(state: Uncensored) -> string {
+	switch state {
+	case .Yes:
+		return tr("aplicadas", "applied")
+	case .With_Jp:
+		return tr("aplicadas, com a do Soniel", "applied, Soniel's too")
+	case .No:
+		return tr("não aplicadas", "not applied")
+	}
+	return ""
+}
+
+// What the US release cut, paragraph by paragraph: the first is the lead,
+// then one for each thing the section restores. The scene paragraph's last
+// line is the state of the image in play, so the list answers the row above
+// it.
+@(private = "file")
+INFO_TEXT := [?][2]string {
+	{
+		"A versão americana saiu mais curta que a japonesa. O port devolve o que pode devolver sozinho, sem arquivo de terceiros, e cada linha abaixo diz de onde vem.",
+		"The US release came out shorter than the Japanese one. The port restores what it can on its own, with no third-party file, and each line below says where it comes from.",
+	},
+	{
+		"Identificar: a magia 239 do Scias, que mostra HP, fraqueza e itens do inimigo em batalha. Foi cortada porque a tela dela não coube na tradução. O port redesenhou a tela com ícones e devolve a magia a partir do nível 3.",
+		"Identify: Scias's skill 239, which shows an enemy's HP, weakness and items in battle. It was cut because its screen did not fit the translation. The port redrew that screen with icons and gives the skill back from level 3.",
+	},
+	{
+		"Dengeki: a loja Manillo a sudoeste do Mt. Glom, onde um vende armas e itens e outro toca uma loteria. Os dois mapas estão no disco americano, só o mapa-múndi escondia a entrada. O lugar aparece depois que o Mt. Glom entra no mapa. O texto da loja continua em japonês: a tradução dos fãs não vem junto, quem monta é bof4tools dengeki-patch com a sua cópia dela.",
+		"Dengeki: the Manillo store south-west of Mt. Glom, where one sells weapons and items and another runs a lottery. Both maps are on the US disc, only the world map hid the way in. The place shows once Mt. Glom is on the map. The store's text is still Japanese: the fan translation is not shipped, bof4tools dengeki-patch builds it from your own copy.",
+	},
+	{
+		"Noritake: a vila escondida na ponta norte da floresta da Dengeki, com moinho e poço. Entra junto com a Dengeki, e essa o próprio port traduziu.",
+		"Noritake: the hidden village at the north end of the Dengeki forest, with its mill and well. It comes with Dengeki, and this one the port translated itself.",
+	},
+	{
+		"Itens cortados: Cray's Pole, Slayer, Wassail + e Draught +, quatro coisas que as lojas americanas nunca venderam. Voltam às lojas que as venderiam.",
+		"Cut goods: Cray's Pole, Slayer, Wassail + and Draught +, four things the US shops never sold. They go back to the shops that would have sold them.",
+	},
+	{
+		"Cenas censuradas: quatro cenas que a versão americana cortou, entre elas a do banho, a do navio em Shikk e a morte do Imperador Soniel. Essas não são opção aqui porque mudam arquivos do disco, e o patch delas não vem com o port. Quem aplica é bof4tools uncensor, com o patcher Uncensored que você fornece, e a cena do Soniel ainda pede o disco japonês.",
+		"Censored scenes: four scenes the US release cut, among them the bath, the ship at Shikk and Emperor Soniel's death. These are not an option here because they change the disc's files, and their patch does not ship with the port. bof4tools uncensor applies them, with the Uncensored patcher you supply, and Soniel's scene also wants the Japanese disc.",
+	},
+}
+
+// The cut-content list, over the rows: what the section restores and where
+// each part comes from, scrolled with Up and Down.
+@(private = "file")
+info_draw :: proc(left, right: int) {
+	w := right - left
+	rows := (HELP_Y - 6 - ROWS_Y) / 13
+	total := 0
+	for t in INFO_TEXT {
+		n, _ := wrap_part(tr(t[0], t[1]), left, 0, w, COL_TEXT, 0, 0)
+		total += n + 1
+	}
+	total = max(total - 1, 0)
+	painel.info_top = clamp(painel.info_top, 0, max(total - rows, 0))
+	skip := painel.info_top
+	at := 0
+	for t, i in INFO_TEXT {
+		n, shown := wrap_part(tr(t[0], t[1]), left, ROWS_Y + at * 13, w, i == 0 ? COL_HEAD : COL_TEXT, skip, max(rows - at, 0))
+		at += shown
+		// What is left to skip, and the blank line between paragraphs,
+		// which is skipped along with the text before it.
+		skip = skip >= n ? skip - n : 0
+		if skip > 0 {
+			skip -= 1
+		} else if at < rows {
+			at += 1
+		}
+	}
+	font_fill(BOX_X + 8, HELP_Y - 4, BOX_W - 16, 1, COL_LINE)
+	hint := tr("Cima e baixo rolam a lista, qualquer outro botão volta", "Up and down scroll the list, any other button goes back")
+	if total > rows {
+		hint = fmt.tprintf("%s   (%d/%d)", hint, painel.info_top + 1, total - rows + 1)
+	}
+	font_text(hint, left, HELP_Y + 2, COL_DIM)
 }
 
 @(private = "file")
@@ -1130,6 +1365,7 @@ head_text :: proc(head: string) -> string {
 	case "Batalha": return "Battle"
 	case "Equilíbrio": return "Balance"
 	case "Inimigos": return "Enemies"
+	case "Cortados dos EUA": return "Cut from the US release"
 	case "Ritmo": return "Pace"
 	case "Sistema": return "System"
 	case "Tela": return "Display"
@@ -1142,7 +1378,7 @@ head_text :: proc(head: string) -> string {
 
 @(private = "file")
 selectable :: proc(l: Line) -> bool {
-	return l.option >= 0 || l.option == PRESET_LINE || l.option == PICTURE_PRESET_LINE
+	return l.option >= 0 || l.option == PRESET_LINE || l.option == PICTURE_PRESET_LINE || l.option == INFO_LINE || l.option == SCENES_LINE
 }
 
 @(private = "file")
@@ -1153,17 +1389,24 @@ names_help :: proc(o: Option) -> string {
 
 @(private = "file")
 draw_preset :: proc(on: bool, y, left, right: int, value: string) {
+	draw_special(on, y, left, right, tr("Predefinição", "Preset"), value, COL_HEAD, true)
+}
+
+// A row that is not an option: its own label and value, the arrows only
+// where left and right do something.
+@(private = "file")
+draw_special :: proc(on: bool, y, left, right: int, label, value: string, colour: u32, arrows: bool) {
 	if on {
 		font_fill(BOX_X + 8, y - 3, BOX_W - 16, ROW_H, COL_CURSOR)
 		font_fill(BOX_X + 8, y - 3, 2, ROW_H, COL_TOP)
 	}
-	font_text(tr("Predefinição", "Preset"), left + 8, y - 2, COL_HEAD)
+	font_text(label, left + 8, y - 2, COL_HEAD)
 	value := value
-	if on {
+	if on && arrows {
 		value = strings.concatenate({"<  ", value, "  >"}, context.temp_allocator)
 		painel.left_arrow = {right - font_width(value) - 6, y - 3, font_width("<  ") + 6, ROW_H}
 	}
-	text_right(value, right, y - 2, COL_HEAD)
+	text_right(value, right, y - 2, colour)
 }
 
 @(private = "file")

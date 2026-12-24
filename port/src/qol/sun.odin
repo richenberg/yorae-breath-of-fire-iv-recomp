@@ -27,7 +27,7 @@ import render "ps:psx/render"
 // the viewer's side, with the shadows falling to the right and a little up
 // the screen.
 @(private = "file")
-SUN_ELEVATION :: 55
+SUN_ELEVATION :: 40
 @(private = "file")
 SUN_AZIMUTH :: -100
 

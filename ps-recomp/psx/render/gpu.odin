@@ -2484,9 +2484,16 @@ exec_polygon :: proc(words: []u32) {
 		shadow_flush()
 		// The game's blob shadow, drawn see-through: kept for a sprite
 		// filed with no anchor.
-		if sprite_shadows > 0 && scene_3d && m.textured && verts == 4 && shape.kind != .Screen && !battle_ui {
+		if (sprite_shadows > 0 || scenery_shadows > 0) && scene_3d && m.textured && verts == 4 && shape.kind != .Screen && !battle_ui {
 			blob_apart = shadow_blob_seen(vs, &e, &m)
 		}
+	}
+	// With the scenery's own shadows on (light.odin scenery_shadows), the
+	// flat ovals the game paints under the things of the scene are left
+	// out: these are the blobs that belong to no sprite of their own, and
+	// a painted oval beside a real cast shadow reads as a smudge.
+	if blob_apart && scenery_shadows > 0 {
+		return
 	}
 	for &t in drawn_targets() {
 		if blob_apart && shadow_blob_draw(&t, &e, &m, vs) {

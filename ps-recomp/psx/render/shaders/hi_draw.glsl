@@ -258,21 +258,31 @@ uint smooth_texel(Prim P, ivec4 s, ivec2 f, uint near) {
 // Sun blocked (light.odin sun_occlusion): from the view point at screen
 // place sp (PS1 pixels from the drawing offset) and depth z, a march toward
 // the sun in view space, each step projected back to the screen and tested
-// against the depth buffer (this scene walk's depths, ao_key, or a few
-// walks before: what is drawn later this frame was there the frame before).
+// against the depth buffer (this scene walk's depths, ao_key, and the walks
+// before it that z_walk_window counts in the key's low bits: what is drawn
+// later this frame was there two frames before, the last ones drawn at this
+// drawing offset).
 // 0 open .. 1 blocked: the nearer the blocker, the fuller; steps blocked
 // in a row count, so one stray pixel does not.
-float sun_occ(vec2 sp, float z, vec2 off) {
-	uint okey = floatBitsToUint(pc.u.occ_wide.z);
-	if (pc.u.occ.x <= 0.0 || okey == 0u || z <= 0.0) {
+// The march itself, with the projection and the strength handed in. The
+// scenery's own shadow on the ground is the same walk, but it cannot be
+// run from here: the floor is drawn before the post standing on it, so at
+// the floor's pixel the post's depth is not in the buffer yet. It is run
+// in the frame pass instead, over the finished depths (frame.comp
+// scen_shade).
+float occ_march(vec2 sp, float z, vec2 off, vec4 oc, float wide, uint okey) {
+	if (oc.x <= 0.0 || okey == 0u || z <= 0.0) {
 		return 0.0;
 	}
-	float h = pc.u.occ.y, wide = pc.u.occ_wide.x;
-	vec3 p = vec3((sp.x - pc.u.occ.z) * z / (h * wide), (sp.y - pc.u.occ.w) * z / h, z);
+	float h = oc.y;
+	vec3 p = vec3((sp.x - oc.z) * z / (h * wide), (sp.y - oc.w) * z / h, z);
 	vec3 L = normalize(vec3(pc.u.light_x, pc.u.light_y, pc.u.light_z));
 	const int STEPS = 10;
 	const float STEP = 110.0, START = 70.0, BIAS = 48.0, THICK = 900.0;
 	uint key = okey >> 16;
+	// How far back this march may read (depth_buffer.odin z_walk_window):
+	// to the start of the frame two before, the last one drawn here.
+	uint span = okey & 0xffffu;
 	float hit = 0.0;
 	int run = 0;
 	for (int i = 0; i < STEPS; i++) {
@@ -280,14 +290,14 @@ float sun_occ(vec2 sp, float z, vec2 off) {
 		if (q.z < 32.0) {
 			break;
 		}
-		vec2 s = vec2(q.x * h * wide / q.z + pc.u.occ.z, q.y * h / q.z + pc.u.occ.w);
+		vec2 s = vec2(q.x * h * wide / q.z + oc.z, q.y * h / q.z + oc.w);
 		ivec2 px = ivec2((s + off) * float(pc.u.k));
 		if (px.x < 0 || px.y < 0 || px.x >= int(pc.u.size.x) || px.y >= int(pc.u.size.y)) {
 			break;
 		}
 		uint w = z_at(px);
 		uint wk = w >> 16;
-		if (wk < key || wk > key + 4u) {
+		if (wk < key || wk > key + span) {
 			run = 0;
 			continue;
 		}
@@ -301,8 +311,15 @@ float sun_occ(vec2 sp, float z, vec2 off) {
 			run = 0;
 		}
 	}
-	return hit * min(pc.u.occ.x, 1.0);
+	return hit * min(oc.x, 1.0);
 }
+
+// The sun blocked over a sprite pixel.
+float sun_occ(vec2 sp, float z, vec2 off) {
+	return occ_march(sp, z, off, pc.u.occ, pc.u.occ_wide.x,
+	                 floatBitsToUint(pc.u.occ_wide.z));
+}
+
 
 // A point light blocked (scenery between a face and a torch): from view
 // point p a march toward the light at view place L, each step back on the
@@ -317,6 +334,9 @@ float pl_occ(vec3 p, vec3 L, vec2 off) {
 	const int STEPS = 8;
 	const float BIAS = 48.0, THICK = 600.0;
 	uint key = okey >> 16;
+	// How far back this march may read (depth_buffer.odin z_walk_window):
+	// to the start of the frame two before, the last one drawn here.
+	uint span = okey & 0xffffu;
 	int run = 0;
 	for (int i = 1; i < STEPS; i++) {
 		vec3 q = mix(p, L, float(i) / float(STEPS));
@@ -330,7 +350,7 @@ float pl_occ(vec3 p, vec3 L, vec2 off) {
 		}
 		uint w = z_at(px);
 		uint wk = w >> 16;
-		if (wk < key || wk > key + 4u) {
+		if (wk < key || wk > key + span) {
 			run = 0;
 			continue;
 		}
@@ -877,10 +897,31 @@ void main() {
 			// brightness, faces turned away go darker.
 			float f = mix(1.0, min((0.35 + 0.65 * d) / (0.35 + 0.65 * 0.9), 1.08), pc.u.light);
 			// Gentle slopes of the ground (mounds, dunes) are low polygons:
-			// shaded as walls they show as hard light and dark triangles.
-			f = mix(f, 1.0, 0.85 * smoothstep(0.7, 0.92, abs(n.y)));
-			// A touch warm where lit, cool in shade.
-			vec3 m = vec3(f) * mix(vec3(1.0), f > 0.97 ? vec3(1.03, 1.0, 0.95) : vec3(0.97, 0.99, 1.04), pc.u.light);
+			// shaded as walls they show as hard light and dark triangles, so
+			// a near-horizontal face is pulled toward one value its
+			// neighbours share. That value used to be 1.0, which is no light
+			// at all: on a map that is nearly all deck and water almost every
+			// face was pulled to unshaded, and Lighting from 0.5 to 0.95
+			// moved the picture by about 2 levels in 255 (the harbour,
+			// 23/12). It is the value a face lying flat would take instead,
+			// so neighbours still agree -- the hard triangles stay gone --
+			// while the ground as a whole answers the sun's height and the
+			// slider.
+			float w = 0.85 * smoothstep(0.7, 0.92, abs(n.y));
+			float df = max(L.y * (n.y < 0.0 ? -1.0 : 1.0), 0.0);
+			float ff = mix(1.0, min((0.35 + 0.65 * df) / (0.35 + 0.65 * 0.9), 1.08), pc.u.light);
+			f = mix(f, ff, w);
+			// A touch warm where the sun reaches, cool where it does not, on
+			// how much the face faces the sun and not on how bright it came
+			// out. The old test asked f > 0.97, which sits almost exactly on
+			// the value flat ground takes at the sun's own height: lowering
+			// the sun tipped every floor over to the cool side at once and
+			// sand went green. Crossing over is smooth too, so there is no
+			// longer a hard line across a curved surface.
+			float dl = mix(d, df, w);
+			vec3 tint = mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95),
+			                smoothstep(0.25, 0.75, dl));
+			vec3 m = vec3(f) * mix(vec3(1.0), tint, pc.u.light);
 			uint o = c & ~0xffffffu;
 			for (int i = 0; i < 3; i++) {
 				o |= to8(int(float((c >> (16 - 8 * i)) & 255u) * m[i] + 0.5)) << (16 - 8 * i);
@@ -1125,6 +1166,7 @@ void main() {
 			c = o;
 		}
 		// BOF4_SUN_OCCL_DEBUG: sprite pixels out of the sun tinted magenta.
+		// (The scenery's own shade is tinted where it is worked out, above.)
 		if (pc.u.occ_wide.y > 0.0 && socc > 0.0) {
 			c = (c & ~0xffffffu) | to8(int(255.0 * socc)) << 16 | to8(int(float((c >> 8) & 255u) * (1.0 - socc))) << 8 | to8(int(255.0 * socc));
 		}
