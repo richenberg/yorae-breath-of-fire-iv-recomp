@@ -465,6 +465,17 @@
       </figure>
       <p>Scanlines and an aperture mask, beside FidelityFX CAS sharpening, FXAA and a pixel-art scaler. The mask is one screen pixel wide, so open the picture to see it. A selective mode lays it on the 2D layer only and leaves the 3D scenery clean.</p>
     </article>
+    <article class="pair" id="pair-ttf">
+      <h3>Dialogue redrawn in TrueType</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/ttf-off.webp" alt="A shopkeeper&rsquo;s line in the disc&rsquo;s bitmap font, its letters made of pixels" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/ttf-on.webp" alt="The same line redrawn in TrueType, its letters smooth at any size" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare bitmap with TrueType">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Bitmap</span><span>TrueType</span></figcaption>
+      </figure>
+      <p>The disc draws every letter from a 12 pixel bitmap, so at 6x each one is a block. The same lines are redrawn from a font file, and the counters, menus and battle numbers follow. Turn it off and the original letters come back.</p>
+    </article>
     <article class="pair" id="pair-text">
       <h3>English and Portuguese</h3>
       <figure class="compare" data-compare>
@@ -526,12 +537,16 @@
         <figcaption>The HUD is narrowed back at every aspect, so its commands and numbers stay square from 4:3 to 32:9.</figcaption>
       </figure>
     </article>
-    <article class="single" id="single-menu">
+    <article class="pair" id="pair-menu">
       <h3>Menus, drawn in TrueType</h3>
-      <figure class="shot">
-        <img src="shots/menu.webp" alt="The camp menu, drawn in a TrueType font" width="1920" height="1080" loading="lazy">
-        <figcaption>Menus and the title keep 4:3 over their own backdrop, at any window size.</figcaption>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="shots/menu-off.webp" alt="The camp menu in the disc&rsquo;s bitmap font, its letters made of pixels" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="shots/menu.webp" alt="The same camp menu redrawn in TrueType, its letters smooth at any size" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Compare the bitmap menu with the TrueType one">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Bitmap</span><span>TrueType</span></figcaption>
       </figure>
+      <p>Names, numbers and commands are redrawn from the same font file as the dialogue, and the art behind them is cleaned of the words baked into it. Menus and the title keep 4:3 over their own backdrop, at any window size.</p>
     </article>
   </div>
 

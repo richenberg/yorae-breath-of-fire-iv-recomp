@@ -468,6 +468,17 @@
       </figure>
       <p>Scanlines e máscara de abertura, ao lado da nitidez FidelityFX CAS, do FXAA e de um ampliador de pixel art. A máscara tem a largura de um pixel de tela, então abra a imagem para enxergá-la. Um modo seletivo aplica tudo só na camada 2D e deixa o cenário 3D limpo.</p>
     </article>
+    <article class="pair" id="pair-ttf">
+      <h3>Di&aacute;logo redesenhado em TrueType</h3>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/ttf-off.webp" alt="A fala de um lojista na fonte em bitmap do disco, com as letras feitas de pixels" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/ttf-on.webp" alt="A mesma fala redesenhada em TrueType, com as letras lisas em qualquer tamanho" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar bitmap com TrueType">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Bitmap</span><span>TrueType</span></figcaption>
+      </figure>
+      <p>O disco desenha cada letra a partir de um bitmap de 12 pixels, ent&atilde;o a 6x cada uma vira um bloco. As mesmas falas s&atilde;o redesenhadas de um arquivo de fonte, e os contadores, os menus e os n&uacute;meros da batalha v&atilde;o junto. Desligue e as letras originais voltam.</p>
+    </article>
     <article class="pair" id="pair-text">
       <h3>Português e inglês</h3>
       <figure class="compare" data-compare>
@@ -529,12 +540,16 @@
         <figcaption>A HUD é estreitada de volta em qualquer formato, então os comandos e os números continuam quadrados de 4:3 a 32:9.</figcaption>
       </figure>
     </article>
-    <article class="single" id="single-menu">
+    <article class="pair" id="pair-menu">
       <h3>Menus, desenhados em TrueType</h3>
-      <figure class="shot">
-        <img src="../shots/menu.webp" alt="O menu de acampamento, desenhado em fonte TrueType" width="1920" height="1080" loading="lazy">
-        <figcaption>Menus e tela de título ficam em 4:3 sobre o próprio fundo, em qualquer tamanho de janela.</figcaption>
+      <figure class="compare" data-compare>
+        <img class="cmp-a" src="../shots/menu-off.webp" alt="O menu de acampamento na fonte em bitmap do disco, com as letras feitas de pixels" width="1920" height="1080" loading="lazy">
+        <img class="cmp-b" src="../shots/menu.webp" alt="O mesmo menu redesenhado em TrueType, com as letras lisas em qualquer tamanho" width="1920" height="1080" loading="lazy">
+        <input type="range" min="0" max="100" value="50" aria-label="Comparar o menu em bitmap com o em TrueType">
+        <div class="cmp-seam" aria-hidden="true"></div>
+        <figcaption><span>Bitmap</span><span>TrueType</span></figcaption>
       </figure>
+      <p>Nomes, n&uacute;meros e comandos s&atilde;o redesenhados do mesmo arquivo de fonte do di&aacute;logo, e a arte atr&aacute;s deles perde as palavras que vinham pintadas nela. Menus e tela de t&iacute;tulo ficam em 4:3 sobre o pr&oacute;prio fundo, em qualquer tamanho de janela.</p>
     </article>
   </div>
 

@@ -69,30 +69,44 @@ saturation = 1
 temperature = 0
 """
 
-# The full HD-2D look, as port/presets/01 HD-2D.ini sets it.
+# The look the page shows, as port/presets/02 HD-2D suave.ini sets it: the
+# picture the user tuned by hand on the harbour, 23/12. The page used to show
+# the full 01 HD-2D, which came out too strong and too saturated in a shot
+# shrunk to a card, so the soft preset is what every "the port draws it"
+# picture uses now. bloom_effects is on and color_grade, vignette and
+# depth_of_field stay off, as the tuning left them. Scenery shadows came
+# into the preset on 25/12, so posts, roofs and palms lay their own shadow
+# in the page's pictures too.
 HD2D = """hd2d = true
-light_sprites = 0.6
-lighting = 0.6
-sprite_rim = 0.5
-sprite_relief = 0.6
-point_lights = 0.7
-sprite_shadows = 0.6
-torch_shadows = 0.6
-sun_occlusion = 1
-blob_shadow = 0.4
-contact_shadows = 0.5
-tilt_shift = 0.6
-scene_glow = 0.5
+light_sprites = 0.3
+lighting = 0.5
+sprite_rim = 0.2
+sprite_relief = 0.1
+point_lights = 0.4
+sprite_shadows = 0.5
+torch_shadows = 0.3
+sun_occlusion = 0.7
+scenery_shadows = 0.6
+blob_shadow = 0.5
+contact_shadows = 0.3
+tilt_shift = 0.5
+scene_glow = 0.3
 dust_motes = 0.5
 god_rays = 0.4
-cloud_shadows = 0.5
-canopy_shadows = 0.5
-falling_leaves = 0.5
-water_reflections = 0.6
-sharpen = 0.5
-contrast = 1.1
-saturation = 1.2
-temperature = 0.3
+glow_rays = 0.4
+cloud_shadows = 0.4
+canopy_shadows = 0.3
+falling_leaves = 0.4
+water_reflections = 0.8
+heat_haze = 0.4
+anti_alias = true
+scanlines = 0.2
+crt_mask = 0.5
+sharpen = 0.6
+bloom_effects = true
+contrast = 1.05
+saturation = 1.1
+temperature = 0
 """
 
 BASE = """[window]
@@ -257,7 +271,7 @@ SHOTS = [
          window="smooth_textures = false\n"),
     shot("ps1-after", HARBOUR,
          "The same place, native widescreen with the HD-2D pass.",
-         ini=HD2D + "anti_alias = true\ncolor_grade = true\n", detail=6),
+         ini=HD2D, detail=6),
 
     # --- HD-2D
     shot("hd2d-off", HARBOUR, "HD-2D off.", detail=6),
@@ -349,12 +363,27 @@ SHOTS = [
          detail=6, timeout=700),
 
     # --- text
+    # --- the dialogue font: the disc's bitmap against the redrawn TrueType.
+    # The same box twice, same place and same line, with `ttf` the only
+    # difference: BASE writes `ttf = true` and the shot's own `text` lines
+    # come after it, so the later value is the one that counts.
+    shot("ttf-off", TALKER, "The dialogue font as the disc draws it.",
+         script=TALK, settle=120, language="en", detail=6, ini=HD2D,
+         text="ttf = false\n"),
+    shot("ttf-on", TALKER, "The same line, redrawn in TrueType.",
+         script=TALK, settle=120, language="en", detail=6, ini=HD2D),
+
     shot("text-pt", TALKER, "The Brazilian Portuguese translation, in TrueType.",
          script=TALK, settle=120, language="pt", detail=6, ini=HD2D),
     shot("text-en", TALKER, "The same box in English.",
          script=TALK, settle=120, language="en", detail=6, ini=HD2D),
 
-    # --- menus
+    # --- menus: the same pair as the dialogue above, on the camp menu.
+    # The site showed only the redrawn one, with nothing to compare it to.
+    # Same place, same menu, same frame, `ttf` the only difference.
+    shot("menu-off", HARBOUR, "The camp menu as the disc draws it.",
+         script=MENU, settle=150, detail=6, ini=HD2D,
+         text="ttf = false\n"),
     shot("menu", HARBOUR, "The camp menu, drawn in TrueType.",
          script=MENU, settle=150, detail=6, ini=HD2D),
 
