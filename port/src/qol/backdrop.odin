@@ -26,12 +26,18 @@ import render "ps:psx/render"
 MODE_EVENT :: 4
 @(private = "file")
 MODE_SHOP :: 7
+@(private = "file")
+MODE_BATTLE :: 5
 // Elevation sines over which the sky reaches its zenith colour, and the
 // ground its own colour out of the haze.
 @(private = "file")
 SKY_SPAN :: 0.6
 @(private = "file")
 HAZE_SPAN :: 0.12
+// The same, for the ground round a battle's arena. Wider than the field's,
+// because there is no sky to meet: the floor simply darkens away.
+@(private = "file")
+ARENA_SPAN :: 0.30
 
 @(private = "file")
 Sky :: struct {
@@ -80,7 +86,24 @@ backdrop_init :: proc() {
 
 @(private = "file")
 backdrop :: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool {
-	if interior_pass || w < 256 || third_person_state().t == 0 {
+	if interior_pass || w < 256 {
+		render.ambient_extra = false
+		return false
+	}
+	// The battle's arena is built for the 4:3 view: wider than that and the
+	// camera sees past its edge, where the clear's black reads as a hole
+	// cut out of the floor. The clear there is the floor's own colour
+	// instead, dying away above the horizon.
+	if cpu.lhu(GAME_MODE) == MODE_BATTLE {
+		// The grid behind the colour costs a read of the frame shown, so
+		// ask for one every eighth frame rather than every frame: a floor
+		// does not change colour in an eighth of a second, and with the
+		// sprite light on the grid is there anyway.
+		render.ambient_extra = cpu.vblanks() % 8 == 0 || !arena_floor.ok
+		return arena(scale, rows)
+	}
+	render.ambient_extra = false
+	if third_person_state().t == 0 {
 		return false
 	}
 	render.fog.on = false
@@ -125,6 +148,46 @@ backdrop :: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool {
 		most  = sky.fog_most,
 		color = u32(h.r) << 16 | u32(h.g) << 8 | u32(h.b),
 		stamp = cpu.vblanks(),
+	}
+	return true
+}
+
+// The clear behind a battle: the floor's own colour below the horizon,
+// black above it, so what the 4:3 arena does not reach reads as the ground
+// carrying on into the dark rather than as a black wedge with a straight
+// edge. The colour is the middle cell of the frame before
+// (render.ambient_ground), so every arena brings its own and nothing has to
+// be listed by map.
+// The last colour read, kept between the frames that do not read one.
+@(private = "file")
+arena_floor: struct {
+	col: [3]f32,
+	ok:  bool,
+}
+
+@(private = "file")
+arena :: proc(scale: i32, rows: []u32) -> bool {
+	if col, ok := render.ambient_ground(); ok {
+		arena_floor = {col, true}
+	}
+	if !arena_floor.ok {
+		return false
+	}
+	col := arena_floor.col
+	lens, of := render.gte_projection()
+	m1 := f32(i16(cpu.lhu(CAM_MATRIX + 2 * 4))) / 4096 // row 1, column 1
+	m2 := f32(i16(cpu.lhu(CAM_MATRIX + 2 * 7))) / 4096 // row 2, column 1
+	hz := f32(lens)
+	step := 1 / f32(scale)
+	for &c, r in rows {
+		ys := (f32(r) + 0.5) * step - of.y
+		e := (m1 * ys + m2 * hz) / math.sqrt(ys * ys + hz * hz)
+		t: f32 = 0
+		if e < 0 {
+			t = math.sqrt(min(-e / ARENA_SPAN, 1))
+		}
+		v := col * t
+		c = u32(v.r) << 16 | u32(v.g) << 8 | u32(v.b)
 	}
 	return true
 }

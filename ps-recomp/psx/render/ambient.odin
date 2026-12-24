@@ -7,7 +7,13 @@
 // backends draw it as the game's own shading.
 package psx_render
 
+import "core:slice"
+
 light_sprites: i32 = 0 // 256ths, 0 off
+
+// Feed the grid even with the sprite light off: the battle's backdrop reads
+// the ground's colour out of it (backdrop.odin).
+ambient_extra: bool
 
 // How much of the ground's hue a sprite takes, and the ground's level a
 // sprite is drawn as is at (darker ground dims it, brighter barely lifts it).
@@ -30,7 +36,7 @@ ambient: struct {
 // The frame just shown (XRGB, w x h), averaged into the grid.
 // Whether ambient_feed needs the picture's pixels.
 ambient_wanted :: proc() -> bool {
-	return light_sprites != 0
+	return light_sprites != 0 || ambient_extra
 }
 
 // The pixels ambient_feed reads of a w x h frame, as offsets into it (so the
@@ -49,7 +55,7 @@ ambient_points :: proc(w, h: i32, out: ^[dynamic]int) {
 }
 
 ambient_feed :: proc(pix: []u32, w, h: i32) #no_bounds_check {
-	if light_sprites == 0 || w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
+	if !ambient_wanted() || w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
 		ambient.ok = false
 		return
 	}
@@ -70,6 +76,34 @@ ambient_feed :: proc(pix: []u32, w, h: i32) #no_bounds_check {
 		}
 	}
 	ambient.ok = true
+}
+
+// One colour standing for the ground in the frame just shown: the middle
+// cell, by brightness, of the picture's lower half. The middle one rather
+// than the average, so the black past the arena's edge and the dark boxes of
+// the interface do not drag it down, and a fire or a spell in the middle of
+// the floor does not lift it.
+ambient_ground :: proc() -> ([3]f32, bool) {
+	if !ambient.ok {
+		return {}, false
+	}
+	cells: [AMB_W * AMB_H]([4]i32)
+	n := 0
+	for gy in i32(AMB_H / 2) ..< i32(AMB_H) {
+		for gx in i32(0) ..< i32(AMB_W) {
+			c := ambient.grid[gy][gx]
+			cells[n] = {c[0] + c[1] + c[2], c[0], c[1], c[2]}
+			n += 1
+		}
+	}
+	if n == 0 {
+		return {}, false
+	}
+	slice.sort_by(cells[:n], proc(a, b: [4]i32) -> bool {
+		return a[0] < b[0]
+	})
+	m := cells[n / 2]
+	return {f32(m[1]), f32(m[2]), f32(m[3])}, true
 }
 
 // A sprite's corners tinted by the ground under it.

@@ -490,6 +490,18 @@ this is the repository, the project page and the community around them.
 
 ### Fixed
 
+- **The battle arena no longer ends in a black wedge.** The game builds the
+  arena for the PlayStation's 4:3 view, so at 16:9 or wider, and above all
+  when a skill opens the camera, the screen showed past the floor's corner
+  and the frame's black clear read as a hole cut out of the ground. In a
+  battle the clear is now the floor's own colour below the horizon, dying
+  away into black above it, so what the arena does not reach reads as the
+  ground carrying on into the dark. The colour is read out of the frame
+  before, so every arena brings its own and nothing is listed by map.
+  Measured over the 1486 frames of the recorded battle, the near-black share
+  of the top right corner fell from 0.053 to 0.008 at rest and from 0.407 to
+  0.055 at its worst, and the 283 frames above a tenth became none. The
+  field is untouched, pixel for pixel.
 - **The 60 fps picture no longer flickers against the frame it copies.** On
   wood, railings and a boat's hull the whole frame's brightness alternated,
   one frame on, one off, with `[window] smooth_motion` on. The extra picture
