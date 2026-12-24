@@ -13,15 +13,145 @@ lists, in full, everything this project changes from upstream
 
 ## Unreleased
 
-Nothing here changes the game: this is the repository, the project page and
-the community around them.
+Apart from the panel and the picture below, nothing here changes the game:
+this is the repository, the project page and the community around them.
+
+### Panel
+
+- **A control changes the picture while you watch it.** With the Painel
+  open the machine is stopped, and until now only what the conversion and
+  the post do (colour, sharpening, CRT, vignette, scale) followed a slider:
+  everything the renderer bakes while drawing (lighting, relief, rim,
+  shadows, point lights, rays) stayed as it was until the Painel was closed
+  and opened again. The held frame is now drawn a second time, inside a
+  frozen-time pass, with the option as it stands, so the slider and the
+  scene move together. Measured in the market (100c) with character shadows
+  raised from nothing to full: with the redraw the picture under the Painel
+  changes on the spot, and with `[window] live_preview = false` it is the
+  same picture it was. The machine is put back exactly as it was
+  afterwards, and the game goes on where it stopped.
+- It needs **60 fps** (`[window] smooth_motion`) on, because the notes a
+  pass replays are what that keeps. Without it the Painel behaves as
+  before. `[window] live_preview = false` turns the redraw off on its own.
+
+- **What the US release cut now has a section of its own.** Identify, the
+  Dengeki store and the cut goods were scattered over the Field and Battle
+  pages, where nothing said they belonged together or where they came from.
+  They are now one section, **Cut from the US release**, in the panel's
+  GAMEPLAY tab and a page of its own in the camp menu's Extras.
+- The section opens with **What this restores**, a list that explains each
+  one: Scias's Identify and the screen the port redrew for it, the Dengeki
+  store and why its text is still Japanese, the village of Noritake that
+  comes with it, the four goods the US shops never sold, and the censored
+  scenes. Arrows scroll it, any other button goes back.
+- It also carries a **Censored scenes** line, which is a statement and not an
+  option: those four scenes are changes to the disc's files, applied by
+  `bof4tools uncensor` with a patcher this project does not ship, so the
+  panel reads the game's own file table and says whether the image in play
+  holds them, and whether Emperor Soniel's death is among them.
+
+### Picture
+
+- **The sun shapes the scene again.** Three changes that belong together,
+  measured on the same frames each time (mean difference per pixel, 0 to 255,
+  as Lighting goes from 0.5 to 0.95):
+  - **The sun sits lower**, 40 degrees above the horizon instead of 55.
+    Fifty-five is near noon, and noon light on a scene of decks, water and
+    flat ground is flat by nature: it was the single largest reason the
+    Lighting slider seemed to do nothing. Shadows are longer to match.
+  - **A face lying nearly flat** is pulled toward the value its neighbours
+    share, so that gentle low-polygon slopes do not break into hard light and
+    dark triangles. That shared value was 1.0, which is no light at all, so
+    on a map that is nearly all deck and water almost every face was pulled
+    to unshaded. It is now the value a flat face would take: the triangles
+    stay gone while the ground answers the sun.
+  - **Warm and cool follow the sun**, not the brightness a face ended up
+    with. The old test asked whether the shaded value cleared 0.97, which
+    sits almost exactly on the value flat ground takes at the sun's own
+    height, so lowering the sun tipped every floor to the cool side at once
+    and sand went green. It now asks how much the face faces the sun, and
+    crosses over smoothly, so there is no hard line across a curved surface.
+
+  Together: the Wyndia harbour moves 9.3 levels where it moved 5.8, the pier
+  9.0 where it moved 6.7, the desert town 21.6 and the wall town 14.1.
+- **New picture option, Scenery shadows** (`[window] scenery_shadows`, 0 to
+  1, off by default), in the Picture tab under "Sun blocked". A post, a
+  roof, a palm or a crate now lays its own shadow on the ground. Until now
+  nothing in the 3D scenery cast anything: every shadow the port drew came
+  from a sprite, and "Sun blocked" only darkened sprite pixels, so a
+  character walked into a building's shade while the ground under him
+  stayed bright. With the option on, the painted ovals the game puts under
+  scenery are taken out as well, because an oval beside a real shadow reads
+  as a smudge.
+  - The shadow is marched in the **frame pass** (`frame.comp scen_shade`),
+    over the depths of the finished frame, and not where the sun's shade
+    over a sprite is marched. It was first written at drawing time, beside
+    that one, and there it could not work: the floor is drawn before the
+    post standing on it, so when the floor's pixel asks, the post's depth is
+    not in the buffer yet. Measured that way it moved 287 pixels of two
+    million at the pier and 3291 at the harbour, all of them where the
+    frame before happened to leave its depths. In the frame pass every
+    depth is in, and the same scene moves 644891 and 255176 pixels.
+  - Ten steps of 48 view units, each tested against a depth no more than
+    220 units nearer. The sprite march reaches 1280 units and takes a
+    surface as 900 units thick, which is a body; over the scenery that
+    painted whole decks and roofs dark, because a roof's front face was
+    read as reaching a thousand units down.
+  - The step the march stops on is a hard line, and on open sand it showed
+    as a stair. The start of each pixel's march is nudged by a dither, so
+    the edge breaks into a grain instead.
+  - Cost in light, with the HD-2D soft preset: the pier loses 5.2 levels of
+    mean brightness, the Wyndia harbour 2.3, the desert town 3.1 and the
+    wall town 5.7. Cost in time, over 1200 frames at the pier, run twice
+    each way: 48.2 and 47.9 seconds off against 48.8 and 48.4 on, about 1%.
+- **Cloud shadows in the field are a third of their old size**
+  (`CLOUD_FIELD`, frame.comp). A mass was 3200 world units across, wider
+  than a field map shows, so it covered the whole view at once and read as
+  "the scene is dark" rather than as a cloud going by: measured at the
+  pier, cloud and canopy together took 16 of 255 levels off the picture
+  with no patch visible anywhere in it. Measured again after the change,
+  the picture is about 8 levels brighter on every map tried, and the edge
+  of a mass now falls inside the frame, which is what makes it move. The
+  world map keeps its own, smaller factor. The wind already scales with
+  the size, so the speed on screen is unchanged.
+
+- **HD-2D soft** was retuned by hand, on the Wyndia harbour, and is no longer
+  the full HD-2D scaled to 60%. Sprite relief drops to 0.1 and the sprite rim
+  to 0.2, where the scaled values outlined every character; water reflections
+  rise to 0.8 and heat haze to 0.4; anti-aliasing comes on, with a touch of
+  CRT (scanlines 0.2, mask 0.5) and sharpen at 0.6; and the colour goes nearly
+  flat, contrast 1.05 and saturation 1.1 with no warm tint, against 1.06, 1.12
+  and 0.18 before. `presets/02 HD-2D suave.ini` carries the values, so the
+  change reaches a player who already has the folder; the built-in copy in
+  `options.odin` is now a case of its own rather than a scaling of HD-2D.
+  The trailer reads the preset from the file, so it follows.
 
 ### Published
 
 - The repository is public at
-  [richenberg/yorae-project](https://github.com/richenberg/yorae-project),
+  [richenberg/yorae-breath-of-fire-iv-recomp](https://github.com/richenberg/yorae-breath-of-fire-iv-recomp),
   with the project page at
-  <https://richenberg.github.io/yorae-project/> and **v1.0.0** tagged.
+  <https://richenberg.github.io/yorae-breath-of-fire-iv-recomp/> and **v1.0.0** tagged.
+- The repository was renamed from `yorae-project` to
+  `yorae-breath-of-fire-iv-recomp`, so that the address itself says what the
+  project is. The project's name does not change. GitHub redirects the old
+  links; the page moved to the new address and the old one stops answering.
+  The README's opening and the page's title and description were rewritten
+  around "Breath of Fire IV recomp", and `site/sitemap.xml` was added.
+- The project page has a Brazilian Portuguese version at `/pt/`, the whole
+  page translated, with `hreflang` tying the two together and a language
+  link in the bar and the footer of each. The script serves both: it takes
+  the language and the path prefix from `<html>`, so the gallery's captions,
+  the release dates and the two words it builds follow the page it is on.
+- The page carries `SoftwareApplication` structured data and a `robots.txt`
+  pointing at the sitemap, and the sitemap lists both languages.
+- The screenshots were retaken with the retuned **HD-2D soft** preset. The
+  page used to show the full HD-2D pass, which reads as too strong and too
+  saturated once a shot is shrunk to a card, so every picture that says "as
+  the port draws it" now shows the softer look. The pictures that demonstrate
+  one effect on its own (water, torches, CRT, heat haze, the Cinema and Vivid
+  presets) keep their own settings. `tools/assets/site_shots.py` holds the
+  look in one place, so it follows the preset.
 - The page is deployed by a workflow (`.github/workflows/pages.yml`) rather
   than from a branch folder: GitHub Pages serves a branch's root or its
   `/docs`, and the page lives in `/site`.
@@ -32,6 +162,136 @@ the community around them.
   which builds the port on the player's own machine from their own disc, so
   nothing derived from the game is distributed. The page's Download button
   already picks that file out of the newest release by itself.
+
+### Trailer
+
+- **Still passes, with nobody walking, are in the raw folder.** Every other
+  pass has the leader walking and the camera behind him. These four hold
+  the view where it stands and let the scene live on its own: people going
+  about, water running, fire, motes and the shadows that drift across. The
+  pier, the cave, the fall and the harbour.
+  - The ask was for passes that only turn the camera. The field camera does
+    not turn: measured map by map, `r1` moves the view on the market alone,
+    and a few degrees in from there the built ground ends in white. The
+    pier, the cave, the fall, the harbour, the desert town, the wall, the
+    village, the beach, the dunes, the forest and the temple all hold a
+    fixed view and the button does nothing. The still pass is what the
+    engine can give.
+- **Every clip was filmed again on the current build.** The ones the last
+  trailer was cut from were filmed before the sun came down to 40 degrees
+  and the warm and cool rule changed, so the trailer was showing light the
+  port no longer draws, while the page's photographs already showed the new
+  one.
+- **The trailer now opens on the game booting.** The filmed boot leads: the
+  last shot of the opening animation in 4:3, the flash, and the port's own
+  sides opening out to 16:9 across the title, with a second of the wide
+  title before it goes. That is the real transition, made by the compositor
+  on screen, and not an imitation of it. The beach pass keeps its place
+  right after, as plain gameplay already in 16:9: its black bars would have
+  played the same move a second time, which reads as a fault rather than a
+  flourish. `--abertura` picks between the three, `jogo` (the default),
+  `campo` (the beach with its bars, and no boot) and `ambas`.
+- The folder of numbered pieces is cleared of the pieces a previous build
+  left behind. One new piece at the front shifts every number after it, so
+  the two builds were sitting side by side in the same folder with no way
+  to tell them apart. `bruto/` and anything else in there is left alone.
+- A comparison trailer is built by `tools/trailer/make_trailer.py`, which
+  drives ffmpeg and needs no video editor. It opens on three cinematic cards
+  (two darkened scenes under a line of text, then the wordmark), runs six
+  comparisons where a lit seam sweeps the old picture away and leaves the new
+  one, cuts a short montage of scenery, lists what else the port adds, and
+  closes on the emblem and the address. It runs a bit over a minute at
+  1920x1080 and 60 fps.
+- The beach pass can open the trailer in 4:3 with the sides sliding out to
+  16:9 over the game being played, which is what `--abertura campo` gives.
+  In the game the compositor only opens them half a second after a video
+  (`edges_open`), and there is no video in the middle of a field, so the
+  pass is recorded in 16:9 and two black bars slide off it: what 4:3 would
+  show is the middle of that same picture, so the result is what the change
+  of shape would give, with no second video to line up.
+- The game booting is filmed too, by `clips.py abertura`: the opening
+  animation in 4:3 and, at the Start that skips to the title, the real
+  sides opening. It leads the assembled trailer now, and the whole 21
+  second take stays among the footage in `bruto/`. The capture cannot begin at the first picture, because the
+  window is resized once during boot and ffmpeg takes a single size, so the
+  cue is given after it has settled and after the Capcom logo, which is
+  where the animation starts.
+- The two sides of a sweep are at the same instant again. `xfade` starts its
+  second input at that input's first frame, so the new side was jumping back
+  by half the scene exactly where the seam crosses it. The second side now
+  enters already cut to the moment of the seam.
+- Every scene is now recorded at twice the length, for whoever edits the
+  footage afterwards. The second half is the first with its directions
+  swapped, so the leader walks back over the same approved ground instead of
+  wandering off a map's built part. The assembled trailer still uses up to
+  twelve seconds of each scene (`--cena-max`), and the full takes are copied
+  into `bruto/` beside the numbered pieces.
+- Almost everything the trailer compares is now played footage. What is left
+  as a pair of stills is the dialogue box: the disc's bitmap font against the
+  same line redrawn in TrueType (`ttf-off`, `ttf-on` in
+  `docs/capturas/site`). The text does not move, so filming it would show
+  nothing a picture does not.
+- The played scenes: the market as the PlayStation drew it against the port,
+  a fight with and without the HD-2D pass, the cave by the fire and the pier
+  on the water in three columns, sunlight coming down through the gap,
+  drifting cloud and canopy shadows with leaves falling, heat haze over the
+  desert, and the CRT filter in the desert town.
+- A scene played in the game can go into the trailer in place of a pair of
+  stills: `tools/trailer/clips.py` records a session and plays it back twice,
+  once plain and once with everything on. Both runs load the save by the same
+  autopilot script and start the recording, the playback and the video where
+  the field appears (the pilot's new `record` and `replay` commands), so a
+  loading screen that costs a different number of frames on each run no
+  longer throws the two sides apart. With one frame per emulated frame, the
+  two videos come out the same length and the same moment sits on the same
+  frame of each.
+- The scenes are shown with the **HD-2D soft** preset, the middle setting of
+  the panel, read straight from `port/presets`: the trailer shows what a
+  player picking that preset gets, and changing the preset changes the
+  trailer. The full HD-2D pass was too strong on moving pictures.
+- Three columns of the same scene, as console comparisons do it: a clip with
+  three sides (plain, HD-2D, HD-2D with the extras) also comes out as one
+  video of three vertical slices running together, each named in a black
+  strip under the picture.
+- The look is plain on purpose: white on black, and nothing written over the
+  game but the labels in the strip. The cards of text are set in **Playfair
+  Display**, the project page's own display face, and the small labels over
+  the picture stay in Inter, where being easy to read beats being pretty.
+- The strip that carries a caption and its two labels is **translucent and
+  sits over the picture**, not below it: the game fills the whole frame and
+  the strip only darkens the sliver it covers. The three-column clips do the
+  same, and their slices are now cut from the video at its own size, pixel
+  for pixel, with no scaling at all, which is what lets the CRT mask and the
+  pixel-art scaler show in a column 634 pixels wide.
+- A side recorded in another shape is **fitted, not stretched**: the
+  PlayStation side of the opening comparison is 4:3 and used to be pulled
+  out to 16:9, which made it fat and soft. It now keeps its shape, with
+  black at either side.
+- A scene carries the moves the pilot plays after the cue (`moves`), so a
+  take that came out badly is re-recorded by editing those lines instead of
+  playing it again by hand. The cave scene walks to the fire, the fight runs
+  eleven seconds so the seam falls between blows, and the market keeps the
+  camera still, because a few degrees of turn there face an empty white
+  corner of the map.
+- The third column is everything at once: the scene's own extras, and on top
+  of them the CRT filter, the pixel-art scaler, CAS sharpening and
+  anti-aliasing. At the values a preset uses, that column was a copy of the
+  one beside it.
+- The closing montage is played footage, not stills: `clips.py show` records
+  one short pass of a place with everything on, and the slow zoom now runs
+  over the game moving. The temple is left out of it, because the leader's
+  sprite comes out black on that map.
+- Scenes and labels carry both languages, so `--lang` changes the words in
+  the three-column clips too, and the default is English.
+- Besides the mp4, the build writes a folder of numbered pieces and
+  `trailer.xml`, a timeline in FCP7 XML that Premiere, DaVinci Resolve and
+  CapCut open with the cuts already in place, for anyone who would rather
+  finish the cut in an editor. `--no-edit` leaves it out.
+- The script writes English or Portuguese (`--lang`), takes a soundtrack to
+  lay over the cut (`--audio`), and has a `--quick` mode for a rough preview.
+  Every piece is encoded with the same settings and joined by the concat
+  demuxer, so the join costs nothing in quality. The built file is not in the
+  repository, and `tools/trailer/_build/` is ignored.
 
 ### Interface art
 
@@ -64,6 +324,19 @@ the community around them.
 
 ### Project page
 
+- **The camp menu became a comparison too.** It was the one shot of text on
+  the page with no slider under it: a single picture of the menu already in
+  TrueType, with nothing to hold it against. Now it is the same menu twice
+  in the same frame, the disc's bitmap font on one side and the redrawn one
+  on the other, which also shows the art behind the words cleaned of the
+  words baked into it. On both pages.
+- **Bitmap against TrueType** is a comparison of its own in the gallery, the
+  twelfth pair, placed just before the one on the two languages. The same
+  shopkeeper's line is shown twice in the same frame, first in the disc's
+  12 pixel bitmap font and then redrawn from a font file. It is the pair the
+  page was missing: every other shot of text already had TrueType on, so a
+  reader had nothing to compare it against. On both the English page and the
+  Portuguese one.
 - The three cards on filters, presets and resolution scale moved out of the
   feature run and into "Every comparison, and the full list", where the rest
   of the catalogue is. The two shots they repeat there, the CRT one and the
@@ -405,6 +678,7 @@ behind it are in [docs/projeto/adr/](docs/projeto/adr/).
 - Field and battles widened, their HUD narrowed back (rectangles stay rectangles so their TrueType text holds). Menus and title stay 4:3 with their own backdrop on the sides, or a plain colour when the edge is plain.
 
 ## Picture
+- Characters no longer flicker between lit and shaded while standing still. The march that asks whether the sun is blocked, and the one for torch shade, read the depth buffer back over a fixed number of drawing walks. The game draws its frames into two buffers in turn, so part of what that window reached belonged to the other frame, and the answer flipped from one drawing to the next: on a jetty the party went bright, dark, bright. Each march now reaches back to the start of its own frame, however many walks that frame has, and stops there.
 - Character shadows no longer blink. The sun-blocked test (`sun_occlusion`) was marched from every single pixel of the shadow and could take all of it away at once, so the answer changed from pixel to pixel and from frame to frame: on a stair, and wherever another party member walked through the march's way (a sprite lays its feet's depth over its whole silhouette). The shadow now asks once, at its feet, with three taps across as a sprite's own sun light already does, over the same window of drawing walks sun_occ itself takes (asking for the exact walk turned it on and off with the drawing order, since the ground in front of a character is drawn after it), and a blocked sun weakens the shadow instead of erasing it.
 - The ground test that keeps a character's shadow off walls reads three rows down the screen instead of one and fades the shadow by how many of them say "wall", with a margin past the depth step. One row and a bare comparison called a tie a wall: on a facade, whose depth hardly moves over three rows, the step rounded to equal in some bands of rows and not in others, leaving stripes of shadow that walked with the camera.
 - A torch's shadow is no longer a hard-edged streak at the feet: its blur radius started at zero there, so all 25 taps fell on one texel. It is laid over the finished picture without a depth test, which made that hard edge read as a stray line across the scene.
