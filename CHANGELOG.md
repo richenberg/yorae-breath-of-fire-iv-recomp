@@ -505,6 +505,25 @@ this is the repository, the project page and the community around them.
   the matrix blend interpolates on purpose, which is the in-between picture
   doing its work.
 
+### Interface
+
+- **The cleaned plates were swept for words nothing draws again.**
+  `ui_clean.py` takes a word off a plate so the port can redraw it in
+  TrueType from `labels.tsv`; a plate cleaned without a row there loses its
+  word and gets nothing back. New `tools/assets/ui_sweep.py` compares every
+  cleaned image with the dump it came from, reads the boxes where they
+  differ, and reports each box no row covers, writing
+  `docs/projeto/ui-varredura.md`. Of the 98 cleaned images that have a dump,
+  96 are covered row for row, one was not changed at all, and one differs by
+  two single pixels, which are border, not letters. Twenty have no dump to
+  compare against yet.
+- The sweep follows the port's own rule rather than the file name's: for
+  every label but a title one, `labels.odin` passes no CLUT and
+  `replace_find` matches on the page alone, because the game draws the same
+  plate with several palettes. Keying the sweep on the CLUT instead reported
+  eight plates as bare, among them MEMORY CARD, Enemy(s), Menu and R1, all of
+  which do have their row.
+
 ### Known issues
 
 - One row added to the README's table, found while watching the game rather
