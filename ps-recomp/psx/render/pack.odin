@@ -228,6 +228,45 @@ vram_mean :: proc(c: ^Pack_Check) -> (m: [3]f32) {
 	return
 }
 
+// What a 32x32 patch of the page in use looks like: its mean colour, and
+// whether it is flat, almost one colour with nothing drawn on it. The
+// battle arena's blank filler is flat and the port leaves it undrawn, while
+// the stage's own patches give the colour the ground past it is filled with
+// (port arena_ground.odin); a patch of real ground is never flat, so a
+// floor is never taken away by mistake. Measured over every fourth texel.
+PATCH_FLAT :: 14
+patch_look :: proc(tex_x, tex_y: i32, clut_x, clut_y, u0, v0: i32) -> (mean: [3]f32, flat: bool) {
+	n := 0
+	sum: [3]f32
+	cols: [64][3]f32
+	for v := v0; v < v0 + 32; v += 4 {
+		for u := u0; u < u0 + 32; u += 4 {
+			t := tex_texel(tex_x, tex_y, gpu.tp, clut_x, clut_y, u, v)
+			if t == 0 {
+				continue
+			}
+			c := [3]f32 {
+				f32((t & 31) << 3 | (t & 31) >> 2),
+				f32(((t >> 5) & 31) << 3 | ((t >> 5) & 31) >> 2),
+				f32(((t >> 10) & 31) << 3 | ((t >> 10) & 31) >> 2),
+			}
+			cols[n] = c
+			sum += c
+			n += 1
+		}
+	}
+	// Nothing drawn at all is not a floor to keep either.
+	if n < 32 {
+		return {}, true
+	}
+	mean = sum / f32(n)
+	off: f32
+	for c in cols[:n] {
+		off += abs(c.r - mean.r) + abs(c.g - mean.g) + abs(c.b - mean.b)
+	}
+	return mean, off / f32(n * 3) < PATCH_FLAT
+}
+
 // The 16-bit texel at u, v of a page, through a CLUT (0 is the clear one).
 @(private = "file")
 tex_texel :: proc(tex_x, tex_y: i32, tp: u32, clut_x, clut_y, u, v: i32) -> u16 {

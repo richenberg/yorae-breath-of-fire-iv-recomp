@@ -46,6 +46,24 @@ AMB_EVERY :: 8
 @(private = "file")
 ambient_asks: u64
 
+// The battle arena's own ground colour, measured by the port on the stage's
+// texture patches as the game draws them (port arena_ground.odin), and used
+// to fill the ground past the stage's edge (port backdrop.odin). It is
+// measured and not read back from the picture because the fill is most of
+// what the picture shows out there: a tone read off the frame fed itself.
+arena_floor: struct {
+	col: [3]f32,
+	ok:  bool,
+}
+
+arena_tone :: proc(col: [3]f32) {
+	arena_floor = {col, true}
+}
+
+arena_tone_clear :: proc() {
+	arena_floor.ok = false
+}
+
 // Whether ambient_feed needs the picture's pixels.
 ambient_wanted :: proc() -> bool {
 	return light_sprites != 0 || ambient_extra && ambient_asks % AMB_EVERY == 0

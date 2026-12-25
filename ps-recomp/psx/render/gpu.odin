@@ -1931,9 +1931,8 @@ draw_line :: proc($P: typeid, ra: ^Raster, m: ^Prim_Mode, a, b: Vertex) {
 backdrop_hook: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool
 
 // A textured quad about to be drawn, with the texture page it reads: the
-// port may point it at another patch of the same page (the battle arena's
-// blank filler, port arena_ground.odin). Corners and mode may be changed;
-// the page may not.
+// port may change its corners, its colours and its mode, though not its
+// page (the battle arena's blank filler, port arena_ground.odin).
 quad_patch_hook: proc(vs: []Vertex, m: ^Prim_Mode, page: [2]i32)
 
 @(private)

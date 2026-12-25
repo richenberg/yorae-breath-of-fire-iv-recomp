@@ -538,9 +538,24 @@ this is the repository, the project page and the community around them.
     palette without touching the page: measured over the recorded battle the
     frame's mean went from 100.0 to 85.4, against 89.4 with no pack at all.
   - **The game's own blank filler.** One 32 by 32 patch, flat and almost
-    featureless, is repeated 18 times around the stage, and those are
-    exactly the cells of the pale band. Those quads are now pointed at the
-    last real patch of earth from the same page and palette.
+    featureless, is repeated 46 times around the stage, and those are
+    exactly the cells of the pale band. Those quads keep their place, their
+    depth and their shape, and only their colour is rewritten: all of them
+    to one tone, the tone of the stage's own earth, so the ground past the
+    stage reads as a quiet continuation of it. The tone is measured on the
+    stage's own patches as the game draws them, each patch's mean texel
+    shaded by its quad's colour, and a patch is only taken for filler if it
+    is flat as well as repeated, so real ground is never painted over.
+    - Two other ways were tried and dropped. **Pointing the quads at the
+      terrain's own patches** works with no pack but falls apart with one:
+      an upscale gives each 32 by 32 patch far more contrast than the art it
+      replaces, so earth patches repeated over the cells read as a
+      chequerboard of light and dark diamonds. **Leaving the quads undrawn**,
+      for the clear colour to show through, leaves a straight edge where
+      that colour meets the earth and takes their depth out of the picture.
+      And they are given **one tone and not their own shading multiplied**,
+      because the game shades these flat, a colour to a quad, which on a
+      blank patch is itself a grid of diamonds.
   - **The corner fill had frozen.** The colour that fills past the arena's
     corner, added the day before, is read out of a grid over the frame
     before, and that read was being cancelled by any small clear in the same
@@ -548,7 +563,10 @@ this is the repository, the project page and the community around them.
     pale colour. The grid is now kept between reads and the reads are
     counted, not the frames: 1705 updates over the same battle, and the
     corner went from `184,168,118` to `102,84,42`, the colour of the ground
-    beside it.
+    beside it. The colour is now measured on the stage's patches as well,
+    rather than read back off the picture, because out there the fill is
+    most of what the picture shows: a tone once too light kept itself too
+    light.
 
   Measured on the frame the split was found in: mean 98.1 before, 80.1 with
   the pack unloaded, 74.4 now. The 4:3 frame is untouched.

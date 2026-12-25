@@ -101,7 +101,7 @@ backdrop :: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool {
 		// there anyway. The ask is made on every clear of the battle, not
 		// counted here, because the interface's own small fills come
 		// through this same hook.
-		render.ambient_extra = true
+		render.ambient_extra = !render.arena_floor.ok
 		return arena(scale, rows)
 	}
 	if third_person_state().t == 0 {
@@ -168,7 +168,11 @@ arena_floor: struct {
 
 @(private = "file")
 arena :: proc(scale: i32, rows: []u32) -> bool {
-	if col, ok := render.ambient_ground(); ok {
+	// The stage's own patches, measured as the game draws them
+	// (arena_ground.odin), and failing that the picture's own ground.
+	if col, ok := render.arena_floor.col, render.arena_floor.ok; ok {
+		arena_floor = {col, true}
+	} else if col, ok := render.ambient_ground(); ok {
 		arena_floor = {col, true}
 	}
 	if !arena_floor.ok {
