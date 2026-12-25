@@ -336,6 +336,16 @@ this is the repository, the project page and the community around them.
 
 ### Project page
 
+- **Every screenshot retaken, and the cave pair put on a tile of its own.**
+  The pictures in the tree were drawn before the battle floor's tone fix, so
+  a scene with a pack loaded is a touch lighter now and the battle's own
+  picture no longer carries the pale band at its right edge. The cave pair
+  was worse than stale: map 1026 had no picked tile, so each run looked for
+  one again and the framing wandered. It had landed on 8,8, with the leader
+  at the edge of the lit ground and half the frame in black. It is now
+  12,12, the tent and the fire with the leader between them, written down
+  like the other picked tiles so it never moves again.
+
 - **The temple's picture no longer shows a black cut-out where the
   character should be.** The tile the shot stood on, 16,16, puts the leader
   on a roof, which is scenery and not floor: standing there the game gives

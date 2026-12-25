@@ -419,6 +419,10 @@ PICKED = {
     "0806": (24, 12),   # river: the pool under the fall, for the reflections
     "081b": (20, 20),   # village: the square, its fountain and the houses
     "1019": (20, 20),   # pier: huts, walkways and a boat
+    # 8,8 stands the leader at the edge of the lit ground with half the
+    # frame in black; 12,12 puts the tent, the fire and the leader
+    # together, which is what the pair is meant to show.
+    "1026": (12, 12),   # cave camp: the tent and the fire
     "1002": (16, 16),   # the stepped town (no shot stands here now)
     "0498": (24, 12),   # the ruin's painted plaza, two of the party on it
     "100c": (16, 8),    # the market: awnings, carpets, fruit, the stall keepers
