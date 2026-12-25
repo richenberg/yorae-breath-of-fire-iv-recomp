@@ -144,6 +144,8 @@ painel_pt :: proc(section, key: string) -> (label, help: string, ok: bool) {
 		case "sharpen": return "Nitidez", "Realça as bordas (FidelityFX CAS) antes de ampliar para a janela", true
 		case "aspect": return "Proporção", "Formato da tela: a imagem do jogo fica centralizada", true
 		case "widescreen": return "Widescreen", "Amplia a visão 3D para a proporção (experimental: o 2D estica)", true
+		case "upscale_tone": return "Tom do upscale", "Mantém a textura ampliada no tom da arte que ela substitui, para não encostar na arte do jogo como uma mancha mais clara", true
+		case "arena_ground": return "Chão inteiro da arena", "Em widescreen, o chão da batalha além do palco segue com a terra do palco, no lugar do preenchimento liso do jogo", true
 		case "size": return "Tamanho da janela", "Tamanho da janela fora da tela cheia", true
 		case "fps_counter": return "Contador de FPS", "Quadros desenhados por segundo, no canto superior direito da janela", true
 		case "depth_of_field": return "Foco no líder", "Suaviza o que fica longe do líder", true

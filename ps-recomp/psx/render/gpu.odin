@@ -1930,6 +1930,12 @@ draw_line :: proc($P: typeid, ra: ^Raster, m: ^Prim_Mode, a, b: Vertex) {
 // camera's scene (backdrop.odin).
 backdrop_hook: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool
 
+// A textured quad about to be drawn, with the texture page it reads: the
+// port may point it at another patch of the same page (the battle arena's
+// blank filler, port arena_ground.odin). Corners and mode may be changed;
+// the page may not.
+quad_patch_hook: proc(vs: []Vertex, m: ^Prim_Mode, page: [2]i32)
+
 @(private)
 backdrop_rows: [512 * RENDER_SCALE_MAX]u32
 
@@ -2297,6 +2303,9 @@ exec_polygon :: proc(words: []u32) {
 	shape: Prim_Shape
 	if scene.prim_shape != nil {
 		scene.prim_shape(&vs, &verts, &shape)
+	}
+	if quad_patch_hook != nil && m.textured && verts == 4 {
+		quad_patch_hook(vs[:verts], &m, {gpu.tex_x, gpu.tex_y})
 	}
 	switch shape.kind {
 	case .Drop:

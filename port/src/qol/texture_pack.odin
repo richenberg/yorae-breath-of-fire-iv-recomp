@@ -80,6 +80,7 @@ texture_pack_vblank :: proc() {
 	current := gen == pack_load.gen && (config.assets_load || config.text_ttf)
 	sync.mutex_unlock(&pack_load.mutex)
 	if current {
+		render.pack_tone = config.window_upscale_tone
 		render.pack_build(imgs[:])
 		if len(imgs) > 0 || bad > 0 {
 			fmt.eprintf("texture pack: %d images loaded (%d words), %d skipped\n", len(imgs), render.pack_words(), bad)

@@ -342,6 +342,8 @@ Config :: struct {
 	window_sharpen:        f64,
 	window_brightness:     f64,
 	window_hd2d:           bool,
+	window_arena_ground:   bool,
+	window_upscale_tone:   bool,
 	assets_load:           bool,
 	battle_repeat:         bool,
 	window_colorblind:     Colorblind,
@@ -444,6 +446,8 @@ config := Config {
 	battle_repeat          = true,
 	window_saturation      = 1,
 	window_blob_shadow     = 1,
+	window_arena_ground    = true,
+	window_upscale_tone    = true,
 }
 
 @(private)
@@ -930,6 +934,10 @@ apply_window_setting :: proc(key, value: string) -> bool {
 		return parse_range(value, 0, 1, &config.window_dust_motes)
 	case "scanlines":
 		return parse_range(value, 0, 1, &config.window_scanlines)
+	case "upscale_tone":
+		return parse_bool(value, &config.window_upscale_tone)
+	case "arena_ground":
+		return parse_bool(value, &config.window_arena_ground)
 	case "crt_selective":
 		return parse_bool(value, &config.window_crt_selective)
 	case "rim_soft":

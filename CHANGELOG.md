@@ -52,6 +52,14 @@ this is the repository, the project page and the community around them.
 
 ### Picture
 
+- **Two new picture options, both on by default.** **Upscale tone**
+  (`[window] upscale_tone`) keeps an upscaled texture at the tone of the art
+  it replaces, so a pack does not meet the game's own art along a lighter
+  patch. **Full arena floor** (`[window] arena_ground`) carries the stage's
+  earth over the ground the game fills with a blank patch, past what its 4:3
+  view showed. Both are in the Picture tab, and turning either off gives
+  back exactly what the port drew before.
+
 - **The sun shapes the scene again.** Three changes that belong together,
   measured on the same frames each time (mean difference per pixel, 0 to 255,
   as Lighting goes from 0.5 to 0.95):
@@ -490,6 +498,41 @@ this is the repository, the project page and the community around them.
 
 ### Fixed
 
+- **The battle floor no longer meets a pale half.** With a texture pack
+  loaded, the ground split down the middle: the stage's dark earth on one
+  side, a flat pale plane on the other, with a straight line between them
+  that turned with the camera. Three things were wrong at once, and all
+  three are fixed.
+  - **An upscale lighter than the art it replaces.** The floor is a grid of
+    84 quads of 32 by 32 texels, read out of two texture pages. With the
+    pack unloaded the whole floor is even; with it loaded, the cells of page
+    448,256 go from a mean of 84 to 130 while the cells of page 320,256 do
+    not move at all, because that page's upscale never matches and never
+    comes on. So half the floor was an upscale some 53 levels brighter than
+    the art it stood in for, laid against the game's own art. Every pack
+    image now carries a **tone**, the ratio between the mean of the art it
+    replaces and its own mean, and the shader multiplies by it: the pack
+    keeps its detail and gives up its drift. The ratio is held between 0.4
+    and 2.5, and a channel the original barely uses is left alone. It also
+    follows the palette, because the game fades a scene by rewriting the
+    palette without touching the page: measured over the recorded battle the
+    frame's mean went from 100.0 to 85.4, against 89.4 with no pack at all.
+  - **The game's own blank filler.** One 32 by 32 patch, flat and almost
+    featureless, is repeated 18 times around the stage, and those are
+    exactly the cells of the pale band. Those quads are now pointed at the
+    last real patch of earth from the same page and palette.
+  - **The corner fill had frozen.** The colour that fills past the arena's
+    corner, added the day before, is read out of a grid over the frame
+    before, and that read was being cancelled by any small clear in the same
+    frame: it updated twice in a whole battle and kept the first frames'
+    pale colour. The grid is now kept between reads and the reads are
+    counted, not the frames: 1705 updates over the same battle, and the
+    corner went from `184,168,118` to `102,84,42`, the colour of the ground
+    beside it.
+
+  Measured on the frame the split was found in: mean 98.1 before, 80.1 with
+  the pack unloaded, 74.4 now. The 4:3 frame is untouched.
+
 - **The battle arena no longer ends in a black wedge.** The game builds the
   arena for the PlayStation's 4:3 view, so at 16:9 or wider, and above all
   when a skill opens the camera, the screen showed past the floor's corner
@@ -557,14 +600,6 @@ this is the repository, the project page and the community around them.
   plate with several palettes. Keying the sweep on the CLUT instead reported
   eight plates as bare, among them MEMORY CARD, Enemy(s), Menu and R1, all of
   which do have their row.
-
-### Known issues
-
-- One row added to the README's table, found while watching the game rather
-  than the code: **the battle ground split into a lighter and a darker half**,
-  while a skill turns the camera at a wide aspect. It is the edge of the
-  ground the game drew for a 4:3 view, uncovered by the extra width; 4:3
-  hides it.
 
 ## v1.0.0, 2026-12-21
 

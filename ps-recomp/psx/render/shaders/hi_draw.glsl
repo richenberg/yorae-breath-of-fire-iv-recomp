@@ -213,6 +213,15 @@ bool pack_find(Prim P, int u, int v, int fu, int fv, out uint e) {
 		int s = int(pc.pack.v[r + 5u]);
 		int mu = min((du << s) + (fu >> (4 - s)), (w << s) - 1), mv = min((dv << s) + (fv >> (4 - s)), (h << s) - 1);
 		e = pc.pack.v[pc.pack.v[r + 4u] + uint(mv * (w << s) + mu)];
+		// The picture kept at the tone of the art it replaces (pack.odin
+		// pack_tone): each channel scaled, 128 being 1x, 0 the word for none.
+		uint tone = pc.pack.v[r + 7u];
+		if (tone != 0u) {
+			uvec3 c = uvec3(e >> 16 & 255u, e >> 8 & 255u, e & 255u);
+			uvec3 g = uvec3(tone & 255u, tone >> 8 & 255u, tone >> 16 & 255u);
+			c = min(c * g >> 7, uvec3(255u));
+			e = e & 0xff000000u | c.r << 16 | c.g << 8 | c.b;
+		}
 		return true;
 	}
 	return false;

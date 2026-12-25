@@ -14,7 +14,8 @@
 //   lists          count, then each image's record offset
 //   records        8 words each: page x | y << 16, depth, CLUT x | y << 16,
 //                  u0 | v0 << 8 | (w-1) << 16 | (h-1) << 24, pixels' offset,
-//                  scale, on (the art it replaces is in VRAM), 0
+//                  scale, on (the art it replaces is in VRAM), tone (r | g <<
+//                  8 | b << 16, 128 for 1x; 0 none)
 //   pixels         ARGB, (w << scale) a row
 package psx_render
 
@@ -55,6 +56,15 @@ Pack_Check :: struct {
 	hash:                    u64,
 	sig:                     u32,
 	active:                  bool,
+	// For the tone match (pack_tone): the image's CLUT, the average colour
+	// of its own opaque pixels, the average of the art it replaces when
+	// that was last read whole, and the average of the palette then (a
+	// fade rewrites the palette, which scales the art with it).
+	clut_x, clut_y:          i32,
+	mean:                    [3]f32,
+	art:                     [3]f32,
+	art_clut:                [3]f32,
+	tone:                    u32,
 	// How many hashes in a row came within CHURN_WAIT of the last, and
 	// when it was last hashed: an area rewritten every frame (a screen
 	// copy) is hashed at most every CHURN_WAIT.
@@ -131,10 +141,142 @@ pack_build :: proc(imgs: []Pack_Image) {
 		// to hold its art (pack_check).
 		r[6] = im.hash == 0 ? 1 : 0
 		if im.hash != 0 {
-			append(&tex_pack.checks, Pack_Check{recs + 8 * i, im.tex_x, im.tex_y, im.tp, im.u0, im.v0, im.u0 + im.w - 1, im.v0 + im.h - 1, im.hash, ~u32(0), false, 0, {}})
+			append(
+				&tex_pack.checks,
+				Pack_Check {
+					rec = recs + 8 * i,
+					tex_x = im.tex_x,
+					tex_y = im.tex_y,
+					tp = im.tp,
+					u0 = im.u0,
+					v0 = im.v0,
+					u1 = im.u0 + im.w - 1,
+					v1 = im.v0 + im.h - 1,
+					hash = im.hash,
+					sig = ~u32(0),
+					clut_x = im.clut_x,
+					clut_y = im.clut_y,
+					mean = argb_mean(im.argb),
+				},
+			)
 		}
 		append(&tex_pack.words, ..im.argb)
 	}
+}
+
+// Keep an upscaled picture at the tone of the art it replaces: an upscaler
+// that lightened or tinted a picture leaves it beside the game's own art
+// (the half of a battle arena's ground the pack has no picture for), and
+// the two meet along a straight seam. The picture's own detail is kept:
+// only its average is brought back to the original's.
+pack_tone: bool = true
+
+// Least and most the tone may scale a channel.
+@(private = "file")
+TONE_LO :: 0.4
+@(private = "file")
+TONE_HI :: 2.5
+// Below this the average is too dark to divide by.
+@(private = "file")
+TONE_FLOOR :: 4.0
+
+// The average colour of the opaque pixels of argb.
+@(private = "file")
+argb_mean :: proc(argb: []u32) -> (m: [3]f32) {
+	n := 0
+	sum: [3]f64
+	for p in argb {
+		if p >> 24 < 128 {
+			continue
+		}
+		sum += {f64((p >> 16) & 0xff), f64((p >> 8) & 0xff), f64(p & 0xff)}
+		n += 1
+	}
+	if n == 0 {
+		return
+	}
+	for i in 0 ..< 3 {
+		m[i] = f32(sum[i] / f64(n))
+	}
+	return
+}
+
+// The average colour of the art c replaces, as VRAM holds it now.
+@(private = "file")
+vram_mean :: proc(c: ^Pack_Check) -> (m: [3]f32) {
+	n := 0
+	sum: [3]f64
+	for v in c.v0 ..= c.v1 {
+		for u in c.u0 ..= c.u1 {
+			t := tex_texel(c.tex_x, c.tex_y, c.tp, c.clut_x, c.clut_y, u, v)
+			if t == 0 {
+				continue
+			}
+			r := f64((t & 31) << 3 | (t & 31) >> 2)
+			g := f64(((t >> 5) & 31) << 3 | ((t >> 5) & 31) >> 2)
+			b := f64(((t >> 10) & 31) << 3 | ((t >> 10) & 31) >> 2)
+			sum += {r, g, b}
+			n += 1
+		}
+	}
+	if n == 0 {
+		return
+	}
+	for i in 0 ..< 3 {
+		m[i] = f32(sum[i] / f64(n))
+	}
+	return
+}
+
+// The 16-bit texel at u, v of a page, through a CLUT (0 is the clear one).
+@(private = "file")
+tex_texel :: proc(tex_x, tex_y: i32, tp: u32, clut_x, clut_y, u, v: i32) -> u16 {
+	row := ((tex_y + v) & (VRAM_H - 1)) * VRAM_W
+	index: i32
+	switch tp {
+	case 0:
+		w := vram[row + ((tex_x + (u >> 2)) & (VRAM_W - 1))]
+		index = i32(w >> (u32(u & 3) * 4)) & 0xf
+	case 1:
+		w := vram[row + ((tex_x + (u >> 1)) & (VRAM_W - 1))]
+		index = i32(w >> (u32(u & 1) * 8)) & 0xff
+	case:
+		return vram[row + ((tex_x + u) & (VRAM_W - 1))]
+	}
+	return vram[(clut_y & (VRAM_H - 1)) * VRAM_W + ((clut_x + index) & (VRAM_W - 1))]
+}
+
+// Write c's tone word from the averages measured for it.
+@(private = "file")
+pack_tone_set :: proc(c: ^Pack_Check, set: proc(at: int, v: u32)) {
+	tone := pack_tone_of(c)
+	if tone == c.tone {
+		return
+	}
+	c.tone = tone
+	tex_pack.words[c.rec + 7] = tone
+	set(c.rec + 7, tone)
+}
+
+@(private = "file")
+pack_tone_of :: proc(c: ^Pack_Check) -> u32 {
+	if !pack_tone || !c.active {
+		return 0
+	}
+	want := c.art
+	have := c.mean
+	k: [3]u32
+	for i in 0 ..< 3 {
+		if have[i] < TONE_FLOOR || want[i] < TONE_FLOOR {
+			return 0
+		}
+		g := clamp(want[i] / have[i], TONE_LO, TONE_HI)
+		k[i] = u32(clamp(g * 128 + 0.5, 1, 255))
+	}
+	if k == {128, 128, 128} {
+		return 0
+	}
+	return k[0] | k[1] << 8 | k[2] << 16
 }
 
 // Words the pack takes now.
@@ -197,11 +339,62 @@ pack_check :: proc(set: proc(at: int, v: u32), reads: ^Cells = nil) {
 			c.active = on
 			tex_pack.words[c.rec + 6] = u32(on)
 			set(c.rec + 6, u32(on))
+			if on {
+				c.art, c.art_clut = vram_mean(&c), clut_mean(&c)
+			}
+			pack_tone_set(&c, set)
 		}
 	}
 	if !skipped {
 		tex_pack.gen = vram_gen_any
 	}
+	// A fade rewrites the palette without touching the page, so the art an
+	// image replaces changes colour while its texels stay: the tone follows
+	// by the palette's own average, which costs 256 reads and no more.
+	if pack_tone {
+		for &c in tex_pack.checks {
+			if !c.active {
+				continue
+			}
+			now := clut_mean(&c)
+			if abs(now.r - c.art_clut.r) + abs(now.g - c.art_clut.g) + abs(now.b - c.art_clut.b) < 1 {
+				continue
+			}
+			for i in 0 ..< 3 {
+				if c.art_clut[i] > TONE_FLOOR {
+					c.art[i] *= now[i] / c.art_clut[i]
+				}
+			}
+			c.art_clut = now
+			pack_tone_set(&c, set)
+		}
+	}
+}
+
+// The average colour of c's palette, skipping its clear entries.
+@(private = "file")
+clut_mean :: proc(c: ^Pack_Check) -> (m: [3]f32) {
+	if c.tp > 1 {
+		return {1, 1, 1}
+	}
+	n := c.tp == 0 ? i32(16) : 256
+	sum: [3]f64
+	k := 0
+	for i in 0 ..< n {
+		t := vram[(c.clut_y & (VRAM_H - 1)) * VRAM_W + ((c.clut_x + i) & (VRAM_W - 1))]
+		if t == 0 {
+			continue
+		}
+		sum += {f64(t & 31), f64((t >> 5) & 31), f64((t >> 10) & 31)}
+		k += 1
+	}
+	if k == 0 {
+		return
+	}
+	for i in 0 ..< 3 {
+		m[i] = f32(sum[i] / f64(k))
+	}
+	return
 }
 
 // Whether any of VRAM area x, y, w x h's 8x8 cells is set in m.

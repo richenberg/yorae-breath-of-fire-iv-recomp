@@ -11,8 +11,10 @@ import "core:slice"
 
 light_sprites: i32 = 0 // 256ths, 0 off
 
-// Feed the grid even with the sprite light off: the battle's backdrop reads
-// the ground's colour out of it (backdrop.odin).
+// Ask for one grid even with the sprite light off: the battle's backdrop
+// reads the ground's colour out of it (backdrop.odin). The ask is spent by
+// the next frame read, so a later clear in the same frame cannot withdraw
+// it: the hook runs again for every small fill of the interface.
 ambient_extra: bool
 
 // How much of the ground's hue a sprite takes, and the ground's level a
@@ -34,9 +36,19 @@ ambient: struct {
 }
 
 // The frame just shown (XRGB, w x h), averaged into the grid.
+// Reading the frame for the grid alone is worth doing a few times a second,
+// not every frame: a floor does not change colour in an eighth of a second.
+@(private = "file")
+AMB_EVERY :: 8
+
+// Asks counted, not frames: the scene is drawn every other present, so a
+// count of presents would fall in step with that and never meet an ask.
+@(private = "file")
+ambient_asks: u64
+
 // Whether ambient_feed needs the picture's pixels.
 ambient_wanted :: proc() -> bool {
-	return light_sprites != 0 || ambient_extra
+	return light_sprites != 0 || ambient_extra && ambient_asks % AMB_EVERY == 0
 }
 
 // The pixels ambient_feed reads of a w x h frame, as offsets into it (so the
@@ -55,7 +67,19 @@ ambient_points :: proc(w, h: i32, out: ^[dynamic]int) {
 }
 
 ambient_feed :: proc(pix: []u32, w, h: i32) #no_bounds_check {
-	if !ambient_wanted() || w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
+	asked := ambient_wanted()
+	if ambient_extra {
+		ambient_asks += 1
+	}
+	ambient_extra = false
+	// A frame that was not read leaves the grid as it was: it is read a few
+	// times a second and what it stands for, the light of the place, does
+	// not change faster than that. Only a frame that cannot be read at all
+	// takes the grid away.
+	if !asked {
+		return
+	}
+	if w < AMB_W || h < AMB_H || len(pix) < int(w * h) {
 		ambient.ok = false
 		return
 	}

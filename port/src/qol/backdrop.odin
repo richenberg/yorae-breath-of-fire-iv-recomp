@@ -87,7 +87,6 @@ backdrop_init :: proc() {
 @(private = "file")
 backdrop :: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool {
 	if interior_pass || w < 256 {
-		render.ambient_extra = false
 		return false
 	}
 	// The battle's arena is built for the 4:3 view: wider than that and the
@@ -96,13 +95,15 @@ backdrop :: proc(x, y, w, h: i32, scale: i32, rows: []u32) -> bool {
 	// instead, dying away above the horizon.
 	if cpu.lhu(GAME_MODE) == MODE_BATTLE {
 		// The grid behind the colour costs a read of the frame shown, so
-		// ask for one every eighth frame rather than every frame: a floor
-		// does not change colour in an eighth of a second, and with the
-		// sprite light on the grid is there anyway.
-		render.ambient_extra = cpu.vblanks() % 8 == 0 || !arena_floor.ok
+		// it is asked for here and spaced out there (ambient.odin, one
+		// read in every eighth ask): a floor does not change colour in an
+		// eighth of a second, and with the sprite light on the grid is
+		// there anyway. The ask is made on every clear of the battle, not
+		// counted here, because the interface's own small fills come
+		// through this same hook.
+		render.ambient_extra = true
 		return arena(scale, rows)
 	}
-	render.ambient_extra = false
 	if third_person_state().t == 0 {
 		return false
 	}

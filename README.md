@@ -96,7 +96,6 @@ every one of them is an option you can turn off in the Panel (F1).
 | A visible square on screen | With the CRT filter on | Panel › Picture › turn **CRT** off |
 | A missing or blue patch of scenery | One world map area | nothing |
 | An item name missing its space ("Espada do Rei") | Portuguese translation | nothing |
-| The battle ground split into a lighter and a darker half | Battle, while a skill turns the camera, at a wide aspect | Play battles at 4:3 (Panel › Picture › Aspect) |
 
 The project's own list, with what has been tried for each, is kept out of
 this repository. If you hit something that is not here, please open an issue.

@@ -115,7 +115,7 @@ OPTIONS_PAGE_MAX :: 10
 
 // Options in all; checked against the table as it is built.
 @(private)
-OPTION_COUNT :: 130
+OPTION_COUNT :: 132
 
 @(private)
 options: [OPTION_COUNT]Option
@@ -182,6 +182,8 @@ options_init :: proc() {
 		{page = .Picture, section = "window", key = "heat_haze", label = "Heat haze", help = "The air shimmers a little, more in the distance (field, battle; GPU)", value = &config.window_heat_haze, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "anti_alias", label = "Anti-aliasing", help = "Smooths jagged edges (FXAA)", value = &config.window_anti_alias, apply = apply_picture},
 		{page = .Picture, section = "window", key = "scanlines", label = "Scanlines", help = "A CRT TV's dark lines between the picture's lines", value = &config.window_scanlines, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
+		{page = .Picture, section = "window", key = "arena_ground", label = "Full arena floor", help = "In widescreen, the battle ground past the arena carries on with the stage's earth instead of the game's blank filler", value = &config.window_arena_ground},
+		{page = .Picture, section = "window", key = "upscale_tone", label = "Upscale tone", help = "Keep an upscaled texture at the tone of the art it replaces, so it does not meet the game's own art along a lighter patch", value = &config.window_upscale_tone, apply = texture_pack_load},
 		{page = .Picture, section = "window", key = "crt_selective", label = "CRT on 2D only", help = "Scanlines and mask only on the characters, menus and text, not on the 3D scenery (GPU)", value = &config.window_crt_selective, apply = apply_picture},
 		{page = .Picture, section = "window", key = "crt_mask", label = "CRT mask", help = "A CRT TV's red, green and blue columns", value = &config.window_crt_mask, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_picture},
 		{page = .Picture, section = "window", key = "sharpen", label = "Sharpen", help = "Edge sharpening (FidelityFX CAS) before the upscale to the window", value = &config.window_sharpen, lo = 0, hi = 1, step = 0.1, format = "%.0f%%", percent = true, apply = apply_sharpen},
