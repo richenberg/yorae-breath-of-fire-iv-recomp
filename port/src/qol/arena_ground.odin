@@ -21,9 +21,19 @@
 // One patch for every cell, and not the nearest patch drawn, which was the
 // first try: with a texture pack loaded an upscale gives each 32x32 patch
 // far more contrast than the art it replaces, so cells reading different
-// patches came out as a chequerboard of light and dark diamonds. And the
-// plainest patch, the one with the least drawn on it, because a patch with
-// a bush or a stone in it shows that bush again in every cell.
+// patches came out as a chequerboard of light and dark diamonds.
+//
+// The plainest patch, because whatever is drawn on it is drawn again in
+// every cell. Plainest among the page's earth: the flattest patches of a
+// page are its empty corners, dark and blank, and spreading one of those
+// puts the arena back in a slab. What tells a blank corner from earth is
+// its brightness, not how plain it is, so that is the test, and the pick
+// is then free to be as plain as the page allows. Asking instead for a
+// patch with some drawing on it, which is what this did at first, forces a
+// patch with a feature in it: on 080c it picked one with a dark smudge
+// (spread 14.4 against the 7.7 of the plainest earth there), and that
+// smudge came back in every cell as a lattice of identical stamps, which
+// is the chequerboard of corner squares the fix was meant to remove.
 //
 // Two other ways were tried and are worse. Rewriting the quads' colour
 // instead, all of them to the stage's tone, throws away the game's own
@@ -77,8 +87,10 @@ arena_ground: struct {
 	// The vblank the counts below belong to.
 	at:      u64,
 	seen:    [PATCHES]struct {
-		patch: Patch,
-		n:     int,
+		patch:  Patch,
+		n:      int,
+		mean:   [3]f32,
+		spread: f32,
 	},
 	seen_n:  int,
 	// The filler the last walk settled on.
@@ -90,22 +102,13 @@ arena_ground: struct {
 	tone_n:   int,
 	tone:     [3]f32,
 	tone_ok:  bool,
-	// The patch of real earth every filler cell reads, how much its colour
-	// has to be lifted or dropped to sit at the stage's own average, and
-	// the pick this walk is settling on: the plainest patch, the one with
-	// the least drawn on it.
+	// The patch of real earth every filler cell reads, and how much its
+	// colour has to be lifted or dropped to sit at the stage's own
+	// average.
 	earth:      Patch,
 	earth_mean: [3]f32,
 	earth_ok:   bool,
 	gain:       [3]f32,
-	pick:      Patch,
-	pick_mean: [3]f32,
-	pick_off:  f32,
-	pick_ok:   bool,
-	// The stage's own art, averaged over this walk's real patches, with no
-	// shading in it: what the chosen patch is matched to.
-	art_sum:   [3]f32,
-	art_n:     int,
 }
 
 @(private)
@@ -142,9 +145,22 @@ count_patch :: proc(p: Patch) {
 		}
 	}
 	if g.seen_n < PATCHES {
-		g.seen[g.seen_n] = {p, 1}
+		// Its art is read once a walk, not once a quad: the walk draws the
+		// same few patches over and over.
+		mean, spread := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y)
+		g.seen[g.seen_n] = {p, 1, mean, spread}
 		g.seen_n += 1
 	}
+}
+
+// How bright a patch has to be, against the page's own patches, to count as
+// earth and not one of the page's empty corners.
+@(private = "file")
+EARTH_SHARE :: 0.65
+
+@(private = "file")
+lum :: proc(c: [3]f32) -> f32 {
+	return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
 }
 
 // The walk is over: its most repeated patch is the filler of the next one.
@@ -163,16 +179,56 @@ settle :: proc() {
 	if g.have {
 		g.filler = best
 	}
-	// The patch first: the rim's colour is measured on the cells that read
-	// it, so nothing is measured until there is one. With it, how far its
-	// own colour is from the stage's average, which is what the cells are
-	// then lit by, so the ground outside sits at the tone of the ground
-	// inside instead of at the tone of the one patch it repeats.
-	if g.pick_ok && g.art_n > 0 {
-		art := g.art_sum / f32(g.art_n)
-		g.earth, g.earth_mean, g.earth_ok = g.pick, g.pick_mean, true
-		for i in 0 ..< 3 {
-			g.gain[i] = g.pick_mean[i] < 2 ? 1 : clamp(art[i] / g.pick_mean[i], TONE_LEAST, TONE_MOST)
+	// The stage's own tone, and the patch to spread over the cells outside
+	// it. Both are taken from the patches of the filler's own page: the
+	// tone is their average weighted by the cells each covers, which is
+	// what the stage looks like as a whole; the patch is the flattest of
+	// them, the one with the least drawn on it, because whatever is drawn
+	// on it is drawn again in every cell.
+	//
+	// Flattest among the page's earth, not among all of it: the flattest
+	// patches of a page are its empty corners, dark and blank, and
+	// spreading one of those puts the arena back in a slab. What tells
+	// them apart is their brightness, not how plain they are, so the test
+	// is brightness (EARTH_SHARE of the page's own average) and the pick
+	// is then free to be as plain as the page allows. Asking for a patch
+	// with some drawing on it instead, which is what this did at first,
+	// forces a patch with a feature in it, and that feature comes back as
+	// a lattice of identical stamps across the whole ground outside.
+	if g.have {
+		sum, weight := [3]f32{}, f32(0)
+		for s in g.seen[:g.seen_n] {
+			if s.patch == g.filler || s.patch.page != g.filler.page || s.patch.clut != g.filler.clut {
+				continue
+			}
+			sum += s.mean * f32(s.n)
+			weight += f32(s.n)
+		}
+		if weight > 0 {
+			page := sum / weight
+			floor := EARTH_SHARE * lum(page)
+			art, art_w := [3]f32{}, f32(0)
+			pick, pick_mean, pick_off, pick_ok := Patch{}, [3]f32{}, f32(0), false
+			for s in g.seen[:g.seen_n] {
+				if s.patch == g.filler || s.patch.page != g.filler.page || s.patch.clut != g.filler.clut {
+					continue
+				}
+				if lum(s.mean) < floor {
+					continue
+				}
+				art += s.mean * f32(s.n)
+				art_w += f32(s.n)
+				if !pick_ok || s.spread < pick_off {
+					pick, pick_mean, pick_off, pick_ok = s.patch, s.mean, s.spread, true
+				}
+			}
+			if pick_ok && art_w > 0 {
+				art /= art_w
+				g.earth, g.earth_mean, g.earth_ok = pick, pick_mean, true
+				for i in 0 ..< 3 {
+					g.gain[i] = pick_mean[i] < 2 ? 1 : clamp(art[i] / pick_mean[i], TONE_LEAST, TONE_MOST)
+				}
+			}
 		}
 	}
 	if g.tone_n > 0 {
@@ -180,8 +236,6 @@ settle :: proc() {
 		render.arena_tone(g.tone)
 	}
 	g.tone_sum, g.tone_n = {}, 0
-	g.art_sum, g.art_n = {}, 0
-	g.pick_ok, g.pick_off = false, 0
 	g.seen_n = 0
 }
 
@@ -224,28 +278,9 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 		return
 	}
 	if p != g.filler {
-		// A patch of the stage: keep the plainest of them, the least drawn
-		// on, so that repeating it over the cells shows no feature of its
-		// own, no bush or stone appearing in a grid. It has to carry
-		// some earth of its own: the flattest patches of the page are its
-		// empty corners, dark and blank, and spreading one of those puts
-		// the arena back in a slab.
-		if p.page == g.filler.page && p.clut == g.filler.clut {
-			if mean, spread := render.patch_look(
-				p.page.x,
-				p.page.y,
-				p.clut.x,
-				p.clut.y,
-				p.uv.x,
-				p.uv.y,
-			); spread >= render.PATCH_FLAT {
-				g.art_sum += mean
-				g.art_n += 1
-				if !g.pick_ok || spread < g.pick_off {
-					g.pick, g.pick_mean, g.pick_off, g.pick_ok = p, mean, spread, true
-				}
-			}
-		}
+		// A patch of the stage: counted above, with its art read once a
+		// walk. The tone and the patch to spread are settled at the end of
+		// the walk, over the whole table.
 		return
 	}
 	// The filler: read one and the same patch of the stage's own earth in

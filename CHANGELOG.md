@@ -518,6 +518,31 @@ this is the repository, the project page and the community around them.
 
 ### Fixed
 
+- **The ground outside the battle arena no longer comes out as a lattice of
+  squares.** The cells past the stage all read one and the same 32 by 32
+  patch of the stage's earth, so whatever is drawn on that patch is drawn
+  again in every cell. The patch was being chosen as the plainest among
+  those with *some* drawing on them, a rule meant to keep a page's empty
+  corners, dark and blank, from being spread over the ground. On 080c that
+  forced a patch carrying a dark smudge (a spread of 14.4 where the
+  plainest earth of the page sits at 7.7), and the smudge came back in
+  every cell: a regular grid of light and dark diamonds across the whole
+  ground outside, which is the corner squares the fill was meant to remove.
+  What tells a blank corner from earth is its **brightness**, not how plain
+  it is, so that is the test now (65% of the page's own average), and the
+  patch is then free to be as plain as the page allows. The stage's tone,
+  which the fill is lifted or dropped to, is likewise averaged over the
+  page's earth weighted by the cells each patch covers, instead of over the
+  drawn-on patches alone. Each patch is also read once a walk now rather
+  than once a quad. Two other patches were tried and are worse: the
+  grainiest patch that is not lumpy came out as diagonal streaks repeating
+  cell by cell, and matching the stage's shading as well as its art moved
+  the result by nothing measurable, because the game draws those cells at
+  its neutral 128. Measured on the recorded battle: the fill sits 4 levels
+  under the ground beside it at the seam (62 against 66), the Vulkan
+  traffic over the battle is identical byte for byte, and the 4:3 frame is
+  untouched. Before and after in `docs/capturas/batalha-borda/`
+  (`quadrados_antes_zoom.jpg`, `quadrados_depois_zoom.jpg`).
 - **The battle floor no longer meets a pale half.** With a texture pack
   loaded, the ground split down the middle: the stage's dark earth on one
   side, a flat pale plane on the other, with a straight line between them
