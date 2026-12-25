@@ -422,7 +422,11 @@ PICKED = {
     "1002": (16, 16),   # the stepped town (no shot stands here now)
     "0498": (24, 12),   # the ruin's painted plaza, two of the party on it
     "100c": (16, 8),    # the market: awnings, carpets, fruit, the stall keepers
-    "1028": (16, 16),   # temple: the carved front with its green light
+    # 16,16 and 20,20 both stand the leader on a roof, which is scenery and
+    # not floor: there the game gives the character no light at all and
+    # draws it as a flat black silhouette against the lit temple. 12,12 is
+    # the platform with the green seal, where the leader is drawn in full.
+    "1028": (12, 12),   # temple: the green seal, with the carved front behind
     "1031": (12, 24),   # the wall: the stair up to the red gate
     # None means the save's own tile, which on these two is the best spot
     # there is; it is written down so no other tile is ever tried.

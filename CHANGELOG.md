@@ -336,6 +336,16 @@ this is the repository, the project page and the community around them.
 
 ### Project page
 
+- **The temple's picture no longer shows a black cut-out where the
+  character should be.** The tile the shot stood on, 16,16, puts the leader
+  on a roof, which is scenery and not floor: standing there the game gives
+  the character no light at all and draws a flat black silhouette against
+  the lit temple. It is not the port drawing it, and the sprite light has
+  nothing to do with it: with every effect at zero, and again on the
+  software renderer, the figure is the same black. The shot now stands on
+  12,12, the platform with the green seal, where the leader is drawn in
+  full.
+
 - **The camp menu became a comparison too.** It was the one shot of text on
   the page with no slider under it: a single picture of the menu already in
   TrueType, with nothing to hold it against. Now it is the same menu twice
