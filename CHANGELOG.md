@@ -539,23 +539,23 @@ this is the repository, the project page and the community around them.
     frame's mean went from 100.0 to 85.4, against 89.4 with no pack at all.
   - **The game's own blank filler.** One 32 by 32 patch, flat and almost
     featureless, is repeated 46 times around the stage, and those are
-    exactly the cells of the pale band. Those quads keep their place, their
-    depth and their shape, and only their colour is rewritten: all of them
-    to one tone, the tone of the stage's own earth, so the ground past the
-    stage reads as a quiet continuation of it. The tone is measured on the
-    stage's own patches as the game draws them, each patch's mean texel
-    shaded by its quad's colour, and a patch is only taken for filler if it
-    is flat as well as repeated, so real ground is never painted over.
-    - Two other ways were tried and dropped. **Pointing the quads at the
-      terrain's own patches** works with no pack but falls apart with one:
-      an upscale gives each 32 by 32 patch far more contrast than the art it
-      replaces, so earth patches repeated over the cells read as a
-      chequerboard of light and dark diamonds. **Leaving the quads undrawn**,
-      for the clear colour to show through, leaves a straight edge where
-      that colour meets the earth and takes their depth out of the picture.
-      And they are given **one tone and not their own shading multiplied**,
-      because the game shades these flat, a colour to a quad, which on a
-      blank patch is itself a grid of diamonds.
+    exactly the cells of the pale band. Every one of those cells now reads
+    one and the same patch of the stage's own earth, the plainest of them,
+    and keeps everything else the game gave it: its place, its depth and
+    the shading on its corners, which is what fades the ground out at the
+    arena's edge. A patch is only taken for filler if it is flat as well as
+    repeated, so real ground is never painted over.
+    - **One patch and not the nearest one drawn**, which was the first try:
+      with a texture pack loaded an upscale gives each patch far more
+      contrast than the art it replaces, so cells reading different patches
+      came out as a chequerboard of light and dark diamonds. And **the
+      plainest patch**, because one with a bush or a stone in it shows that
+      bush again in every cell.
+    - Two more ways were tried and dropped. Rewriting the quads' colour
+      instead, all to the stage's tone, throws the game's own fade away
+      with it and leaves a flat slab a shade off the ground around it.
+      Leaving the quads undrawn, for the clear colour to show through,
+      leaves a straight edge where that colour meets the earth.
   - **The corner fill had frozen.** The colour that fills past the arena's
     corner, added the day before, is read out of a grid over the frame
     before, and that read was being cancelled by any small clear in the same

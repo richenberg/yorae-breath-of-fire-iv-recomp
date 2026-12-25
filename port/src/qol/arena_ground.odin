@@ -8,29 +8,31 @@
 // spell swung the camera; widescreen shows it all the time, as a second,
 // lighter floor meeting the stage along a straight seam.
 //
-// Those quads keep their place, their depth and their shape; only their
-// colour is rewritten, all of them to one tone, the tone of the stage's own
-// earth. The patch they read has nothing drawn on it, so its tone is all
-// that shows, and the ground past the stage becomes one quiet continuation
-// of it instead of a second, paler floor.
+// Those quads keep their place, their depth, their shape and the shading
+// the game put on their corners, which fades the ground out at the arena's
+// edge. Only the patch they read changes: one and the same patch of the
+// stage's own earth, the plainest of them, so the ground carries on past
+// the stage with its own soil and fades out as it did.
 //
-// They are given one tone and not each quad's own shading multiplied,
-// because the game shades these flat, a colour to a quad: on a patch with
-// no drawing on it that reads as a grid of lighter and darker diamonds,
-// which is what was left after the first try at this.
+// One patch for every cell, and not the nearest patch drawn, which was the
+// first try: with a texture pack loaded an upscale gives each 32x32 patch
+// far more contrast than the art it replaces, so cells reading different
+// patches came out as a chequerboard of light and dark diamonds. And the
+// plainest patch, the one with the least drawn on it, because a patch with
+// a bush or a stone in it shows that bush again in every cell.
 //
-// Two other ways were tried first and are worse. Pointing the quads at the
-// terrain's own patches breaks down with a texture pack loaded: an upscale
-// gives every 32x32 patch much more contrast than the art it replaces, so
-// earth patches repeated over the cells read as a chequerboard. Leaving the
-// quads undrawn, for the battle's clear colour to show through
-// (backdrop.odin), leaves a straight edge where that colour meets the
-// earth, and takes their depth out of the picture with them.
+// Two other ways were tried and are worse. Rewriting the quads' colour
+// instead, all of them to the stage's tone, throws away the game's own
+// fade with them and leaves a flat slab a shade off the ground around it.
+// Leaving the quads undrawn, for the battle's clear colour to show through
+// (backdrop.odin), leaves a straight edge where that colour meets the earth
+// and takes their depth out of the picture.
 //
-// The stage's tone is measured here, on the stage's own patches, each one's
-// mean texel shaded by its quad's own colour, exactly as the game draws it.
-// Reading it back off the picture fed itself, because the fill is most of
-// what the picture shows out there, so a tone once too light stayed light.
+// The stage's own tone is measured here all the same, on its patches, each
+// one's mean texel shaded by its quad's colour, and handed to backdrop.odin
+// for the colour it lays past the arena. Reading that back off the picture
+// fed itself, because the fill is most of what the picture shows out there,
+// so a tone once too light stayed light.
 //
 // Which patch is the filler is not listed by map: it is the one the frame
 // repeats. A walk counts the patches it draws and the next walk uses the
@@ -82,6 +84,14 @@ arena_ground: struct {
 	tone_n:   int,
 	tone:     [3]f32,
 	tone_ok:  bool,
+	// The patch of real earth every filler cell reads, and the one this
+	// walk is settling on: the plainest of them, the one with the least
+	// drawn on it.
+	earth:    Patch,
+	earth_ok: bool,
+	pick:     Patch,
+	pick_off: f32,
+	pick_ok:  bool,
 }
 
 @(private)
@@ -142,8 +152,12 @@ settle :: proc() {
 	if g.tone_n > 0 {
 		g.tone, g.tone_ok = g.tone_sum / f32(g.tone_n), true
 		render.arena_tone(g.tone)
+		if g.pick_ok {
+			g.earth, g.earth_ok = g.pick, true
+		}
 	}
 	g.tone_sum, g.tone_n = {}, 0
+	g.pick_ok, g.pick_off = false, 0
 	g.seen_n = 0
 }
 
@@ -188,8 +202,8 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 	if p != g.filler {
 		// A patch of the stage: its colour, as this quad draws it.
 		if g.tone_n < TONE_PATCHES && p.page == g.filler.page && p.clut == g.filler.clut {
-			mean, flat := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y)
-			if !flat {
+			mean, spread := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y)
+			if spread >= render.PATCH_FLAT {
 				lit: [3]f32
 				for v in vs {
 					lit += {f32(v.r), f32(v.g), f32(v.b)}
@@ -197,27 +211,30 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 				lit /= f32(len(vs) * 128)
 				g.tone_sum += mean * lit
 				g.tone_n += 1
+				// The plainest patch of real earth: the least drawn on of
+				// them, so that repeating it over the cells shows no
+				// feature of its own, no bush or stone appearing in a grid.
+				if !g.pick_ok || spread < g.pick_off {
+					g.pick, g.pick_off, g.pick_ok = p, spread, true
+				}
 			}
 		}
 		return
 	}
-	// The filler: give it the stage's tone.
-	mean, flat := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y)
-	if !flat || !g.tone_ok {
+	// The filler: read one and the same patch of the stage's own earth in
+	// every cell. One patch, not the nearest one drawn, because an upscale
+	// gives each patch far more contrast than the art it replaces, so cells
+	// reading different patches came out as a chequerboard of light and
+	// dark diamonds. The game's own shading on the corners is untouched, so
+	// the ground still fades out at the arena's edge as it did.
+	if !g.earth_ok {
 		return
 	}
-	gain: [3]f32
-	for i in 0 ..< 3 {
-		if mean[i] < 2 {
-			return
-		}
-		gain[i] = clamp(g.tone[i] / mean[i], TONE_LEAST, TONE_MOST)
+	if _, spread := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y); spread >= render.PATCH_FLAT {
+		return
 	}
-	m.raw = false
 	for &v in vs {
-		v.r = i32(clamp(gain.r * 128, 0, 255))
-		v.g = i32(clamp(gain.g * 128, 0, 255))
-		v.b = i32(clamp(gain.b * 128, 0, 255))
+		v.u += g.earth.uv.x - p.uv.x
+		v.v += g.earth.uv.y - p.uv.y
 	}
-	return
 }

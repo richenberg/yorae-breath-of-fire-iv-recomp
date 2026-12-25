@@ -235,7 +235,7 @@ vram_mean :: proc(c: ^Pack_Check) -> (m: [3]f32) {
 // (port arena_ground.odin); a patch of real ground is never flat, so a
 // floor is never taken away by mistake. Measured over every fourth texel.
 PATCH_FLAT :: 14
-patch_look :: proc(tex_x, tex_y: i32, clut_x, clut_y, u0, v0: i32) -> (mean: [3]f32, flat: bool) {
+patch_look :: proc(tex_x, tex_y: i32, clut_x, clut_y, u0, v0: i32) -> (mean: [3]f32, spread: f32) {
 	n := 0
 	sum: [3]f32
 	cols: [64][3]f32
@@ -257,14 +257,14 @@ patch_look :: proc(tex_x, tex_y: i32, clut_x, clut_y, u0, v0: i32) -> (mean: [3]
 	}
 	// Nothing drawn at all is not a floor to keep either.
 	if n < 32 {
-		return {}, true
+		return {}, 0
 	}
 	mean = sum / f32(n)
 	off: f32
 	for c in cols[:n] {
 		off += abs(c.r - mean.r) + abs(c.g - mean.g) + abs(c.b - mean.b)
 	}
-	return mean, off / f32(n * 3) < PATCH_FLAT
+	return mean, off / f32(n * 3)
 }
 
 // The 16-bit texel at u, v of a page, through a CLUT (0 is the clear one).
