@@ -563,10 +563,14 @@ this is the repository, the project page and the community around them.
     pale colour. The grid is now kept between reads and the reads are
     counted, not the frames: 1705 updates over the same battle, and the
     corner went from `184,168,118` to `102,84,42`, the colour of the ground
-    beside it. The colour is now measured on the stage's patches as well,
-    rather than read back off the picture, because out there the fill is
-    most of what the picture shows: a tone once too light kept itself too
-    light.
+    beside it. The colour is measured now, rather than read back off the
+    picture, because out there the fill is most of what the picture shows
+    and a tone once too light kept itself too light. It is measured on the
+    arena's own rim, the filler cells as they are drawn, and not on the
+    middle of the stage: the rim is already darkened by the game's fade, so
+    the fill carries on exactly where the ground stops. Measured on the
+    middle instead, the fill came out half again as light as the ground
+    beside it and the arena ended in a pale wedge.
 
   Measured on the frame the split was found in: mean 98.1 before, 80.1 with
   the pack unloaded, 74.4 now. The 4:3 frame is untouched.

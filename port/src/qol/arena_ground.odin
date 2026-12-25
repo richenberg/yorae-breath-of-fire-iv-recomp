@@ -28,11 +28,13 @@
 // (backdrop.odin), leaves a straight edge where that colour meets the earth
 // and takes their depth out of the picture.
 //
-// The stage's own tone is measured here all the same, on its patches, each
-// one's mean texel shaded by its quad's colour, and handed to backdrop.odin
-// for the colour it lays past the arena. Reading that back off the picture
-// fed itself, because the fill is most of what the picture shows out there,
-// so a tone once too light stayed light.
+// The colour backdrop.odin lays past the arena is measured here too, and on
+// the filler cells themselves, not on the stage: they are the ground at the
+// arena's rim, already darkened by the game's own fade, and the fill picks
+// up exactly where they stop. Measured on the stage instead, the fill came
+// out a good deal lighter than the ground beside it and the arena ended in
+// a pale wedge. Reading it back off the picture is worse still: out there
+// the fill is most of what the picture shows, so it fed itself.
 //
 // Which patch is the filler is not listed by map: it is the one the frame
 // repeats. A walk counts the patches it draws and the next walk uses the
@@ -149,19 +151,21 @@ settle :: proc() {
 	if g.have {
 		g.filler = best
 	}
+	// The patch first: the rim's colour is measured on the cells that read
+	// it, so nothing is measured until there is one.
+	if g.pick_ok {
+		g.earth, g.earth_ok = g.pick, true
+	}
 	if g.tone_n > 0 {
 		g.tone, g.tone_ok = g.tone_sum / f32(g.tone_n), true
 		render.arena_tone(g.tone)
-		if g.pick_ok {
-			g.earth, g.earth_ok = g.pick, true
-		}
 	}
 	g.tone_sum, g.tone_n = {}, 0
 	g.pick_ok, g.pick_off = false, 0
 	g.seen_n = 0
 }
 
-// Patches measured for the ground's colour in one walk: enough for an
+// Filler cells measured for the rim's colour in one walk: enough for an
 // average, few enough to cost nothing.
 @(private = "file")
 TONE_PATCHES :: 12
@@ -200,23 +204,22 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 		return
 	}
 	if p != g.filler {
-		// A patch of the stage: its colour, as this quad draws it.
-		if g.tone_n < TONE_PATCHES && p.page == g.filler.page && p.clut == g.filler.clut {
-			mean, spread := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y)
-			if spread >= render.PATCH_FLAT {
-				lit: [3]f32
-				for v in vs {
-					lit += {f32(v.r), f32(v.g), f32(v.b)}
-				}
-				lit /= f32(len(vs) * 128)
-				g.tone_sum += mean * lit
-				g.tone_n += 1
-				// The plainest patch of real earth: the least drawn on of
-				// them, so that repeating it over the cells shows no
-				// feature of its own, no bush or stone appearing in a grid.
-				if !g.pick_ok || spread < g.pick_off {
-					g.pick, g.pick_off, g.pick_ok = p, spread, true
-				}
+		// A patch of the stage: keep the plainest of them, the least drawn
+		// on, so that repeating it over the cells shows no feature of its
+		// own, no bush or stone appearing in a grid. It has to carry
+		// some earth of its own: the flattest patches of the page are its
+		// empty corners, dark and blank, and spreading one of those puts
+		// the arena back in a slab.
+		if p.page == g.filler.page && p.clut == g.filler.clut {
+			if _, spread := render.patch_look(
+				p.page.x,
+				p.page.y,
+				p.clut.x,
+				p.clut.y,
+				p.uv.x,
+				p.uv.y,
+			); spread >= render.PATCH_FLAT && (!g.pick_ok || spread < g.pick_off) {
+				g.pick, g.pick_off, g.pick_ok = p, spread, true
 			}
 		}
 		return
@@ -236,5 +239,23 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 	for &v in vs {
 		v.u += g.earth.uv.x - p.uv.x
 		v.v += g.earth.uv.y - p.uv.y
+	}
+	// The rim's own colour, for the fill that carries on past it.
+	if g.tone_n < TONE_PATCHES {
+		if mean, spread := render.patch_look(
+			p.page.x,
+			p.page.y,
+			p.clut.x,
+			p.clut.y,
+			g.earth.uv.x,
+			g.earth.uv.y,
+		); spread > 0 {
+			lit: [3]f32
+			for v in vs {
+				lit += {f32(v.r), f32(v.g), f32(v.b)}
+			}
+			g.tone_sum += mean * (lit / f32(len(vs) * 128))
+			g.tone_n += 1
+		}
 	}
 }
