@@ -10,9 +10,13 @@
 //
 // Those quads keep their place, their depth, their shape and the shading
 // the game put on their corners, which fades the ground out at the arena's
-// edge. Only the patch they read changes: one and the same patch of the
-// stage's own earth, the plainest of them, so the ground carries on past
-// the stage with its own soil and fades out as it did.
+// edge. Two things change: the patch they read, one and the same patch of
+// the stage's own earth, the plainest of them; and their colour, lifted or
+// dropped by the one gain that carries that patch's own average to the
+// stage's average. Without the gain the whole ground outside sits at the
+// tone of the single patch it repeats, which is a tone off the ground
+// inside; with it the outside is the inside's own tone, still fading out
+// at the edge as the game faded it.
 //
 // One patch for every cell, and not the nearest patch drawn, which was the
 // first try: with a texture pack loaded an upscale gives each 32x32 patch
@@ -86,14 +90,22 @@ arena_ground: struct {
 	tone_n:   int,
 	tone:     [3]f32,
 	tone_ok:  bool,
-	// The patch of real earth every filler cell reads, and the one this
-	// walk is settling on: the plainest of them, the one with the least
-	// drawn on it.
-	earth:    Patch,
-	earth_ok: bool,
-	pick:     Patch,
-	pick_off: f32,
-	pick_ok:  bool,
+	// The patch of real earth every filler cell reads, how much its colour
+	// has to be lifted or dropped to sit at the stage's own average, and
+	// the pick this walk is settling on: the plainest patch, the one with
+	// the least drawn on it.
+	earth:      Patch,
+	earth_mean: [3]f32,
+	earth_ok:   bool,
+	gain:       [3]f32,
+	pick:      Patch,
+	pick_mean: [3]f32,
+	pick_off:  f32,
+	pick_ok:   bool,
+	// The stage's own art, averaged over this walk's real patches, with no
+	// shading in it: what the chosen patch is matched to.
+	art_sum:   [3]f32,
+	art_n:     int,
 }
 
 @(private)
@@ -152,15 +164,23 @@ settle :: proc() {
 		g.filler = best
 	}
 	// The patch first: the rim's colour is measured on the cells that read
-	// it, so nothing is measured until there is one.
-	if g.pick_ok {
-		g.earth, g.earth_ok = g.pick, true
+	// it, so nothing is measured until there is one. With it, how far its
+	// own colour is from the stage's average, which is what the cells are
+	// then lit by, so the ground outside sits at the tone of the ground
+	// inside instead of at the tone of the one patch it repeats.
+	if g.pick_ok && g.art_n > 0 {
+		art := g.art_sum / f32(g.art_n)
+		g.earth, g.earth_mean, g.earth_ok = g.pick, g.pick_mean, true
+		for i in 0 ..< 3 {
+			g.gain[i] = g.pick_mean[i] < 2 ? 1 : clamp(art[i] / g.pick_mean[i], TONE_LEAST, TONE_MOST)
+		}
 	}
 	if g.tone_n > 0 {
 		g.tone, g.tone_ok = g.tone_sum / f32(g.tone_n), true
 		render.arena_tone(g.tone)
 	}
 	g.tone_sum, g.tone_n = {}, 0
+	g.art_sum, g.art_n = {}, 0
 	g.pick_ok, g.pick_off = false, 0
 	g.seen_n = 0
 }
@@ -211,15 +231,19 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 		// empty corners, dark and blank, and spreading one of those puts
 		// the arena back in a slab.
 		if p.page == g.filler.page && p.clut == g.filler.clut {
-			if _, spread := render.patch_look(
+			if mean, spread := render.patch_look(
 				p.page.x,
 				p.page.y,
 				p.clut.x,
 				p.clut.y,
 				p.uv.x,
 				p.uv.y,
-			); spread >= render.PATCH_FLAT && (!g.pick_ok || spread < g.pick_off) {
-				g.pick, g.pick_off, g.pick_ok = p, spread, true
+			); spread >= render.PATCH_FLAT {
+				g.art_sum += mean
+				g.art_n += 1
+				if !g.pick_ok || spread < g.pick_off {
+					g.pick, g.pick_mean, g.pick_off, g.pick_ok = p, mean, spread, true
+				}
 			}
 		}
 		return
@@ -236,26 +260,28 @@ quad_patch :: proc(vs: []render.Vertex, m: ^render.Prim_Mode, page: [2]i32) {
 	if _, spread := render.patch_look(p.page.x, p.page.y, p.clut.x, p.clut.y, p.uv.x, p.uv.y); spread >= render.PATCH_FLAT {
 		return
 	}
+	if m.raw {
+		// Drawn with no colour of its own: give it the one that leaves the
+		// texture as it is, for the gain below to work on.
+		m.raw = false
+		for &v in vs {
+			v.r, v.g, v.b = 128, 128, 128
+		}
+	}
+	lit: [3]f32
 	for &v in vs {
 		v.u += g.earth.uv.x - p.uv.x
 		v.v += g.earth.uv.y - p.uv.y
+		v.r = i32(clamp(f32(v.r) * g.gain.r, 0, 255))
+		v.g = i32(clamp(f32(v.g) * g.gain.g, 0, 255))
+		v.b = i32(clamp(f32(v.b) * g.gain.b, 0, 255))
+		lit += {f32(v.r), f32(v.g), f32(v.b)}
 	}
-	// The rim's own colour, for the fill that carries on past it.
+	// The rim's own colour, for the fill that carries on past it: these
+	// cells as they are now drawn.
 	if g.tone_n < TONE_PATCHES {
-		if mean, spread := render.patch_look(
-			p.page.x,
-			p.page.y,
-			p.clut.x,
-			p.clut.y,
-			g.earth.uv.x,
-			g.earth.uv.y,
-		); spread > 0 {
-			lit: [3]f32
-			for v in vs {
-				lit += {f32(v.r), f32(v.g), f32(v.b)}
-			}
-			g.tone_sum += mean * (lit / f32(len(vs) * 128))
-			g.tone_n += 1
-		}
+		// lit already carries the gain, so the patch's own mean is enough.
+		g.tone_sum += g.earth_mean * (lit / f32(len(vs) * 128))
+		g.tone_n += 1
 	}
 }

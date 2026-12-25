@@ -541,10 +541,13 @@ this is the repository, the project page and the community around them.
     featureless, is repeated 46 times around the stage, and those are
     exactly the cells of the pale band. Every one of those cells now reads
     one and the same patch of the stage's own earth, the plainest of them,
-    and keeps everything else the game gave it: its place, its depth and
-    the shading on its corners, which is what fades the ground out at the
-    arena's edge. A patch is only taken for filler if it is flat as well as
-    repeated, so real ground is never painted over.
+    lit by the one gain that carries that patch's average colour to the
+    stage's average, and keeps everything else the game gave it: its place,
+    its depth and the shading on its corners, which is what fades the
+    ground out at the arena's edge. Without that gain the whole ground
+    outside sits at the tone of the single patch it repeats, a tone off the
+    ground inside. A patch is only taken for filler if it is flat as well
+    as repeated, so real ground is never painted over.
     - **One patch and not the nearest one drawn**, which was the first try:
       with a texture pack loaded an upscale gives each patch far more
       contrast than the art it replaces, so cells reading different patches
